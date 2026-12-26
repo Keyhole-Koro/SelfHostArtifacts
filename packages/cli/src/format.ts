@@ -1,4 +1,4 @@
-import type { Noted } from "@okiba/shared";
+import type { Noted } from "@rolltop/shared";
 
 /** What several commands tell, in the same words. */
 

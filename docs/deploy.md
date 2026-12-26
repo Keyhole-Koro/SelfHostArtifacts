@@ -23,7 +23,7 @@ empty site.
 - **People**: Settings → People → Create an invite link. Each works once.
 - **Your other devices**: Settings → Account adds a passkey, or shows a QR code that signs in your phone. Passkeys that
   iCloud Keychain or Google Password Manager keeps are on your devices already.
-- **Computers with agents**: `okiba setup --host <hostname>` on each, see [command.md](command.md).
+- **Computers with agents**: `rolltop setup --host <hostname>` on each, see [command.md](command.md).
 
 ## Updating
 
@@ -54,5 +54,5 @@ by trusted publishing: npm has to know the workflow as the package's publisher, 
 
 ## Getting back in
 
-Lost every passkey? `pnpm run deploy --owner-link` prints a new link for the owner. `okiba open` signs a browser in with the
-computer's key, but only to look: it cannot change people, passkeys or computers.
+Lost every passkey? `pnpm run deploy --owner-link` prints a new link for the owner. `rolltop open` signs a browser in
+with the computer's key, but only to look: it cannot change people, passkeys or computers.

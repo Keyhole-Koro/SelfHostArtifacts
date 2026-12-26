@@ -5,7 +5,8 @@
 Please do not open an issue for it. Use **Report a vulnerability** under the repository's *Security* tab: only the
 maintainers see that. Say what somebody could do with it and how, and which version you tried.
 
-The latest version gets fixes. A site is updated with `pnpm run deploy`, the command with `npm i -g @keyhole-koro/okiba`.
+The latest version gets fixes. A site is updated with `pnpm run deploy`, the command with `npm i -g
+@keyhole-koro/rolltop`.
 
 ## What is trusted, and what is not
 
@@ -42,7 +43,7 @@ They carry what the page and its own files contain, never the session or other p
 into a page that an agent made from text you do not trust.
 
 **A computer that somebody else controls** can do all that it is let into, the vault's values included. Take it away under
-Settings → Computers, run `okiba vault revoke`, and change the values it could read.
+Settings → Computers, run `rolltop vault revoke`, and change the values it could read.
 
 **An agent that may run any command** on your computer can do what you can do there. What it may run is set in the agent.
 

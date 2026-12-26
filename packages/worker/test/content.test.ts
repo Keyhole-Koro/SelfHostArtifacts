@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { sign } from "../src/core/signed.ts";
 import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/render/content.ts";
 import {

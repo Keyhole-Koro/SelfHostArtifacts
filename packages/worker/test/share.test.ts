@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { moveToTrash, takeFromTrash } from "../src/pages/store.ts";
 import {
   browserGet,

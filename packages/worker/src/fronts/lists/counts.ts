@@ -1,4 +1,4 @@
-import { type FrontKind, type IssueState, isClosed } from "@okiba/shared";
+import { type FrontKind, type IssueState, isClosed } from "@rolltop/shared";
 import { isOwner } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { KINDS, rowsOf, type WideLook } from "../kinds.ts";

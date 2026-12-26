@@ -8,8 +8,8 @@ a place in a project, and a frame around it that the site draws.
 Ask an agent, or do it yourself:
 
 ```bash
-okiba publish ./report.html          # prints the address
-okiba publish ./site                 # a folder with index.html; its files come along
+rolltop publish ./report.html        # prints the address
+rolltop publish ./site               # a folder with index.html; its files come along
 ```
 
 The same file again makes a new version at the same address. Older versions stay under **Versions**, with what changed in
@@ -29,8 +29,8 @@ fonts from cdnjs, jsDelivr, unpkg or Google Fonts; images are published with it.
 
 ### Sets
 
-A build that makes many pages, a book for example, publishes them in one go: a folder with an `okiba-set.json` that names
-its pages and which stands under which. `--prune` moves pages that the build no longer makes to the trash.
+A build that makes many pages, a book for example, publishes them in one go: a folder with an `rolltop-set.json` that
+names its pages and which stands under which. `--prune` moves pages that the build no longer makes to the trash.
 
 ## Reading
 
@@ -45,7 +45,7 @@ they share the room: *Simple*, where each keeps the size you give it, or
 
 **Search** finds pages by words in their titles and texts, Japanese included, and by meaning, so that a page is found that
 says it in other words. `label:decision` narrows to a label. Pages that were published before the site kept their text get
-it with `okiba reindex`; **Settings → Search** adds them to what is found by meaning.
+it with `rolltop reindex`; **Settings → Search** adds them to what is found by meaning.
 
 ## Writing in the browser
 

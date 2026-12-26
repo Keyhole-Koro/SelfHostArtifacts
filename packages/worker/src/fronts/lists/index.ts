@@ -1,4 +1,4 @@
-import type { FrontKind } from "@okiba/shared";
+import type { FrontKind } from "@rolltop/shared";
 import { NOTHING, type Queries, type SomeAnswers } from "../../core/sql.ts";
 import { drawPane, paneQuery } from "../../issues/pane.ts";
 import type { Asset } from "../../ui/assets.ts";

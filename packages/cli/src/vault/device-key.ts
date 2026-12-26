@@ -1,6 +1,6 @@
 import type { webcrypto } from "node:crypto";
 import { join } from "node:path";
-import type { VaultMember } from "@okiba/shared";
+import type { VaultMember } from "@rolltop/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint, generateKeyPair, importPrivateKey, parsePrivateJwk, publicKeyOfJwk } from "../crypto.ts";
 import { CommandError } from "../error.ts";
@@ -35,14 +35,14 @@ async function registeredMember(s: Session): Promise<VaultMember | undefined> {
 /** The site has a vault key for this device and it is not at hand. `unread`: why the keyring could not be read. */
 function keyNotAtHand(unread: string | undefined): CommandError {
   const how = keyringOff()
-    ? `OKIBA_KEYRING=file is set, so only ${vaultKeyFile()} was looked at. If the key is in this computer's keyring, run this again without that setting.`
+    ? `ROLLTOP_KEYRING=file is set, so only ${vaultKeyFile()} was looked at. If the key is in this computer's keyring, run this again without that setting.`
     : unread !== undefined
       ? `It is not in ${vaultKeyFile()}, and this computer's keyring does not open (${unread}). Over SSH it is often locked: log in at the computer's own screen, or unlock the keyring, and run this again there.`
       : `It is neither in this computer's keyring nor in ${vaultKeyFile()}. If there is a backup of it, put it back.`;
   return new CommandError(
     `This computer has a vault key, but it cannot be read now. Nothing was changed. ${how} ` +
-      "Only if the user says that it is lost for good, `okiba vault key --replace` makes a new one: this computer can then open no collection " +
-      "until another one runs `okiba vault grant` for each of them, or the user runs `okiba vault recover` with the recovery key.",
+      "Only if the user says that it is lost for good, `rolltop vault key --replace` makes a new one: this computer can then open no collection " +
+      "until another one runs `rolltop vault grant` for each of them, or the user runs `rolltop vault recover` with the recovery key.",
     "key_not_readable",
   );
 }
@@ -98,7 +98,8 @@ async function findKey(s: Session, create: boolean): Promise<DeviceKey> {
   const mine = member ? stored.find((k) => k.publicKey === member.public_key) : stored[0];
   if (mine) return use(mine, await registerKey(s, mine.publicKey));
   if (member) throw keyNotAtHand(unread);
-  if (!create) throw new CommandError("This device has no vault key yet. Run `okiba vault key` to make one.", "no_key");
+  if (!create)
+    throw new CommandError("This device has no vault key yet. Run `rolltop vault key` to make one.", "no_key");
   return newDeviceKey(s);
 }
 

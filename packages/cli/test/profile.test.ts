@@ -13,7 +13,7 @@ import fs, {
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, mock } from "@okiba/testing";
+import { beforeEach, describe, expect, it, mock } from "@rolltop/testing";
 import { writePrivateFile } from "../src/profile.ts";
 
 /** The permission bits a file had each time node:fs wrote into it (undefined: it did not exist yet). */
@@ -47,7 +47,7 @@ syncBuiltinESMExports(); // so that `import { writeFileSync } from "node:fs"` ge
 
 let work: string;
 beforeEach(() => {
-  work = mkdtempSync(join(tmpdir(), "okiba-profile-test-"));
+  work = mkdtempSync(join(tmpdir(), "rolltop-profile-test-"));
   refusal.code = "";
 });
 

@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
 import { runCommand } from "../src/commands.ts";
 import { type Answer, type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("okiba login", () => {
+describe("rolltop login", () => {
   it("waits on when the site cannot be asked for a moment", async () => {
     stumbles = 1;
     const r = await f.run(["login"]);
@@ -63,7 +63,7 @@ describe("okiba login", () => {
   });
 });
 
-describe("okiba setup on a computer that is paired already", () => {
+describe("rolltop setup on a computer that is paired already", () => {
   it("keeps the pairing while the site accepts its key, and does the rest", async () => {
     const before = files();
     for (const args of [[], ["--host", `${f.origin}/`], ["--name", "desk"]]) {
@@ -71,12 +71,12 @@ describe("okiba setup on a computer that is paired already", () => {
       expect(r).toMatchObject({ code: 0, stderr: "" });
       expect(r.stdout).toContain(`✓ already paired with ${f.origin} as "laptop"\n`);
       expect(r.stdout.includes("It keeps that name.")).toBe(args[0] === "--name");
-      expect(r.stdout).toContain('✓ claude: MCP server "okiba" registered');
+      expect(r.stdout).toContain('✓ claude: MCP server "rolltop" registered');
     }
     expect(files()).toEqual(before);
     expect(pairings()).toEqual([]);
     expect(registered().match(/^mcp add /gm)).toHaveLength(3);
-    expect(existsSync(join(f.work, ".claude", "skills", "okiba-publish", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(f.work, ".claude", "skills", "rolltop-publish", "SKILL.md"))).toBe(true);
   });
 
   it("changes nothing when the site cannot say whether the key works", async () => {
@@ -97,7 +97,7 @@ describe("okiba setup on a computer that is paired already", () => {
   });
 
   it("pairs again when the site does not know the key any more, when the key is damaged, or for another site", async () => {
-    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `okiba login` again.");
+    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `rolltop login` again.");
     expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(JSON.parse(files()[0]!)).toMatchObject({ device_id: "dev2" });
     const other = f.origin.replace("http://127.0.0.1", "localhost");
@@ -124,7 +124,7 @@ describe("telling the agents of the MCP server", () => {
     expect(r).toMatchObject({ code: 1, stderr: "" });
     expect(r.stdout).toMatch(/✗ codex: could not register the MCP server\n {2}Could not run codex: .*ENOENT/);
     expect(r.stdout).toContain("✗ gemini: could not register the MCP server\n  The settings cannot be written.\n");
-    expect(r.stdout).toContain('✓ claude: MCP server "okiba" registered');
+    expect(r.stdout).toContain('✓ claude: MCP server "rolltop" registered');
     // Whether codex has it still is not known. Gemini CLI said that it does not.
     expect(await f.run(["uninstall", "--agent", "gemini"], { env })).toMatchObject({ code: 0 });
     const left = await f.run(["uninstall"], { env });
@@ -142,8 +142,8 @@ describe("telling the agents of the MCP server", () => {
           remove) rm "$HOME/registered-$5" || exit 1;;
         esac`,
       );
-    const isThere = () => existsSync(join(f.work, "registered-okiba"));
-    writeFileSync(join(f.work, "registered-okiba"), "");
+    const isThere = () => existsSync(join(f.work, "registered-rolltop"));
+    writeFileSync(join(f.work, "registered-rolltop"), "");
     claude('[ -e "$HOME/registered-$5" ] && { echo "It exists already"; exit 1; }; touch "$HOME/registered-$5"');
     expect(await setup("--agent", "claude")).toMatchObject({ code: 0 });
     expect(registered(), "and the one of the old name goes").toBe("add\nremove\nadd\nremove\n");
@@ -159,12 +159,12 @@ describe("telling the agents of the MCP server", () => {
   it("says that permissions go by the name, when the older one had another", async () => {
     program(
       "bin/claude",
-      `case "$2 $5" in "remove artifact") rm "$HOME/old" 2>/dev/null || exit 1;; "remove okiba") exit 1;; esac`,
+      `case "$2 $5" in "remove artifact") rm "$HOME/old" 2>/dev/null || exit 1;; "remove rolltop") exit 1;; esac`,
     );
     writeFileSync(join(f.work, "old"), "");
     const says = async () => (await f.run(["setup", "--skip-login", "--agent", "claude"], { env })).stdout;
     expect(await says()).toContain(
-      '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__okiba__…\n',
+      '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__rolltop__…\n',
     );
     expect(await says()).not.toContain("allowed");
   });
@@ -173,23 +173,23 @@ describe("telling the agents of the MCP server", () => {
     const script = process.argv[1]!;
     const { PATH: path, HOME: home } = process.env;
     const fetched = "npm/_npx/1f/node_modules";
-    program(`${fetched}/.bin/okiba`, "");
-    program(`${fetched}/@keyhole-koro/okiba/dist/cli.js`, "");
+    program(`${fetched}/.bin/rolltop`, "");
+    program(`${fetched}/@keyhole-koro/rolltop/dist/cli.js`, "");
     useProfile(f);
     const log = mock.method(console, "log", () => undefined);
     try {
-      process.argv[1] = join(f.work, fetched, "@keyhole-koro/okiba/dist/cli.js");
+      process.argv[1] = join(f.work, fetched, "@keyhole-koro/rolltop/dist/cli.js");
       process.env["PATH"] = `${join(f.work, fetched, ".bin")}:${env["PATH"]!}`;
       process.env["HOME"] = f.work;
       await expect(runCommand(["setup", "--agent", "claude"])).rejects.toThrow(
-        "run `npm i -g @keyhole-koro/okiba`, then `okiba setup` again.",
+        "run `npm i -g @keyhole-koro/rolltop`, then `rolltop setup` again.",
       );
       expect(f.requests).toEqual([]);
       expect(registered()).toBe("");
       // One that is installed as well is there to stay.
-      program("bin/okiba", "");
+      program("bin/rolltop", "");
       await runCommand(["setup", "--agent", "claude", "--skip-login"]);
-      expect(registered()).toBe("mcp add --scope user okiba -- okiba mcp\nmcp remove --scope user artifact\n");
+      expect(registered()).toBe("mcp add --scope user rolltop -- rolltop mcp\nmcp remove --scope user artifact\n");
     } finally {
       log.mock.restore();
       process.argv[1] = script;

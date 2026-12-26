@@ -1,4 +1,4 @@
-import { contentTypeFor } from "@okiba/shared/pages";
+import { contentTypeFor } from "@rolltop/shared/pages";
 
 /** Where a link in a text leads, if a page may open that: no script does as the address of a link. */
 export function urlToOpen(href: string): string | undefined {

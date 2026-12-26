@@ -1,6 +1,6 @@
 /** That the stand-ins for D1 and R2 do what the real ones do, and refuse what those refuse. */
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { describeD1, describeR2 } from "./support/contract.ts";
 import type { D1 } from "./support/d1.ts";
 import { env } from "./support/runtime.ts";

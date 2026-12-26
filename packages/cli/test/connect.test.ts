@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HookSummary } from "@okiba/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import type { HookSummary } from "@rolltop/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
@@ -77,14 +77,14 @@ beforeEach(async () => {
     return { json: { hooks } };
   });
   useProfile(f);
-  process.env["OKIBA_PROJECT"] = "Deck";
+  process.env["ROLLTOP_PROJECT"] = "Deck";
   bin = mkdtempSync(join(f.work, "bin-"));
   process.env["PATH"] = `${bin}:${PATH}`;
   gh();
 });
 
 afterEach(() => {
-  delete process.env["OKIBA_PROJECT"];
+  delete process.env["ROLLTOP_PROJECT"];
   process.env["PATH"] = PATH;
   return f.close();
 });
@@ -97,7 +97,7 @@ const connect = (o: ConnectOptions = {}) => {
   );
 };
 
-describe("okiba issue connect", () => {
+describe("rolltop issue connect", () => {
   it("asks, waits for the owner's yes, gives GitHub the webhook and hears its hello", async () => {
     const r = await connect();
     expect(said.join("\n")).toContain(`${f.origin}/issues/settings#github`);
@@ -112,7 +112,7 @@ describe("okiba issue connect", () => {
     expect(readFileSync(join(bin, "args"), "utf8")).not.toContain("s3cret");
     expect(sentTo("autolink")).toBeUndefined();
     expect(formatConnected(r)).toMatch(
-      /^Connected: pull requests of o\/deck move the issues of Deck\. Last heard from GitHub 2026-12-24 \d\d:00: connected\.\nPull requests from before today: `okiba issue sync`/,
+      /^Connected: pull requests of o\/deck move the issues of Deck\. Last heard from GitHub 2026-12-24 \d\d:00: connected\.\nPull requests from before today: `rolltop issue sync`/,
     );
   });
 

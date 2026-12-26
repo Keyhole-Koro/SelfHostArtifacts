@@ -1,5 +1,5 @@
 /** Finding pages: through their projects, by title, by label, and with the search. */
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import { expect, inside, open, PHONE } from "./browser.ts";
 import { left, press } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";

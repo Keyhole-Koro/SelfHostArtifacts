@@ -1,4 +1,4 @@
-import type { SecretListResponse, SecretSummary } from "@okiba/shared";
+import type { SecretListResponse, SecretSummary } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
 import { command, tool } from "../operation.ts";
@@ -54,7 +54,7 @@ function formatSecret(x: SecretState): string {
 export const status = {
   command: command({
     name: "secret status",
-    help: "  okiba secret status [id] [--limit n]              Who opened it and the key fingerprint; without id, recent requests",
+    help: "  rolltop secret status [id] [--limit n]            Who opened it and the key fingerprint; without id, recent requests",
     words: [0, 1],
     options: { limit: value },
     run: async ({ words: [id], options: { limit } }) =>

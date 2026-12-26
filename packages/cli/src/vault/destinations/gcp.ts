@@ -1,4 +1,4 @@
-import type { VaultTargetSpec } from "@okiba/shared";
+import type { VaultTargetSpec } from "@rolltop/shared";
 import { sha256Hex, utf8 } from "../../bytes.ts";
 import { CommandError } from "../../error.ts";
 import { type Ran, runProgram } from "../../program.ts";
@@ -8,7 +8,7 @@ import type { Destination } from "./destination.ts";
 
 /** Google's Secret Manager, through gcloud: each delivery is a new version, which can be read back. */
 
-/** OKIBA_GCLOUD names a wrapper to run in its place. */
+/** ROLLTOP_GCLOUD names a wrapper to run in its place. */
 const gcloud = (args: string[], input?: Uint8Array) =>
   runProgram(setting("GCLOUD") || "gcloud", ["secrets", "versions", ...args], { input });
 

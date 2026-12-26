@@ -1,5 +1,5 @@
-import { DESIGN_LABEL, type DesignResponse } from "@okiba/shared";
-import { describe, expect, it } from "@okiba/testing";
+import { DESIGN_LABEL, type DesignResponse } from "@rolltop/shared";
+import { describe, expect, it } from "@rolltop/testing";
 import { MAX_DESIGN_CHARS } from "../src/pages/design.ts";
 import {
   browserGet,
@@ -115,7 +115,7 @@ describe("design instructions", () => {
     expect(settings).toContain('<option value="">Every page</option>');
     expect(settings).toContain('<option value="Begun">Begun</option>');
     const own = await (await browserGet("/projects/Begun", owner.cookie)).text();
-    expect(own).toContain("Nothing written yet: agents go by the skill that comes with okiba.");
+    expect(own).toContain("Nothing written yet: agents go by the skill that comes with rolltop.");
     expect(own).toContain("Write instructions for Begun");
 
     const begin = (project: string) =>

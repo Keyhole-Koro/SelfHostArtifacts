@@ -1,5 +1,5 @@
 /** The screen that shows a PDF of a page. What its script does with one is in browser/pdf.test.ts. */
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
 import { PDFJS_FOLDER, PDFJS_MODULES } from "../src/render/pdf/pdfjs.ts";
 import { browserGet, createDevice, frameSrcOf, ORIGIN, publish, ROOT, sessionCookie } from "./support/helpers.ts";

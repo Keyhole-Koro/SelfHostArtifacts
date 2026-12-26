@@ -68,7 +68,7 @@ export async function renewContentLease(db: D1Database, lease: string): Promise<
   return exp;
 }
 
-/** Libraries that pages may load. Keep in sync with skills/okiba-design/references/libraries.md. */
+/** Libraries that pages may load. Keep in sync with skills/rolltop-design/references/libraries.md. */
 const SCRIPT_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
 const STYLE_HOSTS = [...SCRIPT_CDNS, "https://fonts.googleapis.com"];
 const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];

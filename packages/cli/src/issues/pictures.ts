@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { type IssueDetail, MAX_ISSUE_FILE_BYTES } from "@okiba/shared";
+import { type IssueDetail, MAX_ISSUE_FILE_BYTES } from "@rolltop/shared";
 import { sha256Hex } from "../bytes.ts";
 import { type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { CommandError } from "../error.ts";

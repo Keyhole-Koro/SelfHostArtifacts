@@ -18,14 +18,14 @@ const { metafile } = await build({
   target: "node22",
   // It brings a program for each system along. npm may leave it out, and the vault's key is then kept in a file.
   external: ["@napi-rs/keyring"],
-  define: { __OKIBA_VERSION__: JSON.stringify(version) },
+  define: { __ROLLTOP_VERSION__: JSON.stringify(version) },
   metafile: true,
 });
 const licences = licencesIn(metafile.outputs, ".");
 writeFileSync("dist/LICENSES.txt", `The command has code of these packages in it.\n\n${licences}`);
 
 // Reading zod takes longer than all that is ours, and only the MCP server and a set of pages need it: they load it
-// themselves. What makes a schema when it is loaded brings zod along, such as some files of @okiba/shared.
+// themselves. What makes a schema when it is loaded brings zod along, such as some files of @rolltop/shared.
 const early = readAtStart("dist/cli.js").filter((path) => metafile.inputs[path].imports.some((i) => isZod(i.path)));
 if (early.length) throw new Error(`Every command would load zod, because of ${early.join(" and ")}.`);
 

@@ -7,7 +7,7 @@ import {
   type SetRequest,
   type Source,
   sourceText,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { pageIdFrom, type Session, session, signedJson, uploadMissing } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { forgetPage } from "../profile.ts";
@@ -28,7 +28,7 @@ export interface PublishedSet extends Published {
 }
 
 /**
- * A folder with okiba-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
+ * A folder with rolltop-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
  * The set file names the set and its pages; every file of the folder goes into every page's version. With
  * url, the page there becomes the set's first top page and keeps its URL.
  */

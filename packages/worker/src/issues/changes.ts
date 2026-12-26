@@ -1,5 +1,5 @@
 /** Writing an issue down, and changing it. What cannot be done is refused as a whole, and then nothing is written. */
-import { type IssueCreate, type IssueState, type IssueUpdate, isClosed } from "@okiba/shared";
+import { type IssueCreate, type IssueState, type IssueUpdate, isClosed } from "@rolltop/shared";
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";

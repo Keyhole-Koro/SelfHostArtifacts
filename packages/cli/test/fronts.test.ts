@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type FrontChangeResponse, type FrontResponse, frontChangeSchema } from "@okiba/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { type FrontChangeResponse, type FrontResponse, frontChangeSchema } from "@rolltop/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { type CliFixture, cliFixture, type Reply, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
 
@@ -50,10 +50,10 @@ beforeEach(async () => {
   };
   f = await cliFixture((method, _, body) => answerTo(method, body));
   useProfile(f);
-  process.env["OKIBA_PROJECT"] = "Harbor";
+  process.env["ROLLTOP_PROJECT"] = "Harbor";
 });
 afterEach(() => {
-  delete process.env["OKIBA_PROJECT"];
+  delete process.env["ROLLTOP_PROJECT"];
   return f.close();
 });
 
@@ -117,12 +117,12 @@ ${GUIDE}`);
     const short = await f.run(["front", "read", "--project", "Pier"]);
     expect(f.requests).toEqual(["GET /api/v1/fronts?project=Pier"]);
     expect(short.stdout).not.toContain(GUIDE);
-    expect(short.stdout.trimEnd()).toMatch(/How to judge and change it: okiba front read --guide$/);
+    expect(short.stdout.trimEnd()).toMatch(/How to judge and change it: rolltop front read --guide$/);
     expect((await f.run(["front", "read", "--project", "Pier", "--guide"])).stdout).toContain(GUIDE);
   });
 
   it("needs a project", async () => {
-    process.env["OKIBA_PROJECT"] = "";
+    process.env["ROLLTOP_PROJECT"] = "";
     expect(await (await agent()).call("front_read")).toMatch(/^ERROR Name the project: /);
     expect(f.requests).toEqual([]);
   });

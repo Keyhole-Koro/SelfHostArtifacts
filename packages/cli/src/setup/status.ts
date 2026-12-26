@@ -10,13 +10,13 @@ function deployment() {
 }
 
 function formatDeployment(d: ReturnType<typeof deployment>): string {
-  if (!d.configured) return "Not set up. Run `okiba setup --host <host>`.";
+  if (!d.configured) return "Not set up. Run `rolltop setup --host <host>`.";
   return `Deployment: ${d.origin}\nDevice: ${d.device_name ?? "?"} (${d.device_id ?? "not logged in"})\nProfile: ${profileDir()}`;
 }
 
 export const status = command({
   name: "status",
-  help: "  okiba status                      Show the deployment and device of this profile",
+  help: "  rolltop status                    Show the deployment and device of this profile",
   words: [0, 1],
   run: async ({ words: [url] }) => (url ? pageStatus(url) : deployment()),
   text: (r) => ("configured" in r ? formatDeployment(r) : formatPageStatus(r)),
@@ -25,5 +25,5 @@ export const status = command({
 /** The same command, as the help tells of it among those on pages. */
 export const statusOfPage = {
   ...status,
-  help: "  okiba status <url>                A page's version, and what its bar says it was made from",
+  help: "  rolltop status <url>              A page's version, and what its bar says it was made from",
 };

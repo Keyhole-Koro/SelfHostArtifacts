@@ -1,4 +1,4 @@
-import { WORKER_NAME } from "@okiba/shared";
+import { WORKER_NAME } from "@rolltop/shared";
 import { CommandError } from "../../error.ts";
 import { cutByWrangler } from "../destinations/wrangler.ts";
 import { valueAsText } from "../value.ts";
@@ -26,7 +26,7 @@ export const wrangler: Pipe = {
   checkValue(value) {
     if (cutByWrangler(valueAsText(value, "wrangler")))
       throw new CommandError(
-        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `okiba vault put <collection> <name>`.",
+        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `rolltop vault put <collection> <name>`.",
         "bad_value",
       );
   },

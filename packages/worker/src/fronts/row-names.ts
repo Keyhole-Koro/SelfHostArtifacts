@@ -1,4 +1,11 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind, type IssueState, OPEN_STATES, type Where } from "@okiba/shared";
+import {
+  FRONT_FIELDS,
+  type FrontField,
+  type FrontKind,
+  type IssueState,
+  OPEN_STATES,
+  type Where,
+} from "@rolltop/shared";
 import type { Lang } from "../ui/lang.ts";
 import { KIND_WORDS, type KindWords } from "../ui/words.ts";
 import { FRONT_WORDS } from "./words.ts";

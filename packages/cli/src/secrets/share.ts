@@ -1,4 +1,4 @@
-import type { SecretCreate, SecretCreateResponse } from "@okiba/shared";
+import type { SecretCreate, SecretCreateResponse } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { plural } from "../format.ts";
@@ -12,7 +12,7 @@ import { readSecretItems } from "./items.ts";
 export const share = operation({
   name: "secret share",
   command: {
-    help: `  okiba secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
+    help: `  rolltop secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
                                     Encrypt values now and print a link; the first browser that opens it reads them`,
     words: [1, 1],
     usage: "secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]",

@@ -70,7 +70,7 @@ export class Terminal {
 
   /** Of the programs that something poses as, only these are here. */
   has(...programs) {
-    for (const name of [...POSED, "okiba"]) {
+    for (const name of [...POSED, "rolltop"]) {
       const file = join(this.#root, "bin", name);
       rmSync(file, { force: true });
       if (!programs.includes(name)) continue;
@@ -108,8 +108,8 @@ export class Terminal {
       TZ: "UTC",
       LANG: "C.UTF-8",
       GIT_CONFIG_NOSYSTEM: "1",
-      OKIBA_KEYRING: "file",
-      OKIBA_BROWSER: "none",
+      ROLLTOP_KEYRING: "file",
+      ROLLTOP_BROWSER: "none",
       NODE_COMPILE_CACHE: join(dirname(this.#cli), "cache"),
       ...more,
     };
@@ -130,7 +130,7 @@ export class Terminal {
    */
   async run(line, { input = "", env = {}, meanwhile = [], opens } = {}) {
     if (line.includes("undefined"))
-      throw new Error(`An answer before this one lacks what is needed for: okiba ${line}`);
+      throw new Error(`An answer before this one lacks what is needed for: rolltop ${line}`);
     const words = wordsOf(line);
     const { child, note } = await this.#start(words, env, meanwhile);
     const said = [text(child.stdout), text(child.stderr)];
@@ -144,7 +144,7 @@ export class Terminal {
     const before = Object.entries(env)
       .map(([name, value]) => `${name}="${value}" `)
       .join("");
-    const about = `${this.name}:${this.folder}$ ${before}okiba ${line}${input && " < …"}`;
+    const about = `${this.name}:${this.folder}$ ${before}rolltop ${line}${input && " < …"}`;
     await note(command, about, [`exit ${code}`, out, err && `--- errors\n${err}`]);
     return { code, out, err, json: parsed(out) };
   }
@@ -302,8 +302,8 @@ export class Terminal {
     });
     send({ method: "notifications/initialized" });
     const { result } = await ask("tools/list", {});
-    this.#notes.reached.add("okiba mcp");
-    await note("okiba mcp", about("initialize"), [JSON.stringify(hello, null, 2)]);
+    this.#notes.reached.add("rolltop mcp");
+    await note("rolltop mcp", about("initialize"), [JSON.stringify(hello, null, 2)]);
     for (const tool of result.tools) {
       if (this.#notes.there.has(`tool ${tool.name}`)) continue;
       this.#notes.there.add(`tool ${tool.name}`);
@@ -328,7 +328,7 @@ export class Terminal {
         const note = this.#watch();
         child.stdin.end();
         const [code] = await once(child, "close");
-        await note("okiba mcp", about("goes away"), [`exit ${code}`, await errors]);
+        await note("rolltop mcp", about("goes away"), [`exit ${code}`, await errors]);
       },
     };
   }
@@ -338,7 +338,7 @@ export class Terminal {
 const wordsOf = (line) =>
   (line.match(/"(?:\\.|[^"\\])*"|\S+/g) ?? []).map((word) => (word.startsWith('"') ? JSON.parse(word) : word));
 
-/** The command that the words begin with: "okiba vault target add" of vault target add prod KEY … */
+/** The command that the words begin with: "rolltop vault target add" of vault target add prod KEY … */
 function commandOf(words) {
   let at = 0;
   while (words[at]?.startsWith("--")) at += words[at] === "--profile" ? 2 : 1;
@@ -348,14 +348,14 @@ function commandOf(words) {
     if (complete || !/^[a-z][a-z-]*$/.test(word)) break;
     command = `${command} ${word}`.trim();
   }
-  return `okiba ${command}`.trim();
+  return `rolltop ${command}`.trim();
 }
 
 /** The commands that a version says it has: the lines of its help that begin with one. */
 export function commandsIn(help) {
   const found = new Set();
-  for (const [, line] of help.matchAll(/^ {2}(okiba .*)$/gm)) {
-    const words = /^okiba(?: [a-z][a-z|-]*(?![\w=<]))*/.exec(line)[0].split(" ");
+  for (const [, line] of help.matchAll(/^ {2}(rolltop .*)$/gm)) {
+    const words = /^rolltop(?: [a-z][a-z|-]*(?![\w=<]))*/.exec(line)[0].split(" ");
     for (const last of words.pop().split("|")) found.add([...words, last].join(" "));
   }
   return [...found];

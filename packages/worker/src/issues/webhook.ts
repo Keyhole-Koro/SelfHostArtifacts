@@ -8,7 +8,7 @@
  * Between branches of the repository itself, only somebody who may write to it can.
  */
 
-import { pullSchema } from "@okiba/shared";
+import { pullSchema } from "@rolltop/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";

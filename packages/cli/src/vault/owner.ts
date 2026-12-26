@@ -4,7 +4,7 @@ import {
   type VaultOwner,
   type VaultOwnerSet,
   vaultContext,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { fromUtf8 } from "../bytes.ts";
 import { session, signedJson } from "../client.ts";
 import {

@@ -13,8 +13,8 @@ import {
   milestoneSchema,
   pullSchema,
   type TrackerSummary,
-} from "@okiba/shared";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@okiba/testing";
+} from "@rolltop/shared";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
 import { runCommand } from "../src/commands.ts";
 import { workingBranch } from "../src/git.ts";
 import { withEdits } from "../src/issues/edit.ts";
@@ -186,11 +186,11 @@ beforeEach(async () => {
   });
   detail = whole({ body: "It rings.\n\n- [ ] Look\n- [ ] Fix" });
   useProfile(f);
-  process.env["OKIBA_PROJECT"] = "Deck";
+  process.env["ROLLTOP_PROJECT"] = "Deck";
 });
 
 afterEach(() => {
-  delete process.env["OKIBA_PROJECT"];
+  delete process.env["ROLLTOP_PROJECT"];
   mock.restoreAll();
   return f.close();
 });
@@ -202,7 +202,7 @@ const picture = (name = "shot.png") => {
   return path;
 };
 
-/** Runs `okiba issue …` and gives what it prints. */
+/** Runs `rolltop issue …` and gives what it prints. */
 async function run(...args: string[]): Promise<string> {
   const lines: string[] = [];
   const log = mock.method(console, "log", (x: string) => void lines.push(x));
@@ -214,7 +214,7 @@ async function run(...args: string[]): Promise<string> {
   return lines.join("\n");
 }
 
-describe("okiba issue", () => {
+describe("rolltop issue", () => {
   it("lists the issues of the repository's project, or of all, by what is asked", async () => {
     expect(await run()).toBe(
       "DEC-1 [Todo] The bell rings twice  (waits for your decision; high; Bug)\n\nDeck: 1 Todo.",
@@ -262,8 +262,8 @@ describe("okiba issue", () => {
     for (const as of [["DEC-1"], ["dec-1"], ["1"], ["show", "#1"], [`${f.origin}/issues/DEC-1`]])
       expect(await run(...as)).toMatch(/^DEC-1 The bell rings twice\nTodo · Deck · /);
     await expect(run("wat")).rejects.toThrow('there is no "wat"');
-    await expect(run("show")).rejects.toThrow("Usage: okiba issue show <key>");
-    process.env["OKIBA_PROJECT"] = "";
+    await expect(run("show")).rejects.toThrow("Usage: rolltop issue show <key>");
+    process.env["ROLLTOP_PROJECT"] = "";
     await expect(run("1")).rejects.toThrow('"1" is not an issue; write one as HAR-12.');
   });
 
@@ -320,7 +320,7 @@ describe("okiba issue", () => {
         },
       },
     ]);
-    process.env["OKIBA_PROJECT"] = "";
+    process.env["ROLLTOP_PROJECT"] = "";
     await expect(run("new", "x")).rejects.toThrow("Name the project the issue belongs to");
   });
 
@@ -365,45 +365,45 @@ describe("okiba issue", () => {
     const all: [string[], string][] = [
       [
         ["DEC-1", "--state", "done"],
-        "`okiba issue show` does not take --state: `okiba issue edit DEC-1 --state …` changes it.",
+        "`rolltop issue show` does not take --state: `rolltop issue edit DEC-1 --state …` changes it.",
       ],
-      [["DEC-1", "done"], "Write what to do first: okiba issue done DEC-1"],
+      [["DEC-1", "done"], "Write what to do first: rolltop issue done DEC-1"],
       [
         ["done", "DEC-1", "fixed", "it"],
-        '`okiba issue done` takes one issue; what is "fixed it"? To say something under it: okiba issue comment DEC-1 <text…>',
+        '`rolltop issue done` takes one issue; what is "fixed it"? To say something under it: rolltop issue comment DEC-1 <text…>',
       ],
       [
         ["edit", "DEC-1", "--label", "Bug"],
-        "`okiba issue edit` does not take --label: --add-label adds one, --labels a,b sets them all.",
+        "`rolltop issue edit` does not take --label: --add-label adds one, --labels a,b sets them all.",
       ],
       [
         ["comment", "DEC-1", "x", "--ask", "Which?"],
-        "`okiba issue comment` does not take --ask: `okiba issue ask <key> <question…> [--choice <c>]…` asks the owner.",
+        "`rolltop issue comment` does not take --ask: `rolltop issue ask <key> <question…> [--choice <c>]…` asks the owner.",
       ],
       [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks one."],
       [
         ["list", "--priority", "urgent"],
-        "`okiba issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
+        "`rolltop issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
       ],
-      [["start", "DEC-1", "--state", "todo"], "`okiba issue start` does not take --state"],
-      [["ask", "DEC-1", "Which?", "--as-me"], "`okiba issue ask` does not take --as-me"],
+      [["start", "DEC-1", "--state", "todo"], "`rolltop issue start` does not take --state"],
+      [["ask", "DEC-1", "Which?", "--as-me"], "`rolltop issue ask` does not take --as-me"],
       [
         ["answer", "DEC-1", "A", "--reply-to", "c1"],
-        "`okiba issue answer` does not take --reply-to: --question says which question it answers.",
+        "`rolltop issue answer` does not take --reply-to: --question says which question it answers.",
       ],
-      [["projects", "--project", "Deck"], "`okiba issue projects` does not take --project: it takes none."],
+      [["projects", "--project", "Deck"], "`rolltop issue projects` does not take --project: it takes none."],
       [["edit", "DEC-1", "--state", "todo", "--state", "done"], "--state is there twice; give it once."],
       [["list", "--all", "--state", "done"], "list takes --state or --all"],
       [["comment", "DEC-1", "x", "--body", "y"], "Give the text once: as words, or with --body or --body-file."],
       [["new", "x", "--title", "y"], "Give the title once: as words, or with --title."],
       [["new", "x", "--body", "y", "--body-file", "z"], "Give the text with --body or with --body-file, not both."],
-      [["comment", "DEC-1", " "], "Usage: okiba issue comment <key> <text…>."],
+      [["comment", "DEC-1", " "], "Usage: rolltop issue comment <key> <text…>."],
       [["comment", "DEC-1", "x", "--edit", "c1", "--as-me"], "An edit only changes what the comment says"],
-      [["comment", "--edit", "c1", "--recommend", "A"], "Usage: okiba issue comment <key> --edit <id> [<text…>]"],
+      [["comment", "--edit", "c1", "--recommend", "A"], "Usage: rolltop issue comment <key> --edit <id> [<text…>]"],
       [["comment", "DEC-1", "--edit", "c1", "--picture", "x.png"], "give the whole text of the comment with them"],
       [["milestone", "Beta", "--closed", "--reopen"], "Give --closed or --reopen, not both."],
-      [["sync", "my/repo"], "Usage: okiba issue sync [--repo <owner/name>] [--limit n]."],
-      [["import", "linear"], "Usage: okiba issue import linear --team <KEY>"],
+      [["sync", "my/repo"], "Usage: rolltop issue sync [--repo <owner/name>] [--limit n]."],
+      [["import", "linear"], "Usage: rolltop issue import linear --team <KEY>"],
       [["constructor"], 'there is no "constructor"'],
     ];
     for (const [args, why] of all) expect(await refused(...args), args.join(" ")).toContain(why);

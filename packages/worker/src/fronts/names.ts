@@ -1,5 +1,5 @@
 /** What the parts of a front are called where people read about them. For agents, steps.ts and told.ts name them. */
-import { type FrontBlock, REGIONS, type Region, type Shape } from "@okiba/shared";
+import { type FrontBlock, REGIONS, type Region, type Shape } from "@rolltop/shared";
 import type { Lang } from "../ui/lang.ts";
 import { labelOf } from "./blocks/facts.ts";
 import { isKnown } from "./check.ts";

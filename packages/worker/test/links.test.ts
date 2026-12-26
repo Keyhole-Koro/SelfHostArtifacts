@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { inAddress, pathOfPage, pdfFileOf, pdfOfLink, pdfPageOf, targetOf } from "../src/render/links.ts";
 
 describe("which PDF a link or a #file= names", () => {

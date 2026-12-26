@@ -1,4 +1,4 @@
-import type { ActivityResponse } from "@okiba/shared";
+import type { ActivityResponse } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { utcMinute } from "../format.ts";
 import { operation } from "../operation.ts";
@@ -16,7 +16,7 @@ const VERBS = {
 export const activity = operation({
   name: "activity",
   command: {
-    help: `  okiba activity [--project <name>] [--limit n]
+    help: `  rolltop activity [--project <name>] [--limit n]
                                     What changed lately: new pages, changes, comments`,
     options: { project: value, limit: value },
     input: ({ options: { project, limit } }) => ({ project, limit: numberOf(limit, "limit") }),

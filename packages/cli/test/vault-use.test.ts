@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { CommandError } from "../src/error.ts";
 import { vaultUse } from "../src/vault/use.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /**
- * `okiba vault use --run` and MCP `vault_use` pipe a value into a command. An agent chooses that
+ * `rolltop vault use --run` and MCP `vault_use` pipe a value into a command. An agent chooses that
  * command, so these check that it cannot choose one that sends the value elsewhere or prints it, and
  * that the value never comes back in what the command printed.
  */
@@ -110,7 +110,7 @@ it("vault use: a value that wrangler would cut at its end is not given to it", a
     (e: Error) => e.message,
   );
   expect(message).toBe(
-    "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `okiba vault put <collection> <name>`.",
+    "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `rolltop vault put <collection> <name>`.",
   );
   expect(existsSync(join(f.work, "wrangler.args"))).toBe(false);
 

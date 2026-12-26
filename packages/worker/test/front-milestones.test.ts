@@ -1,5 +1,5 @@
-import type { FrontStep } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { FrontStep } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { overtakenBy } from "./support/overtaken.ts";
 import { agent, begin, blocks, change, front, issue, json, read, see, send } from "./support/project.ts";
 import { env } from "./support/runtime.ts";

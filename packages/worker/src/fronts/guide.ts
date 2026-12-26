@@ -7,7 +7,7 @@ import {
   PROJECT_SIGNS,
   REGION_BLOCKS,
   STANDARD_IS_FOR,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
 import { STANDARD_SHAPES, type Standard } from "./standard.ts";

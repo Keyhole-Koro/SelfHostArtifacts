@@ -4,7 +4,7 @@
  * while, so whatever an issue has, a page or a call asks 40 times at the most. What is asked again and again reads little.
  */
 
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
 import {

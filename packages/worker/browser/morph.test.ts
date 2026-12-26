@@ -1,6 +1,6 @@
 /** How a screen changes in place (src/ui/frame/morph.browser.ts): what stays is not touched. */
 import { join } from "node:path";
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import { build } from "esbuild";
 import type { Page } from "playwright";
 import { expect, open } from "./browser.ts";

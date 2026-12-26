@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import type { SecretShareEnvelope } from "../src/secret.ts";
 import { fingerprint, linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "../src/secret-crypto.ts";
 

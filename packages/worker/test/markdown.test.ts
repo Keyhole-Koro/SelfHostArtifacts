@@ -1,4 +1,4 @@
-import { cpuTime, describe, expect, it } from "@okiba/testing";
+import { cpuTime, describe, expect, it } from "@rolltop/testing";
 import { firstLine, type MarkdownOptions, plainText, renderMarkdown } from "../src/render/markdown.ts";
 
 const ORIGIN = "https://pages.example.com";

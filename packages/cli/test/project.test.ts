@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { detectProject, repoNameFromRemote } from "../src/project.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
@@ -19,7 +19,7 @@ describe("project of a new page", () => {
   });
 
   it("uses the origin remote, also from a subfolder and from a worktree in another folder", () => {
-    const base = mkdtempSync(join(tmpdir(), "okiba-project-"));
+    const base = mkdtempSync(join(tmpdir(), "rolltop-project-"));
     const repo = join(base, "local-name");
     mkdirSync(join(repo, "sub"), { recursive: true });
     git(repo, "init", "-q");
@@ -34,7 +34,7 @@ describe("project of a new page", () => {
   });
 
   it("without a remote, names it after the main checkout's folder", () => {
-    const base = mkdtempSync(join(tmpdir(), "okiba-project-"));
+    const base = mkdtempSync(join(tmpdir(), "rolltop-project-"));
     const repo = join(base, "notes");
     mkdirSync(repo);
     git(repo, "init", "-q");
@@ -45,11 +45,11 @@ describe("project of a new page", () => {
     expect(detectProject(worktree, NO_ENV)).toBe("notes");
   });
 
-  it("has none outside a repository, and OKIBA_PROJECT overrides", () => {
-    const plain = mkdtempSync(join(tmpdir(), "okiba-project-plain-"));
+  it("has none outside a repository, and ROLLTOP_PROJECT overrides", () => {
+    const plain = mkdtempSync(join(tmpdir(), "rolltop-project-plain-"));
     expect(detectProject(plain, NO_ENV)).toBeUndefined();
-    expect(detectProject(plain, { OKIBA_PROJECT: "Chosen" })).toBe("Chosen");
-    expect(detectProject(plain, { OKIBA_PROJECT: "" })).toBeUndefined();
+    expect(detectProject(plain, { ROLLTOP_PROJECT: "Chosen" })).toBe("Chosen");
+    expect(detectProject(plain, { ROLLTOP_PROJECT: "" })).toBeUndefined();
   });
 });
 

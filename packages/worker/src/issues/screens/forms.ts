@@ -1,5 +1,5 @@
 /** What the forms on the page of an issue do. */
-import { issueCommentBody, issueUpdateSchema } from "@okiba/shared";
+import { issueCommentBody, issueUpdateSchema } from "@rolltop/shared";
 import { Hono } from "hono";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

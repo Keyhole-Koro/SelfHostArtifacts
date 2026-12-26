@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";

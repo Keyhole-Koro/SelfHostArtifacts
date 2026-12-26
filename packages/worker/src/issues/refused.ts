@@ -1,4 +1,4 @@
-import { type IssueState, MAX_ISSUE_COMMENT, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@okiba/shared";
+import { type IssueState, MAX_ISSUE_COMMENT, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@rolltop/shared";
 import { firstLine } from "../render/markdown.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Refused } from "../ui/refused.ts";

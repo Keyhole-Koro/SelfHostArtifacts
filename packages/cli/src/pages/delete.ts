@@ -5,7 +5,7 @@ import { forgetPage } from "../profile.ts";
 export const remove = operation({
   name: "delete",
   command: {
-    help: "  okiba delete <url>                Move to the trash (restorable for 30 days)",
+    help: "  rolltop delete <url>              Move to the trash (restorable for 30 days)",
     words: [1, 1],
     usage: "delete <url>",
     input: ({ words: [url] }) => ({ url }),

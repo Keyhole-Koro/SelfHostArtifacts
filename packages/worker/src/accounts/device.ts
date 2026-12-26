@@ -6,7 +6,7 @@ import {
   parseSignatureHeader,
   SHA256_HEX,
   type SignatureParams,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { fromBase64url, sha256Hex, utf8 } from "../core/encoding.ts";
@@ -19,7 +19,7 @@ const MAX_JSON_BODY_BYTES = 1024 * 1024;
 /** Only for a paired computer, which signs each request with its key (packages/shared/src/signature.ts). */
 export const fromDevice: MiddlewareHandler<AppEnv> = async (c, next) => {
   const signature = parseSignatureHeader(c.req.header("authorization"));
-  if (!signature) throw new Refusal(401, "unauthenticated", "This request is not signed. Run `okiba login` first.");
+  if (!signature) throw new Refusal(401, "unauthenticated", "This request is not signed. Run `rolltop login` first.");
   const now = Math.floor(Date.now() / 1000);
   if (Math.abs(now - signature.ts) > MAX_CLOCK_SKEW_SECONDS)
     throw new Refusal(
@@ -29,7 +29,11 @@ export const fromDevice: MiddlewareHandler<AppEnv> = async (c, next) => {
     );
   const device = await deviceById(c.env.DB, signature.key);
   if (!device || device.revoked_at)
-    throw new Refusal(401, "unknown_device", "This device is not registered or was revoked. Run `okiba login` again.");
+    throw new Refusal(
+      401,
+      "unknown_device",
+      "This device is not registered or was revoked. Run `rolltop login` again.",
+    );
   const { id, name, user_id } = device;
   if (!(await isSigned(c, signature, await bodyHash(c), device.public_key)))
     throw new Refusal(401, "bad_signature", "The request signature is invalid.");

@@ -1,4 +1,4 @@
-import type { FrontBlock, Region } from "@okiba/shared";
+import type { FrontBlock, Region } from "@rolltop/shared";
 import type { Queries, SomeAnswers } from "../core/sql.ts";
 import type { Panes } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";

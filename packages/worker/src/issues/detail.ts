@@ -5,7 +5,7 @@ import {
   type IssueDetail,
   type IssueLinked,
   type IssueState,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import type { Role } from "../core/app.ts";
 import { allOf, joined, type Sql, sql } from "../core/sql.ts";

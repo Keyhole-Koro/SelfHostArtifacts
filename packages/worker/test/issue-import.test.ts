@@ -1,5 +1,5 @@
-import type { IssueImport } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { IssueImport } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import {
   browserPost,
   createDevice,

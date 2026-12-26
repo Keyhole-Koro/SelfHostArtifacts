@@ -3,7 +3,7 @@
  * runtime/contract.test.ts the real ones, so the other tests do not run on something that only looks like Cloudflare.
  * When the Worker begins to use something else of theirs, it comes in here too.
  */
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 
 /** `limits` is false where the SQLite of this Node cannot be told D1's limits on a statement (before Node 26). */
 export function describeD1(db: () => D1Database, limits = true): void {

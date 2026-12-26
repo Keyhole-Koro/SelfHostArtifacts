@@ -130,7 +130,7 @@ async function prepare(source, folder) {
     bundle(at.worker, join(folder, "worker.mjs")),
     // The command line finds its skills beside the folder that it is in. When it waits, the clock moves instead.
     bundle(at.cli, join(folder, "cli/dist/cli.mjs"), {
-      define: { __OKIBA_VERSION__: '"0.0.0"', setTimeout: "waitNoTime" },
+      define: { __ROLLTOP_VERSION__: '"0.0.0"', setTimeout: "waitNoTime" },
     }),
   ]);
   // The texts for the browser name the files that they were made of. The packages of an earlier version are those of this
@@ -215,7 +215,7 @@ async function compare() {
 }
 
 // On macOS it lies behind a link, and what a command prints names the folder itself.
-const temp = realpathSync(mkdtempSync(join(tmpdir(), "okiba-compare-")));
+const temp = realpathSync(mkdtempSync(join(tmpdir(), "rolltop-compare-")));
 const running = new Set();
 process.on("exit", () => {
   for (const child of running) process.kill(-child.pid, "SIGKILL"); // a session with the commands that it has started

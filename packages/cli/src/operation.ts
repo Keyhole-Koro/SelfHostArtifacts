@@ -3,7 +3,7 @@ import type { Agent } from "./agent.ts";
 import type { Line, Options, Syntax } from "./options.ts";
 
 /**
- * What can be done is described once, in a record: `okiba search` and the tool `search` of the MCP server are made
+ * What can be done is described once, in a record: `rolltop search` and the tool `search` of the MCP server are made
  * from the same one. It stands beside the code that does the work, in the folder of what it is about, whose commands.ts
  * lists it.
  */
@@ -52,7 +52,7 @@ type Say<I, R> = (result: R, input: I) => string;
  * there is a command() and a tool() instead.
  */
 export function operation<F extends Fields, O extends Options, Least extends number, R>(o: {
-  /** "vault create" is `okiba vault create` and the tool vault_create. */
+  /** "vault create" is `rolltop vault create` and the tool vault_create. */
   name: string;
   command: Omit<Command<O, Least>, "name" | "run" | "text" | "json" | "failed"> & {
     /** What the tool takes, read from a command line. */

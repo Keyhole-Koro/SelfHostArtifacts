@@ -1,4 +1,4 @@
-import { milestoneSchema } from "@okiba/shared";
+import { milestoneSchema } from "@rolltop/shared";
 import { type Context, Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

@@ -1,5 +1,5 @@
 /** What the macros of a page show (macros.ts) to one person: only pages that they may see. */
-import { labelSchema, type VersionFile } from "@okiba/shared";
+import { labelSchema, type VersionFile } from "@rolltop/shared";
 import type { Reader, Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { listPages } from "../pages/lists.ts";

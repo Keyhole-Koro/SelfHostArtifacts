@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueSummary } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { IssueDetail, IssueSummary } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import {
   browserGet,

@@ -2,7 +2,7 @@
  * What belongs to an issue beside other issues: pull requests, commits, pages of this site and other addresses, linked by
  * hand or because its texts name them. And the pictures that its texts show.
  */
-import { type IssueUpdate, pageIdsIn } from "@okiba/shared";
+import { type IssueUpdate, pageIdsIn } from "@rolltop/shared";
 import { all, among, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { event, type Stamp } from "./history.ts";

@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { vaultPush } from "../src/vault/push.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 

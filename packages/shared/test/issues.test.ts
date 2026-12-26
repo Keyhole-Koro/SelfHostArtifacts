@@ -1,4 +1,4 @@
-import { cpuTime, describe, expect, it } from "@okiba/testing";
+import { cpuTime, describe, expect, it } from "@rolltop/testing";
 import {
   commitIssues,
   issueCommentSchema,

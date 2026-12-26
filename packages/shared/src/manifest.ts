@@ -204,7 +204,7 @@ function checkPages(
   }
 }
 
-/** okiba-set.json, as a build writes it. The files are the directory's. */
+/** rolltop-set.json, as a build writes it. The files are the directory's. */
 export const setFileSchema = z
   .object({
     /** The set's name in its project. Publishing the same name again updates its pages, at the same URLs. */

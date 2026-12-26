@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { type Env, loadConfig } from "../src/core/env.ts";
 
 type Vars = {
@@ -10,7 +10,7 @@ type Vars = {
 /** loadConfig over a valid deployment's variables, with some replaced. It never reads the bindings (DB, BLOBS). */
 function config(vars: Vars = {}) {
   const base = {
-    APP_HOST: "okiba.example.com",
+    APP_HOST: "rolltop.example.com",
     SESSION_SECRET: "session-secret",
     CONTENT_TOKEN_SECRET: "content-secret",
   };
@@ -19,7 +19,12 @@ function config(vars: Vars = {}) {
 
 describe("loadConfig", () => {
   it("refuses DEV_LOGIN on any host but this computer, however it is written", () => {
-    for (const host of ["okiba.example.com", "localhost.example.com", "127.0.0.1.nip.io", "okiba.example.com:8787"]) {
+    for (const host of [
+      "rolltop.example.com",
+      "localhost.example.com",
+      "127.0.0.1.nip.io",
+      "rolltop.example.com:8787",
+    ]) {
       expect(() => config({ APP_HOST: host, DEV_LOGIN: "true" }), host).toThrow(
         "DEV_LOGIN is only allowed when APP_HOST is localhost",
       );
@@ -46,18 +51,18 @@ describe("loadConfig", () => {
   });
 
   it("serves any other host over https, with the host name without the port as the passkey rpId", () => {
-    expect(config({ APP_HOST: " Okiba.Example.com " })).toEqual({
-      host: "okiba.example.com",
-      origin: "https://okiba.example.com",
-      rpId: "okiba.example.com",
+    expect(config({ APP_HOST: " Rolltop.Example.com " })).toEqual({
+      host: "rolltop.example.com",
+      origin: "https://rolltop.example.com",
+      rpId: "rolltop.example.com",
       keepVersions: 0,
       trashDays: 30,
       devLogin: false,
     });
-    expect(config({ APP_HOST: "okiba.example.com:8443" })).toMatchObject({
-      host: "okiba.example.com:8443",
-      origin: "https://okiba.example.com:8443",
-      rpId: "okiba.example.com",
+    expect(config({ APP_HOST: "rolltop.example.com:8443" })).toMatchObject({
+      host: "rolltop.example.com:8443",
+      origin: "https://rolltop.example.com:8443",
+      rpId: "rolltop.example.com",
     });
   });
 

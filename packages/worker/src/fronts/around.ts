@@ -1,4 +1,4 @@
-import type { FrontKind } from "@okiba/shared";
+import type { FrontKind } from "@rolltop/shared";
 import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";

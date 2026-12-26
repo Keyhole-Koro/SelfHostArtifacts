@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
 import {

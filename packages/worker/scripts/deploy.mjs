@@ -81,7 +81,7 @@ function ownerInvite(host) {
 
 async function main() {
   const prev = previous();
-  console.log("Deploy Okiba to your Cloudflare account.\n");
+  console.log("Deploy Rolltop to your Cloudflare account.\n");
 
   if (!DRY_RUN) {
     try {
@@ -163,8 +163,8 @@ Deployed: https://${host}
 
 Next, on each computer whose agents should publish:
 
-  npm i -g @keyhole-koro/okiba
-  okiba setup --host ${host}
+  npm i -g @keyhole-koro/rolltop
+  rolltop setup --host ${host}
 `);
 }
 

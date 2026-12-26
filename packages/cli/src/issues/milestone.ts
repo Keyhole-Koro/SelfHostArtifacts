@@ -1,4 +1,4 @@
-import type { MilestoneInput } from "@okiba/shared";
+import type { MilestoneInput } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { operation } from "../operation.ts";
@@ -17,7 +17,7 @@ interface Milestone {
 export const milestone = operation({
   name: "issue milestone",
   command: {
-    help: "  okiba issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
+    help: "  rolltop issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
     words: [0, Infinity],
     options: { project: value, rename: value, ...BODY, due: value, closed: flag, reopen: flag },
     input: ({ words, options: o }) => {

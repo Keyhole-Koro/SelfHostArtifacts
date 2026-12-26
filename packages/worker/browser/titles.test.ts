@@ -1,5 +1,5 @@
 /** Lines of Japanese break between phrases, never inside a word: Chromium does it by itself, the others with our script. */
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";

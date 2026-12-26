@@ -56,13 +56,13 @@ export async function vaultUse(
 /**
  * Gives a value to a checked command, which runs in an empty private folder: files where the agent works cannot steer it
  * (wrangler reads `.env` from its working directory, and a CLOUDFLARE_API_BASE_URL there would send the value and the
- * login elsewhere; gh would pick the repository from the git remote). It is the tool itself, not $OKIBA_GCLOUD, which
+ * login elsewhere; gh would pick the repository from the git remote). It is the tool itself, not $ROLLTOP_GCLOUD, which
  * vault push takes: a wrapper is a program of its own, often kept where an agent edits files, and here the agent chooses
  * when it runs.
  */
 async function pipeInto({ pipe, args, display }: CheckedCommand, value: Uint8Array): Promise<PipeResult> {
   pipe.checkValue?.(value);
-  const cwd = mkdtempSync(join(tmpdir(), "okiba-vault-"));
+  const cwd = mkdtempSync(join(tmpdir(), "rolltop-vault-"));
   try {
     const ran = await runProgram(pipe.tool, args, { input: value, cwd });
     const result = { exit_code: ran.code, ...shownOutputs(ran, value) };

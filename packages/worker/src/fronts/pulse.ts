@@ -1,4 +1,4 @@
-import { ISSUE_STATES } from "@okiba/shared";
+import { ISSUE_STATES } from "@rolltop/shared";
 import { isOwner, projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";

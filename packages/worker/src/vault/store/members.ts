@@ -1,4 +1,4 @@
-import type { VaultMember, VaultSealed } from "@okiba/shared";
+import type { VaultMember, VaultSealed } from "@rolltop/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, among, batch, first, type Sql, sql } from "../../core/sql.ts";
 

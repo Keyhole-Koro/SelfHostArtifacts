@@ -63,8 +63,8 @@ export const pageIdAt = (path: string): string | undefined => /^\/a\/([0-9a-z]{1
 /** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
 export const DESIGN_LABEL = "design-instructions";
 
-/** The file a build writes beside its pages to publish them as a set (`okiba publish <dir>`). */
-export const SET_FILE = "okiba-set.json";
+/** The file a build writes beside its pages to publish them as a set (`rolltop publish <dir>`). */
+export const SET_FILE = "rolltop-set.json";
 /** What it was called up to 0.10: builds that write it go on working. */
 export const OLD_SET_FILE = "artifact-set.json";
 

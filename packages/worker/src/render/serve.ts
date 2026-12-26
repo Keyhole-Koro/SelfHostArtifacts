@@ -3,7 +3,7 @@
  * relative addresses in the page lead to files of the same one, and no cookie is asked for. Every answer has the policy
  * of content.ts: the page stays in its sandbox also when somebody opens its address in a tab.
  */
-import type { VersionFile } from "@okiba/shared";
+import type { VersionFile } from "@rolltop/shared";
 import { Hono } from "hono";
 import { openBeside, visibleTo } from "../access/access.ts";
 import { getUser } from "../accounts/store.ts";

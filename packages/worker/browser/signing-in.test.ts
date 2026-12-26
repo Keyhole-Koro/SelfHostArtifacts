@@ -1,5 +1,5 @@
 /** Coming in: with an invite and a passkey, by a link to one's phone, and out again. */
-import { describe, it } from "@okiba/testing";
+import { describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";

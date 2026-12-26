@@ -1,4 +1,4 @@
-import type { VaultTargetKind } from "@okiba/shared";
+import type { VaultTargetKind } from "@rolltop/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, first, run, type Sql, sql } from "../../core/sql.ts";
 

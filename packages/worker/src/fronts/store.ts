@@ -1,4 +1,4 @@
-import type { FrontStep, Shape } from "@okiba/shared";
+import type { FrontStep, Shape } from "@rolltop/shared";
 import { daysBefore } from "../core/days.ts";
 import { all, batch, batchUnless, first, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";

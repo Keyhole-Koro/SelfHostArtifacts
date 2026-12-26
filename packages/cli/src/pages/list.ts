@@ -1,4 +1,4 @@
-import type { ListResponse } from "@okiba/shared";
+import type { ListResponse } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { flag, numberOf, value } from "../options.ts";
@@ -6,7 +6,7 @@ import { flag, numberOf, value } from "../options.ts";
 export const list = operation({
   name: "list",
   command: {
-    help: "  okiba list [--limit n] [--project <name> | --none] [--label <label>]",
+    help: "  rolltop list [--limit n] [--project <name> | --none] [--label <label>]",
     options: { limit: value, project: value, none: flag, label: value },
     input: ({ options: o }) => ({
       limit: numberOf(o.limit, "limit"),

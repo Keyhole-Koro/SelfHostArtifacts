@@ -6,7 +6,7 @@ import {
   type VaultGrantCreate,
   type VaultGrantInput,
   vaultContext,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { fromBase64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -35,7 +35,7 @@ export async function collectionNamed({ db }: Reader, name: string): Promise<Col
   throw new Refusal(
     404,
     "not_found",
-    `No collection is named "${name}". \`okiba vault list\` shows them; \`okiba vault create ${name}\` makes it.`,
+    `No collection is named "${name}". \`rolltop vault list\` shows them; \`rolltop vault create ${name}\` makes it.`,
   );
 }
 
@@ -54,7 +54,7 @@ export async function openCollection({ db }: Reader, collection: CollectionRow, 
   throw new Refusal(
     403,
     "no_grant",
-    `This device cannot open the collection "${name}". A device that can (or the owner, with the recovery key) must run \`okiba vault grant ${name} <this device>\`.`,
+    `This device cannot open the collection "${name}". A device that can (or the owner, with the recovery key) must run \`rolltop vault grant ${name} <this device>\`.`,
   );
 }
 
@@ -122,7 +122,7 @@ async function checkMembers({ db }: Reader, ids: readonly string[]): Promise<voi
   const members = await liveMemberIds(db, ids);
   const unknown = ids.find((id) => !members.includes(id));
   if (unknown === undefined) return;
-  throw new Refusal(400, "unknown_member", `"${unknown}" is not a vault member. \`okiba vault devices\` lists them.`);
+  throw new Refusal(400, "unknown_member", `"${unknown}" is not a vault member. \`rolltop vault devices\` lists them.`);
 }
 
 export async function createCollection(
@@ -170,7 +170,7 @@ export async function grantAccess(
       403,
       "no_grant",
       `To let itself into the collection "${collection.name}", this computer has to show that it holds its key. ` +
-        "Commands before 1.0 do not: update it with `npm i -g @keyhole-koro/okiba`, and run `okiba vault recover` again.",
+        "Commands before 1.0 do not: update it with `npm i -g @keyhole-koro/rolltop`, and run `rolltop vault recover` again.",
     );
   if (!(await addGrant(work.db, collection, asked, caller.device_id, new Date().toISOString())))
     throw keyRotated(await collectionNamed(work, collection.name), "that key");

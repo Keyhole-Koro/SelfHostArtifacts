@@ -1,4 +1,4 @@
-import { REGIONS, type Region, type Shape } from "@okiba/shared";
+import { REGIONS, type Region, type Shape } from "@rolltop/shared";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";

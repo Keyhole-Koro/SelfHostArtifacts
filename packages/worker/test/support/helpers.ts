@@ -1,4 +1,4 @@
-import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@okiba/shared";
+import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@rolltop/shared";
 import { tagOf } from "../../src/accounts/session.ts";
 import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/core/encoding.ts";
 import { sign } from "../../src/core/signed.ts";

@@ -37,7 +37,7 @@ export default async function setup(open, version) {
   await at.run(`login --host https://pages.example.com/ --name ${"x".repeat(200)}`);
   await at.run("login --host https://pages.example.com/", {
     ...answers("approve"),
-    env: { OKIBA_BROWSER: "" },
+    env: { ROLLTOP_BROWSER: "" },
     opens: "xdg-open",
   });
   await at.runAll(`
@@ -56,7 +56,7 @@ export default async function setup(open, version) {
   // The agents on it: all of them, one whose own command fails, and none.
   at.says = {
     "codex mcp": "Added.\n",
-    "codex mcp remove": { err: "No MCP server named okiba.\n", code: 1 },
+    "codex mcp remove": { err: "No MCP server named rolltop.\n", code: 1 },
     "gemini mcp": "",
     "claude mcp": { err: "Not signed in.\n", code: 1 },
   };
@@ -64,10 +64,10 @@ export default async function setup(open, version) {
   at.write({
     ".claude/skills/artifact-design/.installed-by-artifact": "",
     ".claude/skills/artifact-publish/SKILL.md": "Somebody else's\n",
-    ".agents/skills/okiba-design/SKILL.md": "Somebody else's\n",
+    ".agents/skills/rolltop-design/SKILL.md": "Somebody else's\n",
   });
-  rmSync(join(at.home, ".claude/skills/okiba-publish/.installed-by-okiba")); // it is theirs now
-  at.has("claude", "okiba");
+  rmSync(join(at.home, ".claude/skills/rolltop-publish/.installed-by-rolltop")); // it is theirs now
+  at.has("claude", "rolltop");
   at.says["claude mcp"] = "Added.\n";
   await at.runAll(`
     setup --skip-login
@@ -84,8 +84,8 @@ export default async function setup(open, version) {
     uninstall --agent claude
     uninstall`);
   at.write({
-    ".claude/skills/okiba-design/SKILL.md": "Somebody else's\n",
-    ".claude/skills/okiba-publish/SKILL.md": "Somebody else's\n",
+    ".claude/skills/rolltop-design/SKILL.md": "Somebody else's\n",
+    ".claude/skills/rolltop-publish/SKILL.md": "Somebody else's\n",
     ".agents/skills/artifact-publish/.installed-by-artifact": "",
   });
   await at.run("install-skills");
@@ -95,7 +95,7 @@ export default async function setup(open, version) {
   for (const [path] of text.matchAll(/\/settings\/devices\/\w+\/revoke/g)) await alex.post(path, {});
   await at.run("list");
   for (const config of ['{"host": "pages.example.com"}', "{"]) {
-    at.write({ ".config/okiba/default/config.json": config });
+    at.write({ ".config/rolltop/default/config.json": config });
     await at.run("status");
   }
   await site.noteTables("at the end");

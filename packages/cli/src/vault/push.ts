@@ -7,7 +7,7 @@ import {
   type VaultStatusResponse,
   type VaultTarget,
   type VaultTargetKind,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { type Session, session } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { utcMinute } from "../format.ts";
@@ -20,7 +20,7 @@ import { vaultStatus } from "./status.ts";
 import { recordDelivery } from "./targets.ts";
 
 /**
- * Delivery (`okiba vault push`): each secret's targets say where its value must go; this computer opens the value,
+ * Delivery (`rolltop vault push`): each secret's targets say where its value must go; this computer opens the value,
  * hands it to each destination that is behind, and records on the site what it delivered. Design: docs/design.md,
  * "vault push".
  */

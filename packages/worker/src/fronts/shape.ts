@@ -1,4 +1,4 @@
-import { type Fact, type FrontBlock, REGIONS, type Region, type Shape } from "@okiba/shared";
+import { type Fact, type FrontBlock, REGIONS, type Region, type Shape } from "@rolltop/shared";
 
 /**
  * A shape without what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`.

@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { formatVaultTarget, leavesPlaintext, parseVaultTarget, type VaultTargetSpec } from "@okiba/shared";
+import { formatVaultTarget, leavesPlaintext, parseVaultTarget, type VaultTargetSpec } from "@rolltop/shared";
 import { profileDir, writePrivateFile } from "../profile.ts";
 import { shellQuote } from "./shell-quote.ts";
 
 /**
  * An env file target writes the value in plaintext on this computer, where the agent and anything
  * running as the user can read it. So this computer writes one only after a person added it here with
- * `okiba vault target add … --plaintext-ok`, which notes it in the profile directory. Addresses on
+ * `rolltop vault target add … --plaintext-ok`, which notes it in the profile directory. Addresses on
  * the site are not signed: one that comes only from there (added on another computer, or by a
  * site that was taken over) writes nothing until confirmed here. The MCP tools never add one.
  */
@@ -58,7 +58,7 @@ export function unconfirmedPlaintext(collection: string, name: string, address: 
   const target = [collection, name, canonical].map(shellQuote).join(" ");
   return (
     "not confirmed on this computer, so nothing was written (it would leave a plaintext copy here). If you added it, on another computer or here with 0.10.0 or earlier, " +
-    `confirm it here with \`okiba vault target add ${target} --plaintext-ok\`; ` +
-    `if nobody did, remove it with \`okiba vault target remove ${target}\``
+    `confirm it here with \`rolltop vault target add ${target} --plaintext-ok\`; ` +
+    `if nobody did, remove it with \`rolltop vault target remove ${target}\``
   );
 }

@@ -4,7 +4,7 @@ import { setting } from "./setting.ts";
 
 /**
  * The project a new page goes into: the name of the git repository the agent works in, so pages
- * sort themselves without the agent thinking about it. OKIBA_PROJECT overrides it (empty:
+ * sort themselves without the agent thinking about it. ROLLTOP_PROJECT overrides it (empty:
  * none). Outside a git repository there is no project.
  */
 export function detectProject(cwd = process.cwd(), env = process.env): string | undefined {

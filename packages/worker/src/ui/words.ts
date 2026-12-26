@@ -1,4 +1,4 @@
-import type { IssueState, PRIORITY_NAMES } from "@okiba/shared";
+import type { IssueState, PRIORITY_NAMES } from "@rolltop/shared";
 import { inLanguages } from "./lang.ts";
 
 // The words that many screens share. Each screen has its own beside it, in words.ts of its folder.

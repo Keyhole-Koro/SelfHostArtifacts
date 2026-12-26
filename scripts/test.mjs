@@ -41,7 +41,7 @@ const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--webkit", "--runtim
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const [watch, coverage, browser, webkit, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
 const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
-// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one. pnpm goes to the folder of
+// ./test/issues.test.ts and /home/me/rolltop/packages/… are paths, anything else is part of one. pnpm goes to the folder of
 // the package before it starts us, and says in INIT_CWD where it was called.
 const words = args
   .filter((arg) => !arg.startsWith("--"))
@@ -195,7 +195,7 @@ async function run(bundles, temp) {
   ];
   const written = join(temp, "coverage");
   const settings = {
-    OKIBA_KEYRING: "file",
+    ROLLTOP_KEYRING: "file",
     XDG_CONFIG_HOME: join(temp, "config"),
     TMPDIR: temp,
     // The same for everybody: the time zone of a Worker, and no settings for git.
@@ -211,7 +211,7 @@ async function run(bundles, temp) {
   };
   // The tests must not find what this computer has for the CLI, nor add to it. And when a hook of git starts them, GIT_DIR
   // would let their commits go into this repository.
-  const others = Object.entries(process.env).filter(([name]) => !/^(OKIBA|ARTIFACT|GIT)_/.test(name));
+  const others = Object.entries(process.env).filter(([name]) => !/^(ROLLTOP|ARTIFACT|GIT)_/.test(name));
   const env = { ...Object.fromEntries(others), ...settings };
   if (runtime) buildSite(env);
   const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
@@ -231,7 +231,7 @@ async function main() {
   if ((browser || runtime) && words.length === 0) console.log("This takes a minute or two.");
 
   // On macOS it lies behind a link, and V8 names the folder itself.
-  const temp = await realpath(mkdtempSync(join(tmpdir(), "okiba-tests-")));
+  const temp = await realpath(mkdtempSync(join(tmpdir(), "rolltop-tests-")));
   process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
   // The tests write to that folder, so they end first.
   const stop = () => (child ? child.once("exit", () => process.exit(1)).kill() : process.exit(1));

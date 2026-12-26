@@ -4,7 +4,7 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 agent to "make an issue for this", or in a repository:
 
 ```bash
-okiba issue new "Search is slow" --key HAR     # the key once per project: HAR-1, HAR-2, …
+rolltop issue new "Search is slow" --key HAR   # the key once per project: HAR-1, HAR-2, …
 ```
 
 Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
@@ -19,8 +19,8 @@ An agent that cannot go on without you asks in the issue, with answers to choose
 or write one. Then the agent goes on.
 
 ```bash
-okiba issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
-okiba issue answer HAR-12 "That"               # your decision, in your name
+rolltop issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
+rolltop issue answer HAR-12 "That"             # your decision, in your name
 ```
 
 ## Agents
@@ -29,11 +29,11 @@ They find the issues of the repository they are in, start one on their branch (w
 it), tick boxes as they go, and write down what they found.
 
 ```bash
-okiba issue list                               # the open ones of this repository's project
-okiba issue HAR-12                             # one of them, whole
-okiba issue start HAR-12
-okiba issue done HAR-12
-okiba issue --help                             # everything else
+rolltop issue list                             # the open ones of this repository's project
+rolltop issue HAR-12                           # one of them, whole
+rolltop issue start HAR-12
+rolltop issue done HAR-12
+rolltop issue --help                           # everything else
 ```
 
 ## Pull requests move them
@@ -47,15 +47,15 @@ okiba issue --help                             # everything else
 A draft puts the issue In Progress. What you set by hand stays until something new happens to a pull request. Those from
 forks count for nothing, as anybody can open one.
 
-`okiba issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the webhook
-with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in the settings
-of a project. Without a webhook, `okiba issue sync` asks `gh`.
+`rolltop issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the
+webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
+the settings of a project. Without a webhook, `rolltop issue sync` asks `gh`.
 
 ## Coming from Linear
 
 ```bash
-okiba issue import linear --team HAR --dry-run     # says what would come
-okiba issue import linear --team HAR
+rolltop issue import linear --team HAR --dry-run   # says what would come
+rolltop issue import linear --team HAR
 ```
 
 Issues come with their numbers, states, labels, comments, links and pictures. It only reads there. Run it again to take in

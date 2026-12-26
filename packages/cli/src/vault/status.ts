@@ -1,4 +1,4 @@
-import { targetIsStale, type VaultStatusResponse, type VaultTarget } from "@okiba/shared";
+import { targetIsStale, type VaultStatusResponse, type VaultTarget } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { utcMinute } from "../format.ts";
 import { vaultCollections } from "./collections.ts";

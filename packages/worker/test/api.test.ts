@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -18,7 +18,7 @@ describe("signed requests", () => {
   it("rejects a request without a signature", async () => {
     const res = await SELF.fetch(`${ORIGIN}/api/v1/artifacts`);
     expect(res.status).toBe(401);
-    expect(((await res.json()) as any).error.message).toContain("okiba login");
+    expect(((await res.json()) as any).error.message).toContain("rolltop login");
   });
 
   it("rejects a signature from a different key", async () => {

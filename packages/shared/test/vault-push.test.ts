@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { formatVaultTarget, parseVaultTarget, targetIsStale, type VaultTarget } from "../src/vault-push.ts";
 
 describe("delivery target addresses", () => {

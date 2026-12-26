@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import type { Viewer } from "../src/core/app.ts";
 import { spotIn } from "../src/fronts/spot.ts";
 import { asset, assetResponse } from "../src/ui/assets.ts";

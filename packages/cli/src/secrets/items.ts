@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
-import { MAX_SECRET_ITEMS, MAX_SECRET_NAME, MAX_SECRET_VALUE, type SecretItem } from "@okiba/shared";
+import { MAX_SECRET_ITEMS, MAX_SECRET_NAME, MAX_SECRET_VALUE, type SecretItem } from "@rolltop/shared";
 import { textOf } from "../bytes.ts";
 import { CommandError } from "../error.ts";
 

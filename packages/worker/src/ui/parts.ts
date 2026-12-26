@@ -1,4 +1,4 @@
-import type { IssueState } from "@okiba/shared";
+import type { IssueState } from "@rolltop/shared";
 import { attributes, type Html, html, type Piece, raw } from "./html.ts";
 import { icon } from "./icons.ts";
 import { isJapanese, type Lang } from "./lang.ts";

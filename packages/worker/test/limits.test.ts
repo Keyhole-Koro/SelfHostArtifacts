@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import type { Embedder, VectorStore } from "../src/pages/semantic.ts";

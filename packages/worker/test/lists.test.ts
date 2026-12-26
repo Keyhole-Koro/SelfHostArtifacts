@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { all, batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
 import { listActivity } from "../src/pages/activity.ts";

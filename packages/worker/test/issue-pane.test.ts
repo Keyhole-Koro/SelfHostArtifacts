@@ -1,5 +1,5 @@
 /** An issue as it opens beside a list: what it says, what can be done with it there, and what one tells its agent. */
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { sessionCookie } from "./support/helpers.ts";
 import {
   agent,

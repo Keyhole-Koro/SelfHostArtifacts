@@ -1,4 +1,4 @@
-import type { FrontBlock, FrontKind, Region, Shape } from "@okiba/shared";
+import type { FrontBlock, FrontKind, Region, Shape } from "@rolltop/shared";
 import type { Place } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";

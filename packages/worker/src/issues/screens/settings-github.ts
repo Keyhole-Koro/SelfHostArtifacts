@@ -1,4 +1,4 @@
-import { hookSourceSchema } from "@okiba/shared";
+import { hookSourceSchema } from "@rolltop/shared";
 import { type Context, Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
@@ -42,7 +42,7 @@ export async function githubSection(work: Work, screen: Screen, project: string)
       { value: "all", says: t.everyProject },
     ],
   })}<button class="btn">${t.connect}</button></div>`;
-  return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("okiba issue connect", t.githubBy)}</p>${items(
+  return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("rolltop issue connect", t.githubBy)}</p>${items(
     await Promise.all(lines),
   )}${form(screen, `${settingsAddress(project)}/hooks`, {}, connect)}</section>`;
 }

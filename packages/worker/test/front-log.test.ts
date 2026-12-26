@@ -1,5 +1,5 @@
 /** A project whose pages came one after another. Nobody reads those from the first to the last: the newest stands first. */
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { AHEAD_COOKIE } from "../src/ui/cookies.ts";
 import {

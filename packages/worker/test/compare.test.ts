@@ -1,5 +1,5 @@
 /** What became of a text: how it is drawn, and the screen that sets two versions of a page against each other. */
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { drawChanges } from "../src/ui/changes.ts";
 import { publish } from "./support/helpers.ts";
 import { agent, begin, guest, owner, partOf, see, wordsOf } from "./support/project.ts";

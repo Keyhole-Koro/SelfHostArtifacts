@@ -2,7 +2,7 @@
  * Page sets: pages published together from one build (publish-set.ts). A set is known by its project and the build's
  * name for it, each of its pages by its name in the set.
  */
-import type { Source } from "@okiba/shared";
+import type { Source } from "@rolltop/shared";
 import { all, run, type Sql, sql } from "../core/sql.ts";
 import type { PageRecord } from "./store.ts";
 import { purged } from "./trash.ts";

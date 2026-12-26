@@ -3,8 +3,8 @@
  * free plan has 5 million rows a day for all requests together, and SQLite chooses how it finds them: a query that goes
  * through a whole project for each of its rows gives the right answer, and uses up the day.
  */
-import type { FrontStep } from "@okiba/shared";
-import { afterAll, beforeAll, describe, expect, it } from "@okiba/testing";
+import type { FrontStep } from "@rolltop/shared";
+import { afterAll, beforeAll, describe, expect, it } from "@rolltop/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
 import { ORIGIN, publish, signedRequest } from "./support/helpers.ts";

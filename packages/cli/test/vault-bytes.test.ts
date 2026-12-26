@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { envfile } from "../src/vault/destinations/envfile.ts";
 import { vaultImport } from "../src/vault/import.ts";
 import { vaultPush } from "../src/vault/push.ts";
@@ -105,7 +105,7 @@ describe("a value that is no text", () => {
     await expect(
       vaultUse(COLLECTION, "KEY", { command: ["wrangler", "secret", "put", "KEY", "--name", "site"] }),
     ).rejects.toThrow(
-      "wrangler takes only text. `okiba vault use <collection> <name> --out <file>` writes it as it is.",
+      "wrangler takes only text. `rolltop vault use <collection> <name> --out <file>` writes it as it is.",
     );
     expect(await f.run(["vault", "use", COLLECTION, "KEY", "--reveal", "--json"])).toMatchObject({
       code: 1,

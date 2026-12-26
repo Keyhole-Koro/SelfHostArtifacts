@@ -5,7 +5,7 @@ import {
   type FrontKind,
   type IssueState,
   type Where,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { urgency } from "../../issues/pieces.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";

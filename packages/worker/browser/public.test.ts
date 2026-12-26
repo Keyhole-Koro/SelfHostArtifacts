@@ -1,5 +1,5 @@
 /** A page by its public link, as somebody reads it who knows nothing of the site. */
-import { beforeAll, describe, it, mock } from "@okiba/testing";
+import { beforeAll, describe, it, mock } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { expect, inside, open, PHONE } from "./browser.ts";
 import { type Person, person, published, shared } from "./seed.ts";

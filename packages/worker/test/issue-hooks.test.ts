@@ -1,5 +1,5 @@
-import type { HookSummary } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { HookSummary } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { hex, randomId, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -43,7 +43,7 @@ const events = async (key: string): Promise<string[]> => {
     .all<{ kind: string }>();
   return results.map((e) => e.kind);
 };
-/** What `okiba issue sync` tells. */
+/** What `rolltop issue sync` tells. */
 const tell = async (...pulls: object[]) => {
   const res = await signedJson(device, "POST", "/api/v1/issues/pulls", {
     pulls: pulls.map((p) => ({ title: "Work", body: null, branch: "work", state: "open", ...p })),

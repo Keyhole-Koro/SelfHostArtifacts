@@ -2,7 +2,7 @@
 
 ## 1.0.0 (not released yet)
 
-SelfHostArtifacts is called **Okiba** now, and most of it was built anew.
+SelfHostArtifacts is called **Rolltop** now, and most of it was built anew.
 
 ### What you have to do
 
@@ -16,20 +16,20 @@ Then each computer. Close your agents, and run:
 
 ```bash
 npm rm -g @keyhole-koro/artifacts        # first: both packages bring the command `artifact`
-npm i -g @keyhole-koro/okiba
-okiba setup --skip-login                 # the tools and skills under their new names; the pairing stays
+npm i -g @keyhole-koro/rolltop
+rolltop setup --skip-login               # the tools and skills under their new names; the pairing stays
 ```
 
 Then start your agents again. One that kept running may say that the vault's key cannot be read: the key is not lost, and
 needs no replacing. If you had allowed the tools of the old name (`mcp__artifact__publish` and so on), allow those of the
-new one: `mcp__okiba__…`.
+new one: `mcp__rolltop__…`.
 
 Nothing else has to change at once. `artifact` still runs the command, `ARTIFACT_…` and `artifact-set.json` are still read,
 and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site; where it
-tells them to run `okiba`, run `artifact` there.
+tells them to run `rolltop`, run `artifact` there.
 
-If you publish sets of pages and edit them in the browser: run `okiba reindex` once, so that search finds each page of a set
-by its own words again.
+If you publish sets of pages and edit them in the browser: run `rolltop reindex` once, so that search finds each page of
+a set by its own words again.
 
 Only for a very large site: the update writes a row for every different file of all pages and versions, and Cloudflare's
 free plan has 100,000 written rows a day. With more than some 70,000 files, update on the paid plan.
@@ -55,13 +55,14 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 ### Put right
 
 - **Vault**: a computer could be let into a collection by one that was not in it itself. Look once at who reads yours
-  (`okiba vault list`); if there is a name that you do not know, take it away and change the values. A computer also notes
-  the keys of the others now, and stops when the site names another one.
+  (`rolltop vault list`); if there is a name that you do not know, take it away and change the values. A computer also
+  notes the keys of the others now, and stops when the site names another one.
 - **Rights**: a restricted page of a set could be read through another page of it; signing out or taking away a computer
   left things that had been begun; pages under one that went to the trash, or that an agent moved, could be open to more
   people than before.
-- **Search**: a page of a set that was saved in the browser was found by the words of all pages of the set, closed ones too.
-  The update takes that text out. Publish the set again, or run `okiba reindex` once, and the page is found by its own.
+- **Search**: a page of a set that was saved in the browser was found by the words of all pages of the set, closed ones
+  too. The update takes that text out. Publish the set again, or run `rolltop reindex` once, and the page is found by
+  its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.
 - Links from other sites open the page, not the screen for signing in.

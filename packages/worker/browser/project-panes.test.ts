@@ -1,5 +1,5 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {

@@ -4,7 +4,7 @@ import {
   type SecretSummary,
   secretCreateSchema,
   secretSealSchema,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { jsonBody, limitOf } from "../core/request.ts";

@@ -1,4 +1,4 @@
-import { type IssueState, PRIORITY_NAMES } from "@okiba/shared";
+import { type IssueState, PRIORITY_NAMES } from "@rolltop/shared";
 import { html, type Piece } from "../../ui/html.ts";
 import { inLanguages, type Lang } from "../../ui/lang.ts";
 import { KIND_WORDS } from "../../ui/words.ts";

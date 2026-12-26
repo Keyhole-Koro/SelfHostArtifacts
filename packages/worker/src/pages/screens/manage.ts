@@ -1,4 +1,4 @@
-import { labelsSchema, MAX_PROJECT_NAME, projectSchema } from "@okiba/shared";
+import { labelsSchema, MAX_PROJECT_NAME, projectSchema } from "@rolltop/shared";
 import { Hono } from "hono";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

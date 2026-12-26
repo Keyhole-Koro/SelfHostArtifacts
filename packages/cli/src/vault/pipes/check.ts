@@ -24,7 +24,7 @@ export interface CheckedCommand {
 function refuse(problem: string): never {
   throw new CommandError(
     `${problem}\nA vault value can be piped only into:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}\n` +
-      "To use it another way, the user can run `okiba vault use <collection> <name> --out <file>` in a terminal.",
+      "To use it another way, the user can run `rolltop vault use <collection> <name> --out <file>` in a terminal.",
     "bad_command",
   );
 }

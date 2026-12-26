@@ -1,4 +1,4 @@
-import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@okiba/shared";
+import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { CommandError } from "../error.ts";
@@ -107,7 +107,7 @@ export async function vaultRevoke(collectionName: string, who: string): Promise<
   } catch (e) {
     throw new CommandError(
       `The grant of ${who} for "${name}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
-        `${(e as Error).message} Run \`okiba vault revoke ${name} ${id}\` again.`,
+        `${(e as Error).message} Run \`rolltop vault revoke ${name} ${id}\` again.`,
       "not_rotated",
     );
   }

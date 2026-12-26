@@ -12,8 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import type { VaultTarget } from "@okiba/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import type { VaultTarget } from "@rolltop/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { utf8 } from "../src/bytes.ts";
 import type { CommandError } from "../src/error.ts";
 import { envfile } from "../src/vault/destinations/envfile.ts";
@@ -27,11 +27,11 @@ let work: string;
 const originalPath = process.env["PATH"];
 
 beforeEach(() => {
-  work = mkdtempSync(join(tmpdir(), "okiba-push-test-"));
+  work = mkdtempSync(join(tmpdir(), "rolltop-push-test-"));
 });
 afterEach(() => {
   process.env["PATH"] = originalPath;
-  delete process.env["OKIBA_GCLOUD"];
+  delete process.env["ROLLTOP_GCLOUD"];
 });
 
 /** A fake command: a shell script in a temp bin directory. */
@@ -128,7 +128,7 @@ describe("env file lines", () => {
 describe("Secret Manager through gcloud", () => {
   it("adds a version from standard input, reads it back and marks it verified", async () => {
     const store = join(work, "sent");
-    process.env["OKIBA_GCLOUD"] = fake(
+    process.env["ROLLTOP_GCLOUD"] = fake(
       "gcloud",
       `
 if [ "$1 $2 $3" = "secrets versions add" ]; then cat > "${store}"; echo "Created version [7] of the secret [$4]." >&2; exit 0; fi
@@ -143,7 +143,7 @@ echo "unexpected: $*" >&2; exit 2`,
   });
 
   it("notices when the value read back differs, and reports a failing gcloud without the value", async () => {
-    process.env["OKIBA_GCLOUD"] = fake(
+    process.env["ROLLTOP_GCLOUD"] = fake(
       "gcloud",
       `
 if [ "$1 $2 $3" = "secrets versions add" ]; then cat > /dev/null; echo "Created version [2] of the secret [x]."; exit 0; fi
@@ -155,7 +155,7 @@ exit 2`,
     expect(r.verified).toBe(false);
     expect(r.note).toMatch(/differs/);
 
-    process.env["OKIBA_GCLOUD"] = fake(
+    process.env["ROLLTOP_GCLOUD"] = fake(
       "gcloud",
       'cat > /dev/null; echo "ERROR: (gcloud.secrets.versions.add) PERMISSION_DENIED" >&2; exit 1',
     );
@@ -166,7 +166,7 @@ exit 2`,
 
   it("is not called verified when gcloud does not name the version, or does not give it back", async () => {
     const deliver = (script: string) => {
-      process.env["OKIBA_GCLOUD"] = fake("gcloud", `if [ "$3" = add ]; then ${script}`);
+      process.env["ROLLTOP_GCLOUD"] = fake("gcloud", `if [ "$3" = add ]; then ${script}`);
       return gcp.deliver({ kind: "gcp", project: "proj-123456", secret: "x" }, utf8("made-up-value"), true);
     };
     const unnamed = "added, but gcloud did not say which version: ";
@@ -192,7 +192,7 @@ exit 2`,
 
   it("does not show what gcloud printed when an import could not read the value", async () => {
     const importing = (script: string) => {
-      process.env["OKIBA_GCLOUD"] = fake(
+      process.env["ROLLTOP_GCLOUD"] = fake(
         "gcloud",
         `
 if [ "$1 $2 $3" = "secrets versions describe" ]; then echo "projects/1/secrets/x/versions/4"; exit 0; fi

@@ -1,4 +1,4 @@
-import type { VaultCollectionSummary } from "@okiba/shared";
+import type { VaultCollectionSummary } from "@rolltop/shared";
 import { plural } from "../format.ts";
 import { command, operation } from "../operation.ts";
 import { vaultCollections, vaultCreate, vaultGrant } from "./collections.ts";
@@ -15,7 +15,7 @@ const readersOf = ({ members, readers }: VaultCollectionSummary, here: string | 
 export const create = operation({
   name: "vault create",
   command: {
-    help: "  okiba vault create <collection>",
+    help: "  rolltop vault create <collection>",
     words: [1, 1],
     usage: "vault create <collection>",
     input: ({ words: [name] }) => ({ name }),
@@ -29,7 +29,7 @@ export const create = operation({
   run: ({ name }) => vaultCreate(name),
   text: {
     person: (r) =>
-      `Created collection ${r.name}. This computer and the owner key (${r.owner_key}) can open it; \`okiba vault grant ${r.name} <device>\` adds another computer.`,
+      `Created collection ${r.name}. This computer and the owner key (${r.owner_key}) can open it; \`rolltop vault grant ${r.name} <device>\` adds another computer.`,
     agent: (r) =>
       `Created collection ${r.name}. Readers: this computer and the owner key (${r.owner_key}). vault_grant adds another computer.`,
   },
@@ -38,7 +38,7 @@ export const create = operation({
 export const list = operation({
   name: "vault list",
   command: {
-    help: "  okiba vault list [collection]     Collections, or the secrets of one (names and the ledger, never values)",
+    help: "  rolltop vault list [collection]   Collections, or the secrets of one (names and the ledger, never values)",
     words: [0, 1],
     input: ({ words: [collection] }) => ({ collection }),
   },
@@ -66,7 +66,7 @@ export const list = operation({
               (x) =>
                 `${x.name}  ${plural(x.secrets, "secret")}  ${x.readable ? "readable here" : "not readable here"}  ${readersOf(x, r.member_id)}`,
             )
-            .join("\n") || "No collections yet. `okiba vault create <name>` makes one.",
+            .join("\n") || "No collections yet. `rolltop vault create <name>` makes one.",
     agent: (r) =>
       "secrets" in r
         ? r.secrets
@@ -80,14 +80,15 @@ export const list = operation({
               (x) =>
                 `${x.name}: ${plural(x.secrets, "secret")}, ${x.readable ? "readable on this computer" : "NOT readable on this computer"}, ${readersOf(x, r.member_id)}`,
             )
-            .join("\n") || "No collections yet. vault_create makes one (the user runs `okiba vault init` first, once).",
+            .join("\n") ||
+          "No collections yet. vault_create makes one (the user runs `rolltop vault init` first, once).",
   },
 });
 
 export const grant = operation({
   name: "vault grant",
   command: {
-    help: "  okiba vault grant <collection> <device>              Let another computer read (compare its fingerprint first)",
+    help: "  rolltop vault grant <collection> <device>            Let another computer read (compare its fingerprint first)",
     words: [2, 2],
     usage: "vault grant <collection> <device name | member id>",
     input: ({ words: [collection, device] }) => ({ collection, device }),
@@ -95,8 +96,8 @@ export const grant = operation({
   tool: {
     title: "Let another computer read a collection",
     description:
-      "Wrap the collection key for another computer that already has a vault key (it ran `okiba vault key`). Before calling this, " +
-      "the user should compare the fingerprint shown by vault_devices with `okiba vault key` on that computer, so a key swapped on the server is noticed.",
+      "Wrap the collection key for another computer that already has a vault key (it ran `rolltop vault key`). Before calling this, " +
+      "the user should compare the fingerprint shown by vault_devices with `rolltop vault key` on that computer, so a key swapped on the server is noticed.",
     input: (z) => ({
       collection: z.string(),
       device: z.string().describe("The device's name or vault member id (from vault_devices)"),
@@ -104,12 +105,12 @@ export const grant = operation({
   },
   run: ({ collection, device }) => vaultGrant(collection, device),
   text: (r) =>
-    `${r.member.device_name ?? r.member.id} can now open ${r.collection}. Its key fingerprint is ${r.member.fingerprint}; \`okiba vault key\` on that computer must show the same digits.`,
+    `${r.member.device_name ?? r.member.id} can now open ${r.collection}. Its key fingerprint is ${r.member.fingerprint}; \`rolltop vault key\` on that computer must show the same digits.`,
 });
 
 export const revoke = command({
   name: "vault revoke",
-  help: "  okiba vault revoke <collection> <device>             Take that away and replace the collection key",
+  help: "  rolltop vault revoke <collection> <device>           Take that away and replace the collection key",
   words: [2, 2],
   usage: "vault revoke <collection> <device name | member id>",
   run: ({ words: [collection, device] }) => vaultRevoke(collection, device),
@@ -119,10 +120,10 @@ export const revoke = command({
 
 export const rotate = command({
   name: "vault rotate",
-  help: "  okiba vault rotate <collection>                      Replace the collection key (after a device was lost)",
+  help: "  rolltop vault rotate <collection>                    Replace the collection key (after a device was lost)",
   words: [1, 1],
   usage: "vault rotate <collection>",
   run: ({ words: [collection] }) => vaultRotate(collection),
   text: (r) =>
-    `Replaced the key of ${r.collection} (version ${r.key_version}, ${plural(r.versions, "secret version")} re-wrapped). ${canRead(r.readers)}. \`okiba vault revoke ${r.collection} <device>\` shuts out one that should not.`,
+    `Replaced the key of ${r.collection} (version ${r.key_version}, ${plural(r.versions, "secret version")} re-wrapped). ${canRead(r.readers)}. \`rolltop vault revoke ${r.collection} <device>\` shuts out one that should not.`,
 });

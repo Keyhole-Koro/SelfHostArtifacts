@@ -1,5 +1,5 @@
-import { type FrontStep, frontBlockSchemas } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { type FrontStep, frontBlockSchemas } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { batch } from "../src/core/sql.ts";
 import { check } from "../src/fronts/check.ts";
 import { GUIDE } from "../src/fronts/guide.ts";

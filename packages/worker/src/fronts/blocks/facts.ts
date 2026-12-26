@@ -1,4 +1,4 @@
-import type { Fact, FrontBlock } from "@okiba/shared";
+import type { Fact, FrontBlock } from "@rolltop/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";

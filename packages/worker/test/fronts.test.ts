@@ -1,5 +1,5 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind, type FrontStep, type Shape } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import { FRONT_FIELDS, type FrontField, type FrontKind, type FrontStep, type Shape } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { all, sql } from "../src/core/sql.ts";
 import type { Actor, Work } from "../src/core/work.ts";

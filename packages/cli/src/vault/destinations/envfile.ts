@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { parseEnv } from "node:util";
-import type { VaultTargetSpec } from "@okiba/shared";
+import type { VaultTargetSpec } from "@rolltop/shared";
 import { CommandError } from "../../error.ts";
 import { writePrivateFile } from "../../profile.ts";
 import { valueAsText } from "../value.ts";

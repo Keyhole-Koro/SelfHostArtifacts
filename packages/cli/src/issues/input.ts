@@ -1,4 +1,4 @@
-import { PRIORITY_NAMES } from "@okiba/shared";
+import { PRIORITY_NAMES } from "@rolltop/shared";
 import type { Zod } from "../operation.ts";
 
 /** What several of the tools on issues take. */

@@ -1,6 +1,6 @@
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { formatError } from "../src/error.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
@@ -40,7 +40,7 @@ describe("a mistake that can be expected", () => {
       ...["{ broken", "null", "[]", '{"host": 5}', '{"host": "not a host"}'].map((text) => ({
         args: ["list"],
         damage: [config(), text] as [string, string],
-        says: `${config()} is damaged. Repair it, or delete it and run \`okiba setup --host <host>\`, `,
+        says: `${config()} is damaged. Repair it, or delete it and run \`rolltop setup --host <host>\`, `,
         ends: again,
       })),
       { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, ends: again },
@@ -48,7 +48,7 @@ describe("a mistake that can be expected", () => {
         args: ["publish", page],
         damage: [state(), "{ broken"],
         says: `${state()} is damaged. Repair it, or delete it: `,
-        ends: /`okiba publish <file> --url <page>` notes that again\.$/,
+        ends: /`rolltop publish <file> --url <page>` notes that again\.$/,
       },
       {
         args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"],

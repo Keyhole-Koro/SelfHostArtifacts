@@ -1,4 +1,4 @@
-import type { VaultCollectionSummary, VaultEnvelope, VaultGrantInput, VaultMember, VaultReader } from "@okiba/shared";
+import type { VaultCollectionSummary, VaultEnvelope, VaultGrantInput, VaultMember, VaultReader } from "@rolltop/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, among, batch, batchUnless, first, run, type Sql, sql } from "../../core/sql.ts";
 import { ITS_DEVICE, MEMBER, OWNER_FIRST } from "./members.ts";

@@ -1,5 +1,5 @@
-import { vaultContext } from "@okiba/shared";
-import { describe, expect, it } from "@okiba/testing";
+import { vaultContext } from "@rolltop/shared";
+import { describe, expect, it } from "@rolltop/testing";
 import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
 import { addGrant, collectionByName } from "../src/vault/store/collections.ts";
 import {
@@ -128,7 +128,7 @@ async function open(
   );
 }
 
-// ---- a device with a vault key, as `okiba vault key` leaves it ----
+// ---- a device with a vault key, as `rolltop vault key` leaves it ----
 
 interface Member {
   device: TestDevice;
@@ -150,7 +150,7 @@ async function json<T = any>(res: Response): Promise<T> {
 }
 
 /**
- * `okiba vault init`: the owner key, wrapped under a recovery secret (here any AES key). The
+ * `rolltop vault init`: the owner key, wrapped under a recovery secret (here any AES key). The
  * vault has one owner key, and the database lives through the whole file, so later tests reuse it.
  */
 async function owner(by: TestDevice): Promise<{ key: { publicKey: string }; memberId: string }> {
@@ -170,7 +170,7 @@ async function owner(by: TestDevice): Promise<{ key: { publicKey: string }; memb
   return { key, memberId: (await json(res)).member_id };
 }
 
-/** `okiba vault create`: a collection key wrapped for the creating device and the owner. */
+/** `rolltop vault create`: a collection key wrapped for the creating device and the owner. */
 async function createCollection(m: Member, ownerKey: { key: { publicKey: string }; memberId: string }, name: string) {
   const key = await keyPair();
   const grants = [
@@ -196,7 +196,7 @@ async function createCollection(m: Member, ownerKey: { key: { publicKey: string 
   return { key, detail: await json(res) };
 }
 
-/** `okiba vault put`: a fresh data key wraps the value; the collection's public key wraps the data key. */
+/** `rolltop vault put`: a fresh data key wraps the value; the collection's public key wraps the data key. */
 async function put(
   by: TestDevice,
   collection: { name: string; public_key: string; key_version: number },
@@ -218,7 +218,7 @@ async function put(
   });
 }
 
-/** What `okiba vault rotate` sends: a new key for those who can read, every live data key wrapped for it. */
+/** What `rolltop vault rotate` sends: a new key for those who can read, every live data key wrapped for it. */
 async function rotation(m: Member, name: string, old: KeyPair) {
   const plan = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}/rotation`));
   const next = await keyPair(),
@@ -247,7 +247,7 @@ async function rotation(m: Member, name: string, old: KeyPair) {
   return { next, body: { key_version, public_key: next.publicKey, grants, versions } };
 }
 
-/** `okiba vault grant`: `by` hands the collection key of this version to `to`. */
+/** `rolltop vault grant`: `by` hands the collection key of this version to `to`. */
 async function admit(by: Member, to: Member, name: string, key: KeyPair, key_version = 1): Promise<void> {
   const envelope = await wrapTo(
     to.key.publicKey,
@@ -265,7 +265,7 @@ async function admit(by: Member, to: Member, name: string, key: KeyPair, key_ver
   ).toBe(201);
 }
 
-/** `okiba vault use`: grant → collection key → data key → value. */
+/** `rolltop vault use`: grant → collection key → data key → value. */
 async function read(
   m: Member,
   collection: string,

@@ -190,9 +190,9 @@ draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tes
 
 ## The command
 
-`packages/cli` is the command `okiba`, which is also the MCP server. Its `src` has a folder for each subject: `pages/`,
-`issues/`, `fronts/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside them is what
-they all use:
+`packages/cli` is the command `rolltop`, which is also the MCP server. Its `src` has a folder for each subject:
+`pages/`, `issues/`, `fronts/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside
+them is what they all use:
 
 - `options.ts` reads a command line, and `client.ts` signs and sends a request.
 - `profile.ts` keeps what the command knows on this computer. `lock.ts` lets one command at a time change it, as each reads
@@ -209,7 +209,7 @@ the MCP server at once:
 export const remove = operation({
   name: "delete",
   command: {
-    help: "  okiba delete <url>                Move to the trash (restorable for 30 days)",
+    help: "  rolltop delete <url>              Move to the trash (restorable for 30 days)",
     words: [1, 1],
     usage: "delete <url>",
     input: ({ words: [url] }) => ({ url }),

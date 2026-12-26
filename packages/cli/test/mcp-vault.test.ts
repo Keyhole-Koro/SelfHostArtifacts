@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { vaultTargetAdd, vaultTargetRemove } from "../src/vault/targets.ts";
 import { agent } from "./mcp-fixture.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
@@ -34,7 +34,7 @@ describe("MCP vault_use", () => {
     const path = join(f.work, "leak.txt");
     const said = await call("vault_use", { collection: COLLECTION, name: SECRET, into: { file_path: path } });
     expect(said).toMatch(/^ERROR /);
-    expect(said).toContain(`okiba vault use ${COLLECTION} ${SECRET} --out ${path}`);
+    expect(said).toContain(`rolltop vault use ${COLLECTION} ${SECRET} --out ${path}`);
     expect(existsSync(path)).toBe(false);
   });
 
@@ -103,7 +103,7 @@ describe("MCP vault_target and vault_push", () => {
     const said = await call("vault_target", target);
     expect(said).toMatch(/^ERROR /);
     expect(said).toContain(
-      `only the user adds it: ask them to run \`okiba vault target add ${COLLECTION} ${SECRET} envfile://${join(f.work, "agent.env")}#API_KEY --plaintext-ok\``,
+      `only the user adds it: ask them to run \`rolltop vault target add ${COLLECTION} ${SECRET} envfile://${join(f.work, "agent.env")}#API_KEY --plaintext-ok\``,
     );
     expect(f.requests.filter((x) => x.startsWith("POST ") && x.endsWith("/targets"))).toEqual([]);
   });
@@ -128,7 +128,7 @@ describe("MCP vault_target and vault_push", () => {
     const said = await call("vault_push", { collection: COLLECTION, apply: true });
     const suggestion = /confirm it here with `([^`]+)`/.exec(said)?.[1];
     expect(suggestion).toBeDefined();
-    const words = execFileSync("sh", ["-c", suggestion!.replace(/^okiba /, "printf '%s\\n' ")], {
+    const words = execFileSync("sh", ["-c", suggestion!.replace(/^rolltop /, "printf '%s\\n' ")], {
       encoding: "utf8",
     });
     expect(words.split("\n").filter(Boolean)).toEqual([
@@ -176,7 +176,7 @@ describe("MCP vault_target and vault_push", () => {
 
   it("keeps an env file the user added on this computer up to date", async () => {
     const path = join(f.work, "app.env");
-    // What `okiba vault target add … --plaintext-ok` does in a terminal.
+    // What `rolltop vault target add … --plaintext-ok` does in a terminal.
     await vaultTargetAdd(COLLECTION, SECRET, `envfile://${path}#API_KEY`, { plaintextOk: true });
     const said = await call("vault_push", { collection: COLLECTION, apply: true });
     expect(said).not.toMatch(/^ERROR /);

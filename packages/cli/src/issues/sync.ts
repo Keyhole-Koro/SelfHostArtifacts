@@ -1,4 +1,4 @@
-import { type IssueState, type Pull, type PullRelation, STATE_NAMES } from "@okiba/shared";
+import { type IssueState, type Pull, type PullRelation, STATE_NAMES } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { plural } from "../format.ts";
 import { command } from "../operation.ts";
@@ -69,7 +69,7 @@ async function syncPulls(repo: string | undefined, limit = 50): Promise<SyncResu
 
 export const sync = command({
   name: "issue sync",
-  help: `  okiba issue sync [--repo <owner/name>] [--limit n]
+  help: `  rolltop issue sync [--repo <owner/name>] [--limit n]
                                     Take in what gh says about a repository's latest pull requests: for one that is not connected`,
   words: [0, Infinity],
   options: { repo: value, limit: value },

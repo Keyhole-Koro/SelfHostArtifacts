@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { base64url } from "../src/core/encoding.ts";
 import { app } from "../src/index.ts";
 import {

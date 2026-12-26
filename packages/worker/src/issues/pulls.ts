@@ -14,7 +14,7 @@ import {
   type Pull,
   type PullRelation,
   pullIssues,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { allOf, among, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { type Author, onGitHub } from "./history.ts";

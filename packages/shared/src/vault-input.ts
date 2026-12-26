@@ -30,7 +30,7 @@ export const vaultWrappedBySchema = z.string().regex(/^(recovery|passkey:[A-Za-z
 /** PUT /api/v1/vault/members/me — this device's encryption public key. */
 export const vaultMemberRegisterSchema = z.object({ public_key: publicKeySchema });
 
-/** PUT /api/v1/vault/owner — the owner key, made once by `okiba vault init`. */
+/** PUT /api/v1/vault/owner — the owner key, made once by `rolltop vault init`. */
 export const vaultOwnerSetSchema = z.object({
   public_key: publicKeySchema,
   wraps: z

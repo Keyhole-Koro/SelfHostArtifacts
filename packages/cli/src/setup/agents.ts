@@ -25,8 +25,8 @@ export function detectAgents(): AgentCommand[] {
   return AGENTS.filter(onPath);
 }
 
-/** The name of the MCP server: "okiba", or "okiba-<profile>" for other profiles. */
-export const serverName = (): string => nameIn("okiba");
+/** The name of the MCP server: "rolltop", or "rolltop-<profile>" for other profiles. */
+export const serverName = (): string => nameIn("rolltop");
 /** What an agent knew it by up to 0.10. */
 const oldServerName = (): string => nameIn("artifact");
 
@@ -37,16 +37,16 @@ const FOR_NOW = /[\\/]node_modules[\\/]\.bin[\\/]/;
 /** Where npx, pnpm dlx and bunx keep what they fetch to run it once. */
 const FETCHED = /[\\/](_npx|dlx|bunx-[^\\/]+)[\\/]/;
 
-/** How agents are to start the MCP server: `okiba mcp` when that is on the PATH to stay, else node with this script. */
+/** How agents are to start the MCP server: `rolltop mcp` when that is on the PATH to stay, else node with this script. */
 export function launchCommand(): string[] {
   const args = [...(profileName() === "default" ? [] : ["--profile", profileName()]), "mcp"];
-  const isInstalled = filesOf("okiba").some((file) => !FOR_NOW.test(file));
+  const isInstalled = filesOf("rolltop").some((file) => !FOR_NOW.test(file));
   // On Windows it is a .cmd file there, which not every agent can start.
-  if (isInstalled && process.platform !== "win32") return ["okiba", ...args];
+  if (isInstalled && process.platform !== "win32") return ["rolltop", ...args];
   const script = realpathSync(process.argv[1]!);
   if (FETCHED.test(script))
     throw new CommandError(
-      "Your agents will start `okiba` by themselves, so it has to be installed: run `npm i -g @keyhole-koro/okiba`, then `okiba setup` again. What npx fetches is only there while npx runs.",
+      "Your agents will start `rolltop` by themselves, so it has to be installed: run `npm i -g @keyhole-koro/rolltop`, then `rolltop setup` again. What npx fetches is only there while npx runs.",
       "not_installed",
     );
   return [process.execPath, script, ...args];

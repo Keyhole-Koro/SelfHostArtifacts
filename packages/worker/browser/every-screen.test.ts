@@ -5,7 +5,7 @@
  * of some screens, or parts of them: "board|idea".
  */
 import { resolve } from "node:path";
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";

@@ -1,5 +1,5 @@
 /** What a person does with a page beside it: label it, move it, say who sees it, hand it to others. */
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { DESK, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { beside, openBeside, openLine, textOf } from "./page.ts";

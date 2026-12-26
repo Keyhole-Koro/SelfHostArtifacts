@@ -3,7 +3,7 @@
  * Which ones it keeps is in the table `blobs`: the database tells of all files of a build in one answer, the bucket only
  * of one at a time, and a request may not ask without end.
  */
-import type { VersionFile } from "@okiba/shared";
+import type { VersionFile } from "@rolltop/shared";
 import { daysBefore } from "../core/days.ts";
 import { sha256Hex, utf8 } from "../core/encoding.ts";
 import { all, among, run, type Sql, sql } from "../core/sql.ts";

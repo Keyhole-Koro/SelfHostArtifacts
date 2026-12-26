@@ -6,7 +6,7 @@ import {
   projectSchema,
   SHA256_HEX,
   titleSchema,
-} from "@okiba/shared";
+} from "@rolltop/shared";
 import { z } from "zod";
 import { utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";

@@ -1,5 +1,5 @@
 {
-  "name": "@keyhole-koro/okiba",
+  "name": "@keyhole-koro/rolltop",
   "version": "1.0.0",
   "description": "A place on your own Cloudflare account for what you and your coding agents make: private pages, issues and secrets",
   "keywords": [
@@ -24,7 +24,7 @@
   "type": "module",
   "bin": {
     "artifact": "dist/cli.js",
-    "okiba": "dist/cli.js"
+    "rolltop": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -44,8 +44,8 @@
     "@napi-rs/keyring": "2.1.2"
   },
   "devDependencies": {
-    "@okiba/shared": "workspace:*",
-    "@okiba/testing": "workspace:*",
+    "@rolltop/shared": "workspace:*",
+    "@rolltop/testing": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "22.20.5",
     "esbuild": "0.28.1",

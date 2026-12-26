@@ -1,4 +1,4 @@
-import { isClosed } from "@okiba/shared";
+import { isClosed } from "@rolltop/shared";
 import { Hono } from "hono";
 import { mayChangeQuery } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";

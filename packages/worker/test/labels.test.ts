@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@okiba/testing";
+import { describe, expect, it } from "@rolltop/testing";
 import { splitLabels } from "../src/pages/search.ts";
 import {
   browserGet,

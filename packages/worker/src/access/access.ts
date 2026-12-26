@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@okiba/shared";
+import { DESIGN_LABEL } from "@rolltop/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 

@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@okiba/shared";
+import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { command } from "../operation.ts";
@@ -60,7 +60,7 @@ export const LOGIN_OPTIONS = { host: value, name: value, ...BROWSER_OPTIONS };
 export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> {
   const asked = options.host ?? loadConfig()?.host;
   const host = asked && hostOf(asked);
-  if (!host) throw new CommandError("Which deployment? Run `okiba login --host okiba.example.com`.", "no_host");
+  if (!host) throw new CommandError("Which deployment? Run `rolltop login --host rolltop.example.com`.", "no_host");
   const origin = originFor(host);
   const name = options.name ?? hostname();
 
@@ -86,12 +86,12 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
     if (poll?.status === "denied") throw new CommandError("The login request was denied.", "denied");
     if (poll?.status === "expired") break;
   }
-  throw new CommandError("The login request expired. Run `okiba login` again.", "expired");
+  throw new CommandError("The login request expired. Run `rolltop login` again.", "expired");
 }
 
 export const login = command({
   name: "login",
-  help: "  okiba login --host <host>         Pair this computer (opens the browser for approval)",
+  help: "  rolltop login --host <host>       Pair this computer (opens the browser for approval)",
   options: LOGIN_OPTIONS,
   run: ({ options }) => pair(options),
 });

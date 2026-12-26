@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { formatPush, vaultPush } from "../src/vault/push.ts";
 import { formatStatus, vaultStatus } from "../src/vault/status.ts";
 import { vaultTargetAdd, vaultTargetRemove, vaultTargets } from "../src/vault/targets.ts";
@@ -157,7 +157,7 @@ describe("vault target", () => {
     });
     expect(await vaultTargetRemove(COLLECTION, "DOOR", second!.id)).toEqual({ removed: true, address: THERE });
     await expect(vaultTargetRemove(COLLECTION, "DOOR", HERE)).rejects.toThrow(
-      `"${HERE}" is not a target of ${COLLECTION}/DOOR. \`okiba vault target list ${COLLECTION} DOOR\` shows them.`,
+      `"${HERE}" is not a target of ${COLLECTION}/DOOR. \`rolltop vault target list ${COLLECTION} DOOR\` shows them.`,
     );
   });
 

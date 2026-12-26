@@ -1,4 +1,4 @@
-import type { ListResponse, PageDetail } from "@okiba/shared";
+import type { ListResponse, PageDetail } from "@rolltop/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { command } from "../operation.ts";
 import { contentsOf } from "./contents.ts";
@@ -23,7 +23,7 @@ async function reindexPage(s: Session, id: string): Promise<string> {
 /** For pages published before versions kept their text and links, or by an older command. */
 export const reindex = command({
   name: "reindex",
-  help: "  okiba reindex                     Send every page's text and links again, for search (no new versions)",
+  help: "  rolltop reindex                   Send every page's text and links again, for search (no new versions)",
   run: async () => {
     const s = session();
     const { artifacts } = await signedJson<ListResponse>(s, "GET", "/api/v1/artifacts?limit=200");

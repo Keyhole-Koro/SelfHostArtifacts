@@ -1,5 +1,5 @@
 /** Labels of issues. A project spells each of them in one way. */
-import { type IssueUpdate, MAX_ISSUE_LABELS } from "@okiba/shared";
+import { type IssueUpdate, MAX_ISSUE_LABELS } from "@rolltop/shared";
 import { Refusal } from "../core/refusal.ts";
 import { all, type Sql, sql } from "../core/sql.ts";
 import { type Change, tell } from "./writing.ts";

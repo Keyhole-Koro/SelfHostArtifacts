@@ -1,4 +1,4 @@
-import type { TrackerSummary } from "@okiba/shared";
+import type { TrackerSummary } from "@rolltop/shared";
 import { session, signedJson } from "../client.ts";
 import { command } from "../operation.ts";
 import { detectProject } from "../project.ts";
@@ -32,7 +32,7 @@ export function formatTracker(t: TrackerSummary): string {
 
 export const projects = command({
   name: "issue projects",
-  help: "  okiba issue projects              The projects that keep issues, with their milestones and labels",
+  help: "  rolltop issue projects            The projects that keep issues, with their milestones and labels",
   words: [0, Infinity],
   run: async ({ words }) => {
     if (words.length) throw usage("projects");
@@ -40,12 +40,12 @@ export const projects = command({
   },
   text: (r) =>
     r.trackers.map(formatTracker).join("\n") ||
-    "No project keeps issues yet. `okiba issue new <title…> --key HAR` starts them.",
+    "No project keeps issues yet. `rolltop issue new <title…> --key HAR` starts them.",
 });
 
 export const pulse = command({
   name: "issue pulse",
-  help: `  okiba issue pulse                 A value that changes with every change of an issue, in any project: a program that shows issues
+  help: `  rolltop issue pulse               A value that changes with every change of an issue, in any project: a program that shows issues
                                     looks at it again and again, and reads them only when it is another one`,
   words: [0, Infinity],
   run: async ({ words }) => {

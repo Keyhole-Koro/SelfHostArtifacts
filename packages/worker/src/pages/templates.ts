@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@okiba/shared";
+import { DESIGN_LABEL } from "@rolltop/shared";
 import { isOwner } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";

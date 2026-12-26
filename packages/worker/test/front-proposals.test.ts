@@ -1,5 +1,5 @@
-import type { FrontStep } from "@okiba/shared";
-import { beforeAll, describe, expect, it } from "@okiba/testing";
+import type { FrontStep } from "@rolltop/shared";
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { all, sql } from "../src/core/sql.ts";
 import { foldedCookie } from "../src/ui/cookies.ts";
 import { sessionCookie } from "./support/helpers.ts";

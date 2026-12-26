@@ -9,12 +9,12 @@ import { issue } from "./issue.ts";
 import { onlyIssue } from "./line.ts";
 import { savePictures } from "./pictures.ts";
 
-const pictureFolder = () => mkdtempSync(join(tmpdir(), "okiba-issue-"));
+const pictureFolder = () => mkdtempSync(join(tmpdir(), "rolltop-issue-"));
 
 export const show = {
   command: command({
     name: "issue show",
-    help: `  okiba issue <key> [--all] [--pictures]
+    help: `  rolltop issue <key> [--all] [--pictures]
                                     One issue whole, as HAR-12 (or 12): description, links, pull requests, comments;
                                     --all: all comments, however long; --pictures saves its pictures and says where`,
     words: [0, Infinity],
