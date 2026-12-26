@@ -125,6 +125,18 @@ describe("an issue", () => {
     await expect(page.locator("main .is-list .row")).toContainText("Mend the sail");
   });
 
+  it("has the line that says what was done above the field in which one writes then", async () => {
+    const key = await issue("Mend the sail", { project: "Harbor", key: "HAR" });
+    const page = await open(`/issues/${key}`, mika, PHONE);
+    await state(page).click();
+    await press(centre(page), "In progress");
+    await expect(said(page)).toHaveText(/ is now in “In progress”/);
+    await page.getByRole("navigation").last().getByRole("link", { name: "Comment" }).click();
+    await centre(page).getByRole("button", { name: "Comment", exact: true }).click({ trial: true });
+    await press(said(page), "Undo");
+    await expect(state(page)).toHaveText("Not begun");
+  });
+
   it("is talked about: a comment is written, answered, corrected and deleted", async () => {
     const page = await see("Name the boat");
     await mark(page);
