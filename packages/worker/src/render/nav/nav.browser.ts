@@ -23,7 +23,7 @@ if (isInFrame && !IS_PUBLIC) {
   passKeysOn();
   markPassages();
 } else {
-  leadLinks(isInFrame);
+  leadLinks(isInFrame, IS_PUBLIC);
 }
 if (isInFrame) {
   keepPlace();

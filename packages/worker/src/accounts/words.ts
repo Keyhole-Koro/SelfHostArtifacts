@@ -19,6 +19,10 @@ export const COMING_IN = inLanguages({
     ifInvited: "If you were invited, open the link that you were sent. There you create a passkey.",
     ifKnown:
       "If you are signed in on another device, show a QR code there, under Account in the settings, and read it with this one.",
+    notPublic: "This link is not public",
+    ledInside:
+      "The page that you were reading is public. This link leads on into the site, and the site is only for people who are signed in. If you need to see more, ask the person who sent you the page.",
+    ifAccount: "If you have an account here, sign in.",
 
     becomeOwner: "Become the owner of this site",
     ownerMay: "The owner invites people, connects the computers of agents, and changes the settings.",
@@ -57,6 +61,10 @@ export const COMING_IN = inLanguages({
     ifInvited: "招待された人は、届いたリンクを開いてください。そこでパスキーを作れます。",
     ifKnown:
       "別の端末でログインしている人は、その端末の設定にある「アカウント」でQRコードを表示し、この端末で読み取ってください。",
+    notPublic: "このリンクの先は、公開されていません",
+    ledInside:
+      "読んでいたページは公開されています。このリンクの先はサイトの中で、ログインした人だけが見られます。見る必要があるときは、ページを送ってくれた人に頼んでください。",
+    ifAccount: "アカウントのある人は、ここからログインできます。",
 
     becomeOwner: "このサイトのオーナーになる",
     ownerMay: "オーナーは、人を招待し、エージェントのいるパソコンをつなぎ、設定を変えられます。",

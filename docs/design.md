@@ -82,7 +82,7 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 | `/settings/people`, `…/devices`, `…/external`, `…/trash`, `…/log`, `…/secrets`, `…/design`, `…/search` | 招待、端末、外部通信を許可したページ、ゴミ箱、記録、秘密の受け渡し、エージェントへの指示、意味で探す索引 | root |
 | `/projects/:name` | プロジェクトの設定（説明、見せる相手、メンバー、マイルストーン、GitHub） | root |
 | `/pair/:code` | `rolltop login` の承認画面 | root |
-| `/auth/login`, `/auth/passkey/*`, `/auth/link/:token`, `/auth/logout` | パスキーとログインリンク | — |
+| `/auth/login`, `/auth/passkey/*`, `/auth/link/:token`, `/auth/logout`, `/auth/from-public` | パスキーとログインリンク。最後は、公開ページのリンクがサイトの中へ出るときの通り道 | — |
 | `/a/:id/share`, `/a/:id/share/reset`, `/a/:id/share/off` | 公開リンクを作る・延長する／作り直す／止める（POST） | root（パスキーのセッション） |
 | `/s/:id/:key` | 公開リンクの外枠（最新版だけ） | パスの中の鍵 |
 | `/c/:token/*` | ページ本体の配信 | パスの中の署名付きトークン |
@@ -1296,6 +1296,8 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 - 切り替えられるのは root のパスキーのセッションだけ。`rolltop open` の閲覧専用セッション、viewer、エージェント（端末の署名）からは操作できない。エージェントが勝手に公開することを防ぐため
 - 公開リンクの応答には `X-Robots-Tag: noindex` を付ける。作成・延長・作り直し・停止は `audit_events` に記録する（鍵は記録しない）
 - セットで公開したページの公開リンクは、一緒に公開した画像やデータも開ける。作るときにそう言う
+- 公開ページの中の、サイトのほかのページ（`/a/<id>`）へのリンクは、新しいタブで開く。読んでいる人にはアカウントが無いことが多いので、ただのログイン画面ではなく、「このリンクの先は、公開されていません」と、どうすればよいか（ページを送ってくれた人に頼む）を出す。アカウントのある人のために、その下にパスキーのボタンがある。文は、リンクの先にページが有っても無くても同じで、有るかどうかは分からない。ログインしている人は、そのままページへ進む（閲覧専用のセッションも）
+  - ページの中のスクリプト（`render/nav/links.browser.ts`）が、押したときにリンクを `/auth/from-public?next=…` に書き換える（`accounts/sign-in-address.ts`）。sandbox から出るので cookie が付かず、ここは「開いています…」だけを返して `/auth/login?next=…&from=public` へ進む。そこで初めて、ログインしているかどうかが分かる。一緒に公開したファイルへのリンクは、今までどおりそのまま開く
 
 ### ページを読む（`/a/:id`）
 

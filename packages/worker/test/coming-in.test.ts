@@ -94,6 +94,46 @@ describe("the screen for signing in", () => {
   });
 });
 
+describe("a reader of a public page who follows a link into the site", () => {
+  const asked = (page: string) => `/auth/login?next=${encodeURIComponent(page)}&from=public`;
+  const there = "/a/0123456789abcdef";
+
+  it("is told that this is not public and whom to ask, the same whatever is at the address", async () => {
+    await createTestUser("root");
+    const screen = await look(asked(there));
+    expect(screen).toMatchObject({ status: 200, language: "ja", buttons: ["パスキーでログイン"] });
+    expect(screen.sheet).toBe(
+      "このリンクの先は、公開されていません 読んでいたページは公開されています。このリンクの先はサイトの中で、ログインした人だけが見られます。見る必要があるときは、ページを送ってくれた人に頼んでください。 アカウントのある人は、ここからログインできます。 パスキーでログイン",
+    );
+    expect((await look(asked(there), undefined, {})).sheet).toBe(
+      "This link is not public The page that you were reading is public. This link leads on into the site, and the site is only for people who are signed in. If you need to see more, ask the person who sent you the page. If you have an account here, sign in. Sign in with a passkey",
+    );
+    // After the passkey the address is the page's own.
+    expect(screen.html).toContain(`data-verify="/auth/passkey/login/verify?next=${encodeURIComponent(there)}"`);
+    const other = await look(asked("/a/fedcba9876543210"));
+    expect(other.html.replaceAll("fedcba9876543210", "0123456789abcdef")).toBe(screen.html);
+  });
+
+  it("is asked who they are only after the browser has said whether they are signed in, and then led on", async () => {
+    // The script of the public page sends them here, from its sandbox.
+    const leaving = (page: string) => `/auth/from-public?next=${encodeURIComponent(page)}`;
+    const { cookie, userId } = await sessionCookie("viewer");
+    for (const known of [undefined, cookie]) {
+      const first = await look(leaving(there), known);
+      expect(first).toMatchObject({ status: 200, sheet: "開いています… 続ける" });
+      expect(first.html).toContain(` data-to="/auth/login?next=%2Fa%2F0123456789abcdef&amp;from=public"></script>`);
+    }
+    expect((await look(leaving("//elsewhere.example/"))).ways).toEqual(["/auth/login?next=%2F&amp;from=public"]);
+    for (const kind of ["full", "device"]) {
+      await env.DB.prepare("update sessions set session_kind = ? where user_id = ?").bind(kind, userId).run();
+      const answer = await browserGet(asked(there), cookie);
+      expect([answer.status, answer.headers.get("location")], kind).toEqual([302, there]);
+    }
+    expect((await browserGet(asked("//elsewhere.example/"), cookie)).headers.get("location")).toBe("/");
+    expect((await look(asked("//elsewhere.example/"))).html).not.toContain("elsewhere.example");
+  });
+});
+
 describe("a link that signs in", () => {
   async function link(next: string, { kind = "full", of }: { kind?: string; of?: string } = {}): Promise<string> {
     const token = crypto.randomUUID();

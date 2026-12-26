@@ -25,6 +25,7 @@ import {
   verifyRegistration,
 } from "../passkeys.ts";
 import { currentViewer, endSession, fromForm, sameOrigin, signedIn, startSession } from "../session.ts";
+import { FROM_PUBLIC, signInAddress } from "../sign-in-address.ts";
 import { firstOwner } from "../store.ts";
 import { makeOwner, nameFrom, newUserId } from "../users.ts";
 import { ACCOUNT_REFUSED, COMING_IN } from "../words.ts";
@@ -69,15 +70,18 @@ const ended = (visit: Visit, heading: string, why: string): Html =>
 auth.get("/login", async (c) => {
   const { config, work } = c.var;
   const next = safeNext(c.req.query("next"), config.origin);
+  // A link of a public page led here (sign-in-address.ts): its reader may be nobody whom the site knows.
+  const fromPublic = c.req.query("from") === FROM_PUBLIC;
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   // Another site led here, or a page of ours in its sandbox. Then the browser keeps our SameSite=Strict cookie back, and
   // nobody seems to be signed in. It sends the cookie when a page of ours goes on by itself.
   if (c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document")
     return c.html(goingOn(visit, t.opening, next));
-  // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open.
+  // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open. From a public
+  // page also whoever may only look: where they are led asks for the passkey itself, if it needs one.
   const viewer = await currentViewer(c);
-  if (viewer?.sessionKind === "full") return c.redirect(next);
+  if (viewer && (viewer.sessionKind === "full" || fromPublic)) return c.redirect(next);
   if (config.devLogin) await makeOwner(work, null);
   const owner = await firstOwner(c.env.DB);
   if (config.devLogin && owner) {
@@ -89,22 +93,38 @@ auth.get("/login", async (c) => {
     return c.html(aloneScreen(visit, { heading: t.signIn, inner }));
   }
   const looking = viewer?.sessionKind === "device";
+  // Most readers of a public page have nothing to sign in with: for them the button is there, and no more. For all others
+  // it is what the screen is for, and has the keys.
+  const button = fromPublic
+    ? html`<button class="btn">${t.withPasskey}</button>`
+    : html`<button class="btn go" autofocus>${t.withPasskey}</button>`;
   const form = passkeyForm(
     "login",
     {
       options: "/auth/passkey/login/options",
       verify: `/auth/passkey/login/verify?next=${encodeURIComponent(next)}`,
     },
-    html`<button class="btn go" autofocus>${t.withPasskey}</button>`,
+    button,
   );
+  const why = fromPublic
+    ? html`<p>${title(t.ledInside)}</p><p class="soft">${title(t.ifAccount)}</p>`
+    : looking && html`<p>${title(t.onlyLooking)}</p>`;
   return c.html(
     aloneScreen(visit, {
-      heading: t.signIn,
-      inner: html`${looking && html`<p>${title(t.onlyLooking)}</p>`}${form}`,
+      heading: fromPublic ? t.notPublic : t.signIn,
+      inner: html`${why}${form}`,
       under: html`<details id="no-passkey"><summary>${t.noPasskey}${icon("down", 16)}</summary><p>${title(t.ifInvited)}</p><p>${title(t.ifKnown)}</p></details>`,
       scripts: [PASSKEY_SCRIPT],
     }),
   );
+});
+
+// A link of a public page that leads on into the site (sign-in-address.ts). It comes out of the sandbox of the page, so the
+// browser keeps the cookie back here too: whether the reader is signed in shows at the address that this goes on to.
+auth.get("/from-public", (c) => {
+  const visit = visitOf(c);
+  const next = safeNext(c.req.query("next"), c.var.config.origin);
+  return c.html(goingOn(visit, COMING_IN[visit.lang].opening, signInAddress(next, FROM_PUBLIC)));
 });
 
 auth.post("/passkey/login/options", forScript, sameOrigin, async (c) => {
