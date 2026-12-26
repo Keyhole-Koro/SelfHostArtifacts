@@ -207,6 +207,7 @@ a.grab,
   white-space: nowrap;
 }
 .head h1 small {
+  line-height: 1;
   font-size: var(--t3);
   color: var(--ink-2);
   margin-left: 8px;
@@ -250,8 +251,10 @@ a.grab,
 }
 .trail > a {
   flex-shrink: 4;
-  padding-block: 8px;
-  margin-block: -8px;
+  /* A finger finds the shortest name as well (課題), and the signs on both sides stand equally far from each. */
+  min-width: calc(2em + 8px);
+  padding: 8px 4px;
+  margin: -8px -4px;
 }
 .trail > h1 {
   font-size: var(--t3);
@@ -676,7 +679,9 @@ form[aria-busy="true"] {
     position: absolute;
     clip-path: inset(50%);
   }
+  /* The first line is as high everywhere, with a tile and without one: no title jumps from screen to screen. */
   .head h1 {
+    line-height: 44px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
