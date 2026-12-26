@@ -7,14 +7,13 @@ agent to "make an issue for this", or in a repository:
 okiba issue new "Search is slow" --key HAR     # the key once per project: HAR-1, HAR-2, …
 ```
 
-Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate), a priority, labels, a milestone,
+Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
 boxes to tick, parts, and links to other issues, pages and pull requests. There is a list and a board; both can be narrowed
 by anything an issue has. Text is Markdown, and pictures can be pasted.
 
 ## What only you can decide
 
-An agent that cannot go on without you asks in the issue, with two to four answers to choose from and the one that it
-would take. The issue then waits at the top of your list, on the first screen and in the project, until you press an answer
+An agent that cannot go on without you asks in the issue, with answers to choose from and the one that it would take. The issue then waits at the top of your list, on the first screen and in the project, until you press an answer
 or write one. Then the agent goes on.
 
 ```bash
