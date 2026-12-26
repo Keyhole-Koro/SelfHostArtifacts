@@ -36,7 +36,7 @@ const back = ({ screen }: PageShown, did: string, about?: string): string => add
 
 // --- What is known of it ---
 
-function known(shown: AboutShown): Html {
+function known(shown: AboutShown): Piece {
   const { screen, page, version, authors, labels, may, details, path } = shown;
   const t = PAGE_WORDS[screen.lang];
   const saved = (n: number): Piece => {

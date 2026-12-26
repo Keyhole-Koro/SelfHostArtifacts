@@ -108,7 +108,7 @@ describe("the lists over all projects", () => {
       ...hiddenIn(beside, "/issues/HAR-2/comments"),
       choice: "Steel",
     });
-    expect(answer.to).toBe(`/issues?open=HAR-2&${did("answered.HAR-2")}`);
+    expect(answer.to).toMatch(new RegExp(`^/issues\\?open=HAR-2&${did("answered.HAR-2")}\\.\\w+$`));
     expect(wordsOf(partOf((await see(answer.to)).html, 'class="toast"'))).toContain("HAR-2 is answered: “Steel” Undo");
   });
 

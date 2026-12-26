@@ -367,4 +367,20 @@ describe("markdown of issues", () => {
     expect(firstLine("- [ ] first")).toBe("first");
     expect(firstLine("")).toBe("");
   });
+
+  it("takes for that line what somebody else said only where nothing else stands", () => {
+    expect(firstLine("> Hemp or steel?\n\nSteel.")).toBe("Steel.");
+    expect(firstLine("## Rope\n> Hemp or steel?\n\nSteel.")).toBe("Rope: Steel.");
+    expect(firstLine("> Hemp or steel?\n> And when?")).toBe("Hemp or steel?");
+    expect(firstLine("## Rope\n> Hemp or steel?")).toBe("Rope: Hemp or steel?");
+  });
+
+  it("cuts a long line between letters as one sees them, and not inside a number", () => {
+    const family = "👨‍👩‍👧";
+    expect(firstLine(family.repeat(5), 20)).toBe(`${family.repeat(2)}…`);
+    expect(firstLine("10% → 30% → 100%", 14)).toBe("10% → 30% → …");
+    expect(firstLine("It costs 12,500 at most", 14)).toBe("It costs …");
+    expect(firstLine("It costs 12. Not more", 13)).toBe("It costs 12.…");
+    expect(firstLine("1".repeat(20), 10)).toBe(`${"1".repeat(9)}…`);
+  });
 });

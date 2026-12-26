@@ -76,7 +76,10 @@ export async function toSettle(db: D1Database, issue: IssueRow, { replyTo, asOf 
       "which_question",
       `Say which question this is about (reply_to). ${keyOf(issue)} asks: ${gist(open)}.`,
     );
-  if (!issue.decision_at) throw new Refusal(409, "nothing_asked", `${keyOf(issue)} waits for no decision (any more).`);
+  if (!issue.decision_at)
+    throw new Refusal(409, "nothing_asked", `${keyOf(issue)} waits for no decision (any more).`, {
+      issue: keyOf(issue),
+    });
   return [];
 }
 

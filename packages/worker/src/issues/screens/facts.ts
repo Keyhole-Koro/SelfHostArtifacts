@@ -34,7 +34,7 @@ export const OPTIONS = "issue-options";
 export const facts = (shown: Shown): Html =>
   html`<section class="block" data-block="facts" aria-label="${ISSUE_WORDS[shown.screen.lang].facts}">${values(shown)}</section>${together(shown)}${last(shown)}`;
 
-function values(shown: Shown): Html {
+function values(shown: Shown): Piece {
   const { screen, row: issue, milestones, mayChange } = shown;
   const t = ISSUE_WORDS[screen.lang];
   const milestone = shown.issue.milestone ?? "";

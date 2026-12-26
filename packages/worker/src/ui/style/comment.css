@@ -25,7 +25,8 @@
   color: var(--ink);
 }
 .comment > header > a {
-  position: relative; /* above the text, for a finger */
+  position: relative; /* above the text, for a finger, also where that is cut (.rest) */
+  z-index: 1;
   margin: -8px -6px;
   padding: 8px 6px;
 }

@@ -6,7 +6,7 @@ import { forScript, Refusal } from "../src/core/refusal.ts";
 import { inLanguages } from "../src/ui/lang.ts";
 import { inTheirWords, refuse } from "../src/ui/refused.ts";
 import { browserGet, ORIGIN } from "./support/helpers.ts";
-import { begin, guest, owner, page, wordsOf } from "./support/project.ts";
+import { begin, guest, issue, owner, page, wordsOf } from "./support/project.ts";
 import { SELF } from "./support/runtime.ts";
 
 /** What a browser says when somebody follows a link or sends a form, and when a script of ours asks. */
@@ -124,6 +124,19 @@ describe("a page that is refused", () => {
     });
     expect((await send("https://elsewhere.example/issues/new")).ways).toEqual(["/"]);
     expect((await send(`${ORIGIN}.elsewhere.example/`)).ways).toEqual(["/"]);
+  });
+
+  it("leads to the issue that it is about", async () => {
+    const key = await issue("Harbor", "Which rope?", { key: "HAR", state: "canceled" });
+    const answer = await SELF.fetch(`${ORIGIN}/issues/${key}/comments`, {
+      method: "POST",
+      headers: { ...VISIT, cookie: owner.cookie, origin: ORIGIN, referer: `${ORIGIN}/p/Harbor` },
+      body: new URLSearchParams({ csrf: owner.csrf, decides: "1", body: "Steel" }),
+    });
+    expect(drawn(await answer.text())).toMatchObject({
+      words: `That did not work ${key} is closed: Canceled. To answer, open it again first. Back to the page before Show it`,
+      ways: ["/p/Harbor", `/issues/${key}`],
+    });
   });
 
   it("is only its words for a script of ours", async () => {

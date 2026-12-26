@@ -363,6 +363,12 @@ td .cell {
     display: inline-flex;
   }
 }
+/* The panel takes the room of the left pane there (style/frame.css). */
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .has-panel .to-asked.at-left {
+    display: inline-flex;
+  }
+}
 /* The values of a long choice after the first ones */
 .others[open] > summary {
   display: none;
@@ -412,10 +418,12 @@ td .cell {
   margin-top: 12px;
 }
 /* What takes an answer at one tap, and has come just now, is to be read first. */
-:is(.answer, .offer, .wishes, .review) form {
+:is(.answer, .offer, .wishes) form,
+.review > * {
   transition: opacity 0.3s;
 }
-.just-come form {
+.just-come form,
+.review.just-come > a {
   opacity: 0.5;
   pointer-events: none;
 }

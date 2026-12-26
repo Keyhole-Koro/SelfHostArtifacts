@@ -42,8 +42,8 @@ export interface PaneRow extends AskedIssue, AgentOf {
 }
 
 const LAST_COMMENTS = 3;
-/** What was said about the issue `i`. The questions that are open stand above it, with their answers. */
-const SAID = sql`c.issue_id = i.id and not (${OPEN_QUESTION})`;
+/** What was said about the issue `i`. While it waits, its open questions stand above that, with their answers. */
+const SAID = sql`c.issue_id = i.id and not (i.decision_at is not null and ${OPEN_QUESTION})`;
 
 /** An issue of this project, or of any that they see. */
 export function paneQuery({ actor }: Reader, project: string | undefined, key: string): Sql {

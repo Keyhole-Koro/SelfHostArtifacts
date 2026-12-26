@@ -61,7 +61,7 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href))) go(link.href, "push", link.closest("[data-open], tr") && link);
+  else if (isNear(new URL(link.href))) go(link.href, "push", heldBy(link));
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -82,6 +82,13 @@ async function showOrFold(side: "left" | "right"): Promise<void> {
   if (wasUp || isUp(side) || !panel) return;
   await turn(panel.href, "push");
   if (!isUp(side)) fold(side);
+}
+
+/** What stays where it is on the screen: the row that is pressed, and once more when that closes what it has opened. */
+function heldBy(link: HTMLAnchorElement): Element | null {
+  if (link.matches("[data-close]"))
+    return document.querySelector("main :is(.row[aria-current], tr[aria-selected=true])");
+  return link.closest("[data-open], tr") && link;
 }
 
 /** A row of a table is a link as a whole. */

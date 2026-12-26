@@ -55,6 +55,7 @@ interface FrontWords {
   takeOff: (value: string) => string;
   /** In a project in which there is nothing yet; `sentences` are for an agent. */
   empty: { title: string; say: string; ask: string; sentences: (project: string) => readonly string[] };
+  /** `answer` is how it begins; nothing where it has no words. */
   answered: (key: string, answer: string) => string;
   told: (key: string) => string;
   /** The issue has another state now. */
@@ -205,7 +206,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       pages: "There are none yet.",
       values: "There are none yet.",
       waiting: "Nothing waits for your answer.",
-      waitingHere: "Nothing of this waits for your answer.",
+      waitingHere: "Nothing here waits for your answer.",
     },
     cannotShow: "This could not be loaded. The rest of the screen is up to date.",
     newerBlock: "This version of the site cannot show this block.",
@@ -244,7 +245,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         `Make a page in ${project} of each document in this folder`,
       ],
     },
-    answered: (key, answer) => `${key} is answered: “${answer}”`,
+    answered: (key, answer) => `${key} is answered${answer && `: “${answer}”`}`,
     told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
@@ -466,7 +467,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         `このフォルダーの資料を、${project}のページにして`,
       ],
     },
-    answered: (key, answer) => `${key}に「${answer}」と答えました`,
+    answered: (key, answer) => `${key}に${answer && `「${answer}」と`}答えました`,
     told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,

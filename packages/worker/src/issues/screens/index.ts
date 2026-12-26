@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { inTheirWords } from "../../ui/refused.ts";
-import { ISSUE_REFUSED } from "../refused.ts";
+import { ISSUE_REFUSED, toIssue } from "../refused.ts";
 import { issueForms } from "./forms.ts";
 import { issueScreen } from "./issue.ts";
 import { newScreen } from "./new.ts";
@@ -12,4 +12,4 @@ import { writerRequests } from "./writer.ts";
 export const issuePages = new Hono<AppEnv>();
 for (const part of [newScreen, issueScreen, wasScreen, issueForms, writerRequests]) issuePages.route("/", part);
 
-issuePages.onError(inTheirWords(ISSUE_REFUSED));
+issuePages.onError(inTheirWords(ISSUE_REFUSED, toIssue));

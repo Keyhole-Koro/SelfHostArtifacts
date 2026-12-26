@@ -159,9 +159,9 @@ function done({ screen, page, may }: PageShown): Piece {
       { ...values, back: addressAfter(screen, "undone") },
       html`<button>${FRAME_WORDS[screen.lang].undo}</button>`,
     );
-  // "moved.<the page that it was under>", "settled.<the thread>"
+  // "moved.<the page that it was under>", "resolved.<the thread>"
   const act =
     (what === "moved" && !!about && may.change && undo("parent", { parent: about === "-" ? "" : about })) ||
-    (what === "settled" && !!about && may.join && undo(`comments/${about}/resolve`, { resolved: 0 }));
+    (what === "resolved" && !!about && may.join && undo(`comments/${about}/resolve`, { resolved: 0 }));
   return toast(typeof says === "string" ? says : says(about), act);
 }

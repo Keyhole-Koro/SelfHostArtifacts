@@ -55,7 +55,7 @@ function drawThread(shown: TalkShown, { first, replies }: Thread): Html {
   const t = PAGE_WORDS[screen.lang];
   const isSettled = first.resolved_at !== null;
   const action = `/a/${page.id}/comments/${first.id}/resolve`;
-  const back = addressAfter(screen, isSettled ? "reopened" : "settled", first.id);
+  const back = addressAfter(screen, isSettled ? "reopened" : "resolved", first.id);
   const settle =
     may.join &&
     maySettle(actor, first, may.change) &&

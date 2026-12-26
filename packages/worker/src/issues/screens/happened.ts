@@ -66,8 +66,8 @@ const DID = inLanguages<Did>({
       return [`${did} `, naming(text(url))];
     },
     commit: ({ url, title }, naming) => ["pushed ", naming(text(url), text(title))],
-    comment_deleted: ({ author }) => `deleted a comment of ${text(author) || "somebody"}`,
-    unanswered: ({ author }) => `took back an answer of ${text(author) || "somebody"}`,
+    comment_deleted: ({ author }) => `deleted a comment${author ? ` of ${text(author)}` : ""}`,
+    unanswered: ({ author }) => `took back an answer${author ? ` of ${text(author)}` : ""}`,
     waiting: () => "put it on the owner’s list",
     settled: () => "took it off the owner’s list",
   },
@@ -109,8 +109,8 @@ const DID = inLanguages<Did>({
       return [naming(text(url)), did ?? "を変更"];
     },
     commit: ({ url, title }, naming) => [naming(text(url), text(title)), "をpush"],
-    comment_deleted: ({ author }) => `${text(author) || "だれか"}のコメントを削除`,
-    unanswered: ({ author }) => `${text(author) || "だれか"}の答えを取り消し`,
+    comment_deleted: ({ author }) => `${author ? `${text(author)}の` : ""}コメントを削除`,
+    unanswered: ({ author }) => `${author ? `${text(author)}の` : ""}答えを取り消し`,
     waiting: () => "判断待ちに変更",
     settled: () => "判断不要に変更",
   },

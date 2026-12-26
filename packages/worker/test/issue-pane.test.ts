@@ -58,7 +58,7 @@ describe("an issue beside a list", () => {
       const about = { title: key, branch: `wall-${n}`, body: "", into_default: true, by: "sam" };
       return { url: `https://github.com/x/wall/pull/${n}`, state, ...about };
     };
-    await json("POST", "/api/v1/issues/pulls", { pulls: [pull(7, "open"), pull(8, "closed")] });
+    await json("POST", "/api/v1/issues/pulls", { pulls: [pull(6, "merged"), pull(7, "open"), pull(8, "closed")] });
     await json("PATCH", `/api/v1/issues/${key}`, { state: "in_review" });
     const pane = await beside(key);
     expect(linkTo(pane, "View PR"), "the one that is open").toBe("https://github.com/x/wall/pull/7");
@@ -84,6 +84,13 @@ describe("an issue beside a list", () => {
     expect(await filled()).toEqual(["Answer"]);
   });
 
+  it("has a question that waits above all else, and not once more among the comments", async () => {
+    const key = await issue("Harbor", "Choose a rope", { decision: "Hemp or steel?" });
+    const pane = await beside(key);
+    expect(pane.split("Hemp or steel?")).toHaveLength(2);
+    expect(pane).not.toContain("Comments");
+  });
+
   it("has what was said last, the newest first, and of a long comment the beginning", async () => {
     const key = await issue("Harbor", "Count the ropes", { state: "todo" });
     for (const body of ["One", "Two", "Three", `Four\n\n${"All of them are wet.\n\n".repeat(50)}`])
@@ -92,6 +99,8 @@ describe("an issue beside a list", () => {
     expect([...talk.matchAll(/<div class="md"><p>(\w+)/g)].map(([, first]) => first)).toEqual(["Four", "Three", "Two"]);
     expect(wordsOf(`>${talk}`)).toMatch(/^4 Your agent \(laptop\) \d+:\d\d Four .* Read on .* Three/);
     expect(talk.match(/Read on/g), "of the long one only").toHaveLength(1);
+    const [, id] = /<article class="comment" id="c-([^"]+)"/.exec(talk)!;
+    expect(talk, "its time leads to where all of them are").toContain(`<a href="/issues/${key}#c-${id}"><time`);
   });
 });
 
@@ -118,19 +127,26 @@ describe("the field for the agent at the foot of an issue", () => {
       return send(action!, hiddenIn(line, action!));
     };
     const told = await tell("Not in the rain.");
-    expect(told).toBe(`/p/Harbor?open=${key}&${did(`told.${key}`)}`);
+    expect(told).toMatch(new RegExp(`^/p/Harbor\\?open=${key}&${did(`told.${key}`)}\\.\\w+$`));
     expect(wordsOf(await beside(key))).toMatch(/Comments You \d+:\d\d Not in the rain\. Open the issue$/);
     const said = await line(told);
     expect(wordsOf(said)).toContain(`Sent to ${key} Undo`);
     expect((await undo(said)).to).toBe(`/p/Harbor?open=${key}&${did("undone")}`);
     expect(wordsOf(await beside(key))).not.toContain("Not in the rain.");
 
-    await tell("Not in the wind.");
-    const again = await line(told);
+    const again = await line(await tell("Not in the wind."));
     await say(key, "I take them in, then.");
     expect(await undo(again)).toMatchObject({
       status: 409,
-      text: `${key} has gone on since. Say in a comment what should be different.`,
+      text: `${key} has moved on since, so this can’t be undone. Write a comment instead.`,
     });
+  });
+
+  it("says in the reader's language that spaces alone tell nothing", async () => {
+    const key = await issue("Harbor", "Fold the sails", { state: "todo" });
+    const spaces = { body: "  \n " };
+    const answer = await send(`/issues/${key}/comments`, spaces, owner, JA);
+    expect(answer).toMatchObject({ status: 400, text: "何か書いてから送ってください。" });
+    expect((await send(`/issues/${key}/comments`, spaces)).text).toBe("Write something first.");
   });
 });

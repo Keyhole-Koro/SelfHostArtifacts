@@ -1,4 +1,4 @@
-import { type IssueState, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@artifact/shared";
+import { type IssueState, MAX_ISSUE_COMMENT, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@artifact/shared";
 import { firstLine } from "../render/markdown.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Refused } from "../ui/refused.ts";
@@ -12,17 +12,24 @@ interface About {
   state: IssueState;
 }
 
+/** To the issue that a refusal is about. */
+export const toIssue = ({ issue }: Partial<About>): string | undefined => issue && `/issues/${issue}`;
+
 /** For who answers, or changes an issue, on a screen that others were faster than. */
 export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   en: {
     settled: ({ issue, decided }) =>
-      decided ? `${issue} is answered already: “${short(decided)}”` : `${issue} is off the list: nothing to decide.`,
+      decided
+        ? `${issue} is answered already${short(decided, (words) => `: “${words}”`)}`
+        : `${issue} is off the list: nothing to decide.`,
     closed: ({ issue, state }) => `${issue} is closed: ${KIND_WORDS.en.states[state]}. To answer, open it again first.`,
     which_question: "Something was asked here meanwhile. Read it before you decide.",
     question_changed: "The question was changed while you were reading it. Read it again before you decide.",
     nothing_asked: "Nothing waits for a decision here any more.",
-    gone_on: ({ issue }) => `${issue} has gone on since. Say in a comment what should be different.`,
+    gone_on: ({ issue }) => `${issue} has moved on since, so this can’t be undone. Write a comment instead.`,
     empty: "Pick a choice, or write your answer.",
+    nothing_written: "Write something first.",
+    too_long: `A comment can have ${MAX_ISSUE_COMMENT} characters at most.`,
     body_conflict: "Somebody changed the same place while you were writing, so nothing is saved yet.",
     no_box: "The description changed meanwhile. It stands here as it is now.",
     no_milestone: "There is no such milestone any more.",
@@ -30,14 +37,18 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   },
   ja: {
     settled: ({ issue, decided }) =>
-      decided ? `${issue}には、もう「${short(decided)}」と答えています。` : `${issue}は、もう判断不要になっています。`,
+      decided
+        ? `${issue}には、もう${short(decided, (words) => `「${words}」と`)}答えています。`
+        : `${issue}は、もう判断不要になっています。`,
     closed: ({ issue, state }) =>
       `${issue}は${KIND_WORDS.ja.states[state]}になっています。答えるなら、先に状態を戻してください。`,
     which_question: "そのあいだに、ほかの質問が増えました。読んでから答えてください。",
     question_changed: "読んでいるあいだに、質問が書き直されました。もう一度読んでから答えてください。",
     nothing_asked: "判断を待っているものは、もうありません。",
-    gone_on: ({ issue }) => `${issue}は、そのあと動きがあったため取り消せません。変更はコメントで伝えてください。`,
+    gone_on: ({ issue }) => `${issue}は、そのあと動きがあったので元に戻せません。コメントで伝えてください。`,
     empty: "答えを選ぶか、書いてください。",
+    nothing_written: "何か書いてから送ってください。",
+    too_long: `コメントは${MAX_ISSUE_COMMENT}文字までです。`,
     not_found: "見つかりません。もうないか、番号が違います。",
     not_owner: "判断できるのはオーナーだけです。",
     not_yours: "書き直せるのは、自分のコメントだけです。",
@@ -56,4 +67,8 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   },
 });
 
-const short = (decided: string): string => firstLine(decided, 60);
+/** The beginning of an answer, as `quoted` has it; nothing where it has no words. */
+function short(decided: string, quoted: (words: string) => string): string {
+  const words = firstLine(decided, 60);
+  return words && quoted(words);
+}
