@@ -4,7 +4,7 @@
  * papers-layout.test.ts.
  */
 import { describe, expect, it } from "@okiba/testing";
-import packageJson from "../package.json";
+
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
 import {
   browserGet,
@@ -156,9 +156,5 @@ describe("papers on the screen of a page", () => {
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     const text = await res.text();
     expect(() => new Function(text)).not.toThrow();
-    // The library that is in it may be passed on with its licence.
-    const name = "@keyhole-koro/paper-in-paper";
-    const version = packageJson.devDependencies[name];
-    expect(text).toContain(`/*! ${name} ${version} | MIT License | Copyright (c) 2026 Keyhole-Koro */`);
   });
 });

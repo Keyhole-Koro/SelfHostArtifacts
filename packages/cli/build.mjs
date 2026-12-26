@@ -1,7 +1,8 @@
 // Makes what npm gets: the command with all that it needs but the keyring in dist/, and the skills beside it.
 
-import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
+import { licencesIn } from "../../scripts/licences.mjs";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 
@@ -20,8 +21,8 @@ const { metafile } = await build({
   define: { __OKIBA_VERSION__: JSON.stringify(version) },
   metafile: true,
 });
-const bundled = Object.values(metafile.outputs).flatMap((file) => Object.keys(file.inputs));
-writeFileSync("dist/LICENSES.txt", licencesOf(bundled));
+const licences = licencesIn(metafile.outputs, ".");
+writeFileSync("dist/LICENSES.txt", `The command has code of these packages in it.\n\n${licences}`);
 
 // Reading zod takes longer than all that is ours, and only the MCP server and a set of pages need it: they load it
 // themselves. What makes a schema when it is loaded brings zod along, such as some files of @okiba/shared.
@@ -31,18 +32,6 @@ if (early.length) throw new Error(`Every command would load zod, because of ${ea
 rmSync("skills", { recursive: true, force: true });
 cpSync("../../skills", "skills", { recursive: true });
 cpSync("../../LICENSE", "LICENSE");
-
-/** The licences of the packages that these files are from. Each asks to go along with its code. */
-function licencesOf(files) {
-  const folders = new Set(files.flatMap((path) => /.*\/node_modules\/(@[^/]+\/)?[^/]+/.exec(path)?.[0] ?? []));
-  const licences = [...folders].map((folder) => {
-    const { name, version } = JSON.parse(readFileSync(`${folder}/package.json`, "utf8"));
-    const file = readdirSync(folder).find((file) => /^licen[cs]e/i.test(file));
-    if (!file) throw new Error(`${name} is bundled, and has no licence.`);
-    return `${name} ${version}\n\n${readFileSync(`${folder}/${file}`, "utf8").trim()}\n`;
-  });
-  return `The command has code of these packages in it.\n\n${licences.sort().join(`\n${"-".repeat(80)}\n\n`)}`;
-}
 
 /** What stands in this file of dist/ and in those that it imports before it runs, but for zod itself. */
 function readAtStart(output, seen = new Set()) {
