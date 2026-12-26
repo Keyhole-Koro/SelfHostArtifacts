@@ -606,6 +606,9 @@
     order: 2;
     flex-wrap: wrap;
   }
+  .whereto > .seg {
+    flex: 1 0 100%;
+  }
   .mode .whereto button {
     padding-inline: 8px;
   }

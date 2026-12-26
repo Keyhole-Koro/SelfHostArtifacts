@@ -30,7 +30,7 @@ export interface Spot {
   block?: string;
   /** Which of the example sentences stands in the field of the panel: 1 for the first. */
   say?: number;
-  /** The front that every project begins with, whatever was made of it. */
+  /** The front that the project began with, whatever was made of it. */
   plain: boolean;
 }
 

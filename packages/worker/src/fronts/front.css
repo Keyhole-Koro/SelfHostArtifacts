@@ -235,11 +235,22 @@ td .cell {
 .step:active {
   background: var(--fill-2);
 }
+/* Both have their names in sight, though not always all of them. The signs stand where the text above begins and ends. */
 .foot .cell:has(.step) {
   display: flex;
   flex: 1;
+  min-width: min(100%, 320px);
   justify-content: space-between;
-  margin-left: -18px;
+  margin-left: -12px;
+}
+@media (max-width: 700px) {
+  .foot .cell:has(.step) {
+    margin-right: -12px;
+  }
+}
+.step > .big {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .is-page .cover {

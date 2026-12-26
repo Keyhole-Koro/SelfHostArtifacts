@@ -131,7 +131,7 @@ function compareBar(it: Around, front: Front, change: ChangeRow): Html {
   );
 }
 
-/** The front as it was after a change, or as every project begins. */
+/** The front as it was after a change, or as the project began. */
 function lookBar({ screen, project }: Around, change: ChangeRow | undefined): Html {
   const t = FRONT_WORDS[screen.lang];
   const without = { look: null, open: null };

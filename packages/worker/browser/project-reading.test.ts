@@ -33,6 +33,21 @@ it("offers the next page to somebody who comes back from reading, by the way bac
   await expect(pages).toHaveText("Pages2 of 3");
 });
 
+it("has the pages before and after in sight on a phone, however long their names are", async () => {
+  const mika = await person("Mika", "root");
+  const day = (n: number) => `Day ${n}, on which nobody saw the land from anywhere on the ship`;
+  for (const n of [1, 2, 3]) await published(day(n), "# Sea", { project: "Crossing" });
+  const page = await open("/p/Crossing", mika, PHONE);
+  await follow(centre(page), "Read");
+  await page.waitForURL(/\/a\//);
+  await page.goto("/p/Crossing");
+  for (const name of [`Previous: ${day(1)}`, `Next: ${day(3)}`]) {
+    const { x, width } = (await page.getByRole("link", { name }).boundingBox())!;
+    expect(x, name).toBeGreaterThanOrEqual(0);
+    expect(x + width, name).toBeLessThanOrEqual(PHONE.viewport.width);
+  }
+});
+
 /** A book of forty pages among many other projects. `userId` has read thirty of them. */
 async function voyage(userId: string): Promise<void> {
   const rows = (n: number, into: string, values: string) =>
