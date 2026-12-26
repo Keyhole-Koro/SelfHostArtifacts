@@ -38,7 +38,7 @@ import { settingsScreens } from "./settings/screens.ts";
 import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
 import { assetResponse } from "./ui/assets.ts";
-import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
+import { FRAME_SCRIPT, GOING_ON_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import { refuse } from "./ui/refused.ts";
 
 export const app = new Hono<AppEnv>();
@@ -84,6 +84,7 @@ const ASSETS = [
   SITE_STYLE,
   FRAME_SCRIPT,
   PHRASES_SCRIPT,
+  GOING_ON_SCRIPT,
   ARRANGE_SCRIPT,
   BOARD_SCRIPT,
   ISSUE_SCRIPT,

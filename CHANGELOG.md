@@ -69,7 +69,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.
-- Links from other sites open the page, not the screen for signing in.
+- Links from other sites open the page, not the screen for signing in. A link to a heading of a page or to a comment
+  ends there, also when you have to sign in on the way.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.

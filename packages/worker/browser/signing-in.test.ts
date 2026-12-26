@@ -2,9 +2,10 @@
 import { describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
+import { signedJson } from "../test/support/helpers.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";
-import { BROWSER, expect, inside, mayLog, open, PHONE } from "./browser.ts";
-import { issue, person, published } from "./seed.ts";
+import { BROWSER, DESK, expect, inside, mayLog, open, PHONE, signIn } from "./browser.ts";
+import { agent, issue, type Person, person, published } from "./seed.ts";
 
 /** The link that the deployment prints for whoever becomes the owner. */
 async function ownerInvite(): Promise<string> {
@@ -44,6 +45,32 @@ async function join(invite: string, name: string): Promise<Page> {
 
 /** Only Chromium can pretend to have a place for passkeys. */
 const inChromium = { skip: BROWSER !== "chromium" };
+
+/**
+ * For the other browsers, where the screen and its script are the same: the device answers with a passkey that is none,
+ * and the site's answer to it is stood in for. It signs `who` in and leads on to where the screen asked, as the site does.
+ */
+async function passkeyOf(page: Page, who: Person): Promise<void> {
+  await page.addInitScript(() => {
+    const bytes = new ArrayBuffer(4);
+    const passkey = {
+      id: "AAAA",
+      rawId: bytes,
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      getClientExtensionResults: () => ({}),
+      response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes, userHandle: bytes },
+    };
+    Object.defineProperty(window, "PublicKeyCredential", { value: class {}, configurable: true });
+    Object.defineProperty(navigator, "credentials", { value: { get: async () => passkey }, configurable: true });
+  });
+  await page.route("**/auth/passkey/login/verify**", async (route) => {
+    await signIn(page.context(), who);
+    await route.fulfill({ json: { next: new URL(route.request().url()).searchParams.get("next") } });
+  });
+}
+
+const LONG = Array.from({ length: 60 }, (_, line) => `A line about the tide, number ${line + 1}.`).join("\n\n");
 
 describe("a passkey", () => {
   it("is made with an invite, and signs its owner in again", inChromium, async () => {
@@ -211,6 +238,65 @@ describe("a link on another site", () => {
       await page.goBack(); // to the other site, and not to what lies between
       await expect(page).toHaveURL("about:blank");
     }
+  });
+
+  it("ends at the heading or the comment that it names", async () => {
+    const mika = await person("Mika", "root");
+    const boat = await published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.\n\n${LONG}`);
+    const key = await issue("Repair the pier", { body: LONG });
+    const laptop = await agent();
+    const says = (body: string) => signedJson(laptop, "POST", `/api/v1/issues/${key}/comments`, { body });
+    for (let remark = 1; remark <= 12; remark++) await says(`Remark ${remark} about the pier.\n\nIt is long.`);
+    // What the site tells an agent, who hands it on in a chat.
+    const { url } = (await (await says("The crane is back.")).json()) as { url: string };
+    expect(url).toMatch(/\/issues\/HAR-\d+#c-\w+$/);
+    const page = await open("about:blank", mika);
+    const follows = async (link: string) => {
+      await page.goto("about:blank");
+      await page.setContent(`<a href="${link}">Look at this</a>`);
+      await page.getByRole("link").click();
+    };
+    await follows(`${ORIGIN}${boat}#sails`);
+    await expect(page).toHaveURL(`${boat}#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
+    await follows(url);
+    await expect(page).toHaveURL(url);
+    await expect(page.getByText("The crane is back.")).toBeInViewport();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  it("leads on in a browser that runs no scripts, to the top of the screen", async () => {
+    const key = await issue("Repair the pier");
+    const page = await open("about:blank", await person("Mika", "root"), { ...DESK, javaScriptEnabled: false });
+    await page.setContent(`<a href="${ORIGIN}/issues/${key}#activity">Closes ${key}</a>`);
+    await page.getByRole("link").click();
+    await expect(page).toHaveTitle(/Repair the pier/);
+    await expect(page).toHaveURL(`/issues/${key}`);
+  });
+});
+
+describe("an address with a heading after its #", () => {
+  const boatWithSails = () => published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.\n\n${LONG}`);
+
+  it("is where a passkey leads whoever was asked to sign in on the way", inChromium, async () => {
+    const boat = await boatWithSails();
+    const page = await join(await ownerInvite(), "Mika");
+    await page.context().clearCookies();
+    await page.goto(`${boat}?panel=comments#sails`);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(`${boat}?panel=comments#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
+  });
+
+  it("is where the script of the screen goes on to, in every browser", async () => {
+    const boat = await boatWithSails();
+    const page = await open("about:blank");
+    await passkeyOf(page, await person("Mika", "root"));
+    await page.goto(`${boat}?panel=comments#sails`);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(`${boat}?panel=comments#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
   });
 });
 

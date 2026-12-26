@@ -63,7 +63,13 @@ describe("the screen for signing in", () => {
       const headers = { ...JAPANESE, "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
       const screen = await look("/auth/login?next=/p/Harbor", undefined, headers);
       expect(screen).toMatchObject({ status: 200, sheet: "開いています… 続ける", ways: ["/p/Harbor"] });
-      expect(screen.html).toContain('<meta http-equiv="refresh" content="0;url=/p/Harbor">');
+      // A script leads on, which takes along what stands after "#" in the address. Without scripts the browser does.
+      expect(screen.html).toMatch(
+        /<script src="(\/assets\/going-on\.js\?\w{8})" data-to="\/p\/Harbor"><\/script><noscript><meta http-equiv="refresh" content="0;url=\/p\/Harbor"><\/noscript>/,
+      );
+      const script = await browserGet(/<script src="(.*?)" data-to/.exec(screen.html)?.[1] ?? "");
+      expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+      expect(await script.text()).toContain("location.replace(");
       const back = { ...headers, "sec-fetch-site": "same-origin" }; // as nobody is, and what comes now is from here
       expect((await look("/auth/login?next=/p/Harbor", undefined, back)).sheet).toBe("ログイン パスキーでログイン");
     });
@@ -102,7 +108,8 @@ describe("a link that signs in", () => {
     expect(screen).toMatchObject({ status: 200, sheet: "ログインしました 続ける" });
     const next = "/a/0123456789abcdef?comments=1&amp;at=2";
     expect(screen.ways).toEqual([next]);
-    expect(screen.html).toContain(`<meta http-equiv="refresh" content="0;url=${next}">`);
+    expect(screen.html).toContain(` data-to="${next}"></script>`);
+    expect(screen.html).toContain(`<noscript><meta http-equiv="refresh" content="0;url=${next}"></noscript>`);
 
     expect(await look(path)).toMatchObject({
       status: 403,
