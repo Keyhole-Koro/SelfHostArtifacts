@@ -63,6 +63,32 @@ describe("the settings of the site", () => {
     await expect(line(page, "1 invite link")).toHaveCount(0);
   });
 
+  it("show a new invite link again when its screen is loaded anew, or come back to", async () => {
+    const page = await open("/settings/people", mika);
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    const shown = page.getByText(/\/invite\//);
+    const link = await shown.textContent();
+    // A phone does this by itself when one comes back from another app.
+    await page.reload();
+    await expect(shown).toHaveText(link!);
+    await page.goBack();
+    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await page.goForward();
+    await expect(shown).toHaveText(link!);
+    // Another browser of the owner has the address, and not the link.
+    const other = await open(new URL(page.url()).pathname, await elsewhere(mika));
+    await expect(other.getByText(/^This link cannot be shown any more/)).toBeVisible();
+    await expect(other.getByText(/\/invite\//)).toHaveCount(0);
+    // When it is cancelled, its screen says so, and makes the next one.
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await sure(page, "Cancel", "");
+    await expect(said(page)).toHaveText("The links do not work any more");
+    await page.goBack();
+    await expect(page.getByText(/^This link cannot be shown any more/)).toBeVisible();
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    await expect(shown).not.toHaveText(link!);
+  });
+
   it("bring a deleted page back", async () => {
     const boat = await published("Boat", "Red.");
     await signedFetch(await agent(), "DELETE", boat.replace("/a/", "/api/v1/artifacts/"));
@@ -233,6 +259,33 @@ describe("the settings of a project", () => {
 });
 
 describe("one's own account", () => {
+  it("shows the code for a phone again when its screen is loaded anew, and another one when that is over", async () => {
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    const code = page.getByRole("img", { name: "QR code with a link that signs in once" });
+    await expect(code).toBeVisible();
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText(/\/auth\/link\//).textContent();
+    await page.reload();
+    await expect(code).toBeVisible();
+    await page.getByText("Show the link instead").click();
+    await expect(page.getByText(/\/auth\/link\//)).toHaveText(link!);
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "Show the QR code" })).toBeVisible();
+    await page.goForward();
+    await expect(code).toBeVisible();
+    // A phone reads it, and is signed in.
+    const phone = await open(new URL(link!).pathname, undefined, PHONE);
+    await expect(phone.getByRole("heading", { name: "Passkeys" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "This code does not work any more" })).toBeVisible();
+    await expect(code).toHaveCount(0);
+    await page.getByRole("button", { name: "Show a new QR code" }).click();
+    await expect(code).toBeVisible();
+    await page.getByRole("link", { name: "Back to the account" }).click();
+    await expect(page.getByRole("button", { name: "Show the QR code" })).toBeVisible();
+  });
+
   it("changes the name, and signs other browsers out", async () => {
     const ria = await person("Ria");
     const page = await open("/account", ria);

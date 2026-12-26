@@ -60,6 +60,10 @@
 .settings .ways > .more + .more {
   margin-left: 0;
 }
+/* The way back from a screen that shows one thing stands apart from that, and a finger hits either. */
+.settings section > :is(form, .copy, .fold) + .ways {
+  margin-top: 14px;
+}
 .settings .bar {
   margin-right: 6px;
   vertical-align: 3px;

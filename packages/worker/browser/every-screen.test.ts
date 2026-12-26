@@ -102,6 +102,12 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     .bind(await sha256Hex(invite))
     .run();
   const secret = await send("POST", "/secrets", { label: `The gate of the harbor, ${long}` });
+  // What is shown on a screen of its own, to the browser that made it: a new invite, and the code that signs a phone in.
+  const shown = async (form: string) =>
+    (await browserPost(form, mika.cookie, { csrf: mika.csrf })).headers.get("location")!;
+  const [invited, code] = [await shown("/settings/invites"), await shown("/account/phone-link")];
+  // The code is over after two minutes, and all these screens take longer than that.
+  await env.DB.prepare("update login_links set expires_at = '2999-01-01'").run();
 
   for (const [name, address, words] of [
     ["Home", "/", "Latest pages"],
@@ -152,7 +158,11 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],
     ["Settings", "/settings", "Computers"],
     ["Account", "/account", "Passkeys"],
+    ["The code for a phone", code, "Read this with the camera"],
+    ["A code for a phone that is over", "/account/phone-link", "This code does not work any more"],
     ["People", "/settings/people", "Noa"],
+    ["A new invite link", invited, "Send it to one person"],
+    ["An invite link that is not shown any more", "/settings/invites", "This link cannot be shown any more"],
     ["Computers", "/settings/devices", "laptop"],
     ["How pages look", "/settings/design", "Nothing written yet"],
     ["Secrets", "/settings/secrets", "The gate of the harbor"],

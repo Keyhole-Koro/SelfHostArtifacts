@@ -24,7 +24,11 @@ import { makeOwner } from "./users.ts";
 
 export const LOGIN_LINK_SECONDS = 120;
 
-/** The site keeps only a hash of the link's token. */
+/** The link with this token. */
+export const signInLink = ({ config }: Pick<Work, "config">, token: string): string =>
+  `${config.origin}/auth/link/${token}`;
+
+/** Makes a link, and returns its token. The site keeps only a hash of that. */
 async function createLink(
   work: Work,
   by: Asking,
@@ -36,13 +40,14 @@ async function createLink(
   const expires_at = new Date(Date.now() + LOGIN_LINK_SECONDS * 1000).toISOString();
   const link = { token_hash: await sha256Hex(token), user_id, next, expires_at, session_kind };
   if (!(await insertLoginLink(work.db, link, by))) throw signedOut();
-  return `${work.config.origin}/auth/link/${token}`;
+  return token;
 }
 
+/** Makes the link that signs a phone in as whoever is signed in here. Returns its token. */
 export async function linkForPhone(work: Work, { userId, sessionId }: Viewer): Promise<string> {
-  const url = await createLink(work, { sessionId }, userId, "/account#passkeys", "full");
+  const token = await createLink(work, { sessionId }, userId, "/account#passkeys", "full");
   await audit(work, "auth.phone_link_create", { type: "user", id: userId });
-  return url;
+  return token;
 }
 
 /** Signs in as whoever approved the computer, but only to look: its key is no passkey. */
@@ -59,9 +64,9 @@ export async function linkForDevice(work: Work, device: Device, next: string | u
         : "This device is not associated with an account. Pair it again.",
     );
   }
-  const url = await createLink(work, { deviceId: device.id }, userId, safeNext(next, work.config.origin), "device");
+  const token = await createLink(work, { deviceId: device.id }, userId, safeNext(next, work.config.origin), "device");
   await audit(work, "auth.device_link_create", { type: "user", id: userId });
-  return url;
+  return signInLink(work, token);
 }
 
 /**

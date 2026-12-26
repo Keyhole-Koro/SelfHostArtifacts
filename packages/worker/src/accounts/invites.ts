@@ -28,11 +28,15 @@ export async function createInvite(db: D1Database, role: Role, by: string | null
   return token;
 }
 
-/** Makes a link for a viewer. */
+/** The link with this token. */
+export const inviteLink = ({ config }: Pick<Work, "config">, token: string): string =>
+  `${config.origin}/invite/${token}`;
+
+/** Makes an invite for a viewer. Returns its token. */
 export async function inviteViewer(work: Work, by: string): Promise<string> {
   const token = await createInvite(work.db, "viewer", by);
   await audit(work, "invite.create", { type: "invite" }, { metadata: { role: "viewer" } });
-  return `${work.config.origin}/invite/${token}`;
+  return token;
 }
 
 export async function cancelInvites(work: Work): Promise<void> {

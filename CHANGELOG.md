@@ -83,6 +83,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   and the keys are in its first field again: the next one is typed at once.
 - "To a new project", under Move in a page's details, opens in sight with the keys in its field. It opened below the
   edge of the window, and one had to look for the field.
+- A new invite link, and the QR code that signs a phone in, are still there when the browser loads the screen anew or
+  comes back to it, as a phone does by itself when you return from the app where you paste the link. Only the browser
+  that made it sees it, and only until it is used, cancelled or over; then the screen says so and makes a new one.
+  Before, the screen became "Nothing here" and the invite link could not be seen again.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.

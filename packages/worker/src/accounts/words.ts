@@ -165,6 +165,10 @@ export const ACCOUNT_WORDS = inLanguages({
       `It signs the phone in as ${name}. It works once, within ${LINK_MINUTES} minutes. Then add a passkey on the phone.`,
     codeIs: "QR code with a link that signs in once",
     linkInstead: "Show the link instead",
+    codeOver: "This code does not work any more",
+    codeLasts: `A code works once, within ${LINK_MINUTES} minutes, and only the browser that asked for it shows it. Show a new one to sign a phone in.`,
+    newCode: "Show a new QR code",
+    back: "Back to the account",
     did: {
       renamed: "Name saved",
       added: "Passkey added",
@@ -199,6 +203,10 @@ export const ACCOUNT_WORDS = inLanguages({
       `スマホが${name}としてログインします。使えるのは${LINK_MINUTES}分以内に1回だけです。入れたら、スマホでもパスキーを追加してください。`,
     codeIs: "1回だけ使えるログイン用リンクのQRコード",
     linkInstead: "リンクで表示",
+    codeOver: "このコードは、もう使えません",
+    codeLasts: `コードが使えるのは${LINK_MINUTES}分以内に1回だけで、作ったブラウザにしか表示されません。スマホでログインするには、新しいコードを表示してください。`,
+    newCode: "新しいQRコードを表示",
+    back: "アカウントに戻る",
     did: {
       renamed: "名前を保存しました",
       added: "パスキーを追加しました",
@@ -226,7 +234,9 @@ export const PEOPLE_WORDS = inLanguages({
     cancel: "Cancel",
     cancels: "Whoever has such a link cannot use it any more.",
     invited: "Invite link",
-    sendIt: `Send it to one person: it works once, within ${INVITE_DAYS} days. You see it only now.`,
+    sendIt: `Send it to one person: it works once, within ${INVITE_DAYS} days. It stays on this screen, in this browser, until it is used.`,
+    notShown:
+      "This link cannot be shown any more: it was used or cancelled, it has expired, or another browser made it. If you still need one, create a new link.",
     back: "Back to the people",
     did: {
       removed: (name: string) => `${name} was removed`,
@@ -248,7 +258,9 @@ export const PEOPLE_WORDS = inLanguages({
     cancel: "無効にする",
     cancels: "リンクを受け取った人も、もう使えなくなります。",
     invited: "招待リンク",
-    sendIt: `招待する人に送ってください。${INVITE_DAYS}日以内に1人だけ使えます。表示されるのは、いまだけです。`,
+    sendIt: `招待する人に送ってください。${INVITE_DAYS}日以内に1人だけ使えます。使われるまで、このブラウザのこの画面でもう一度見られます。`,
+    notShown:
+      "このリンクは、もう表示できません。使われたか、無効にされたか、期限が切れたか、別のブラウザで作ったものです。まだ必要なら、新しいリンクを作ってください。",
     back: "人の一覧に戻る",
     did: {
       removed: (name: string) => `${name}を外しました`,

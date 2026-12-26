@@ -13,7 +13,7 @@ import { inTheirWords } from "../../ui/refused.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
-import { linkForPhone } from "../login-links.ts";
+import { linkBehind, linkForPhone, signInLink } from "../login-links.ts";
 import {
   addPasskey,
   NOT_VERIFIED,
@@ -23,6 +23,7 @@ import {
   verifyRegistration,
 } from "../passkeys.ts";
 import { endOtherSessions, fromForm, fromScript, passkeyed } from "../session.ts";
+import { sealedFor, tokenIn } from "../shown.ts";
 import { countOtherSessions, listPasskeys, type PasskeyRow } from "../store.ts";
 import { changeName, nameFrom } from "../users.ts";
 import { ACCOUNT_REFUSED, ACCOUNT_WORDS } from "../words.ts";
@@ -149,22 +150,50 @@ accountScreen.post("/account/sessions/revoke-others", passkeyed, fromForm, async
 
 // --- A phone ---
 
+const codeForm = (screen: Screen, says: string): Html =>
+  form(screen, `${HERE}/phone-link`, {}, html`<button class="btn">${icon("phone", 18)}${says}</button>`, {
+    loads: true,
+  });
+
 function phoneSection(screen: Screen): Html {
   const t = ACCOUNT_WORDS[screen.lang];
-  const show = html`<button class="btn">${icon("phone", 18)}${t.showCode}</button>`;
-  return html`<section id="phone"><h3>${t.onPhone}</h3><p>${title(t.phoneReads)}</p>${form(screen, `${HERE}/phone-link`, {}, show, { loads: true })}</section>`;
+  return html`<section id="phone"><h3>${t.onPhone}</h3><p>${title(t.phoneReads)}</p>${codeForm(screen, t.showCode)}</section>`;
 }
 
 accountScreen.post("/account/phone-link", passkeyed, fromForm, async (c) => {
-  const url = await linkForPhone(c.var.work, c.var.viewer);
-  // Dark modules on white whatever the theme: phone cameras read that most reliably.
-  const qr = renderSVG(url, { border: 2, pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" });
-  return settings(c, "account", ({ lang, viewer }) => {
-    const t = ACCOUNT_WORDS[lang];
-    return {
-      title: t.scan,
-      lead: title(t.signsIn(viewer.name)),
-      body: html`<section><div class="qr" role="img" aria-label="${t.codeIs}">${raw(qr)}</div><details class="fold"><summary>${t.linkInstead}${icon("down", 16)}</summary>${copyLine(url, FRAME_WORDS[lang])}</details></section>`,
-    };
-  });
+  const { work, viewer } = c.var;
+  const token = await linkForPhone(work, viewer);
+  return c.redirect(`${HERE}/phone-link/${await sealedFor(work, viewer, "phone", token)}`, 303);
 });
+
+/**
+ * The screen with the code, at an address of its own (shown.ts): the browser that asked for the code finds it there again
+ * for as long as it works, which is two minutes or until a phone has read it. Any other address here, and that one
+ * afterwards, says that the code is over, and makes a new one.
+ */
+for (const at of ["/account/phone-link", "/account/phone-link/:sealed"])
+  accountScreen.get(at, passkeyed, async (c) => {
+    const { work, viewer } = c.var;
+    const token = await tokenIn(work, viewer, "phone", c.req.param("sealed") ?? "");
+    const works = !!token && !!(await linkBehind(work, token));
+    return settings(c, "account", (screen) => {
+      const t = ACCOUNT_WORDS[screen.lang];
+      const back = html`<p class="ways"><a class="more" href="${HERE}">${icon("back", 16)}${t.back}</a></p>`;
+      if (!works)
+        return {
+          title: t.codeOver,
+          lead: title(t.codeLasts),
+          body: html`<section>${codeForm(screen, t.newCode)}${back}</section>`,
+        };
+      const url = signInLink(work, token);
+      // Dark modules on white whatever the theme: phone cameras read that most reliably.
+      const drawn = renderSVG(url, { border: 2, pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" });
+      // What is around it has the name, so that a screen reader says it once.
+      const qr = drawn.replace("<svg ", '<svg aria-hidden="true" ');
+      return {
+        title: t.scan,
+        lead: title(t.signsIn(viewer.name)),
+        body: html`<section><div class="qr" role="img" aria-label="${t.codeIs}">${raw(qr)}</div><details class="fold"><summary>${t.linkInstead}${icon("down", 16)}</summary>${copyLine(url, FRAME_WORDS[screen.lang])}</details>${back}</section>`,
+      };
+    });
+  });
