@@ -18,10 +18,11 @@ const SIGN = `url("data:image/svg+xml,${encodeURIComponent(
  * A marked passage, and the marker behind its last letter: generated, so that nobody selects or copies it, and in a line
  * of its own height, which it does not make higher. Its colours are its own, for a page may be light or dark.
  */
-export const STYLE = `${MARKS}{background:rgba(245,196,0,.35);color:inherit;cursor:pointer;border-radius:2px}
+export const STYLE = `${MARKS}{background:rgba(245,196,0,.35);color:inherit;cursor:pointer;border-radius:0}
+${MARKS}[data-says]{padding-right:.2em;border-radius:0 .8em .8em 0}
 ${MARKS}.on{background:rgba(245,196,0,.7)}
 ${MARKS}.new{box-shadow:inset 0 -2px #f5c400}
-${MARKS}:focus-visible{outline:2px solid #f5c400;outline-offset:1px}
+${MARKS}:focus-visible{outline:auto;outline-offset:2px}
 ${MARKS}[data-says]::after{content:"\\2060" attr(data-says);margin-left:.3em;padding:.15em .5em .15em 1.65em;border-radius:1em;background:#f5c400 ${SIGN} .45em 50%/1em 1em no-repeat;color:#2b2200;font:600 clamp(10px,.6875em,13px)/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:.1em;-webkit-user-select:none;user-select:none}
 ${MARKS}[data-says=""]::after{padding-right:.45em;padding-left:1.45em}
 html.artifact-below::after{content:"";display:block;height:var(--artifact-below)}`;

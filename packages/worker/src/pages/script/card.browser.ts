@@ -23,6 +23,8 @@ const phone = matchMedia("(max-width: 700px)");
 const GAP = 8;
 const EDGE = 12;
 const WIDTH = 360;
+/** How far the menu of a comment opens from its button. */
+const MENU_GAP = 6;
 /** As high as what is in it, up to this, and to this share of the page's height. */
 const HIGHEST = 480;
 const SHARE = 0.7;
@@ -128,11 +130,41 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     style(one, "bottom", side === "above" ? `${stage.area.clientHeight - page.offsetTop - above}px` : "auto");
   }
 
+  /**
+   * The menu of a comment opens over the card, under its button, or above it where the page ends: in the thread, which
+   * scrolls, it would be cut. It closes when its comment has scrolled out of the card.
+   */
+  function layMenu(): void {
+    const thread = card()?.querySelector(".said");
+    const menu = thread?.querySelector<HTMLDetailsElement>("details[data-menu][open]");
+    const pop = menu?.querySelector<HTMLElement>(":scope > .pop");
+    const button = menu?.querySelector(":scope > summary");
+    if (!thread || !menu || !pop || !button) return;
+    const [at, seen] = [button.getBoundingClientRect(), thread.getBoundingClientRect()];
+    if (at.bottom < seen.top || at.top > seen.bottom) {
+      menu.open = false;
+      return;
+    }
+    // Inside the page: what stands around that lies above it.
+    const room = stage.area.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = pop;
+    const fitsUnder = at.bottom + MENU_GAP + height <= room.bottom - EDGE;
+    const top = fitsUnder ? at.bottom + MENU_GAP : Math.max(room.top + EDGE, at.top - MENU_GAP - height);
+    const left = within(at.right - width, room.left + EDGE, Math.max(room.left + EDGE, room.right - EDGE - width));
+    style(pop, "left", `${left}px`);
+    style(pop, "top", `${top}px`);
+    // Something around it may be what it is placed in, as while the keyboard of a phone is up (keyboard.browser.ts).
+    const got = pop.getBoundingClientRect();
+    if (Math.abs(got.left - left) > 0.5) style(pop, "left", `${2 * left - got.left}px`);
+    if (Math.abs(got.top - top) > 0.5) style(pop, "top", `${2 * top - got.top}px`);
+  }
+
   /** Before every picture that the browser draws: the page may have got another place, and the card another height. */
   function look(): void {
     looking = 0;
     if (stage.over.aborted || !card()) return;
     lay();
+    layMenu();
     tellPage();
     looking = requestAnimationFrame(look);
   }

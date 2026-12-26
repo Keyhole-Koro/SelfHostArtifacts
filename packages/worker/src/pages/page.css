@@ -127,16 +127,56 @@
   font-weight: 400;
   color: var(--ink-2);
 }
+/* A long thread scrolls between the top line and the field. */
 .remark > .said {
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 6px 16px 16px;
+  --shade: rgb(28 27 24 / 0.16);
 }
+.remark > .said:last-child {
+  border-radius: 0 0 14px 14px;
+}
+@media (prefers-color-scheme: dark) {
+  .remark > .said {
+    --shade: rgb(0 0 0 / 0.6);
+  }
+}
+/* Where more of it is above or below, that edge is shaded: it goes by how far the thread is scrolled, and not by time. */
+@supports (animation-timeline: scroll()) {
+  .remark > .said {
+    animation: more-of-thread linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes more-of-thread {
+  from {
+    box-shadow:
+      inset 0 12px 10px -12px transparent,
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  3%,
+  97% {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  to {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px transparent;
+  }
+}
+/* Several threads on the same words: a line between them, which is not in the way of what stands at a comment's top. */
 .remark > .said > .comment + .comment {
-  margin-top: 20px;
-  padding-top: 20px;
+  margin-top: 41px;
+}
+.remark > .said > .comment + .comment::before {
+  content: "";
+  position: absolute;
+  inset: -21px 0 auto;
   border-top: 1px solid var(--line);
 }
 .remark > footer {
@@ -144,8 +184,18 @@
   padding: 0 10px 10px;
 }
 .remark > footer > .soft {
-  padding: 2px 6px 4px;
+  padding: 0 6px 6px;
   font-size: var(--t2);
+}
+.remark > footer > .soft > a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The menu of a comment opens over the card: in the thread it would be cut where that ends. The script places it. */
+.remark > .said .menu > .pop {
+  position: fixed;
+  inset: auto;
 }
 /* In a card the field is as high as one line until somebody writes more, and the names stand above it. */
 .remark .write.tall textarea {
@@ -164,7 +214,15 @@
     max-width: none;
     max-height: 60%;
     padding: 18px 0 0;
+    border-radius: 18px 18px 0 0;
     overflow: visible;
+  }
+  .remark > .said:last-child {
+    border-radius: 0;
+  }
+  /* While the keyboard is up, the card has the room of the bar and of the line under the page as well. */
+  .app.typing:has(.desk > .remark) :is(.dock, .foot) {
+    display: none;
   }
   .remark > .said {
     padding-bottom: 12px;

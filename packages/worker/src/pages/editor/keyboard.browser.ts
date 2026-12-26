@@ -14,6 +14,7 @@ export function stayAboveKeyboard(over: AbortSignal): void {
   const follow = () => {
     // Whoever has zoomed in sees a part of the page, and moves it themselves.
     const isUp = !over.aborted && seen.scale === 1 && innerHeight - seen.height > KEYBOARD;
+    app.classList.toggle("typing", isUp);
     app.style.height = isUp ? `${seen.height}px` : "";
     app.style.translate = isUp ? `0 ${seen.offsetTop}px` : "";
   };

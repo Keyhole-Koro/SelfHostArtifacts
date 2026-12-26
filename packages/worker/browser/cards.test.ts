@@ -35,7 +35,7 @@ async function isUnder(page: Page, one: Locator, passage: Locator): Promise<void
     const [box, words] = [await boxOf(one), await boxOf(passage)];
     expect(Math.abs(box.y - (words.y + words.height + 8))).toBeLessThan(2);
     expect(Math.abs(box.x - words.x)).toBeLessThan(2);
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
   await expect(page).toHaveURL(/thread=/);
 }
 
@@ -89,7 +89,7 @@ describe("a marked passage", () => {
       expect(Math.abs(box.y + box.height - (words.y - 8))).toBeLessThan(2);
       expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width - 12 + 1);
       expect(box.x).toBeGreaterThanOrEqual(area.x + 12 - 1);
-    }).toPass();
+    }).toPass({ timeout: 15_000 });
   });
 
   it("is found across bold words, a link and the end of a line, and is one text again when its thread is settled", async () => {
@@ -216,6 +216,31 @@ describe("a marked passage", () => {
     await expect(card(page)).toContainText("Like the buoy.");
   });
 
+  it("has the menus of its comments above the card, inside the page, and not cut where the thread ends", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    await say(boat, "Which red?", { quote: "red" });
+    for (const screen of [DESK, PHONE]) {
+      const page = await open(boat, mika, screen);
+      await marks(inside(page, "Boat")).click();
+      await card(page).locator(".menu > summary").click();
+      const menu = card(page).locator(".menu > .pop");
+      await menu.locator(".sure > summary").click();
+      const remove = menu.getByRole("button", { name: "Delete" });
+      await expect(async () => {
+        const [button, area] = [await boxOf(remove), await boxOf(page.locator(".desk"))];
+        expect(button.y + button.height).toBeLessThanOrEqual(area.y + area.height - 12);
+        expect(button.x + button.width).toBeLessThanOrEqual(area.x + area.width - 12);
+        expect(button.y).toBeGreaterThanOrEqual(area.y);
+      }).toPass({ timeout: 15_000 });
+      await remove.click();
+      await expect(said(page)).toContainText("Deleted");
+      await expect(card(page)).toBeHidden();
+      await expect(marks(inside(page, "Boat"))).toHaveCount(0);
+      await page.context().close();
+      await say(boat, "Which red?", { quote: "red" });
+    }
+  });
+
   it("has a card without fields for whoever only looks", async () => {
     const boat = await published("Boat", "The boat is red.");
     const id = await say(boat, "Which red?", { quote: "red" });
@@ -298,10 +323,15 @@ describe("words that are selected in a page", () => {
     await text.getByText("The buoy is red.").click({ clickCount: 3 });
     const button = page.getByRole("button", { name: "Comment here" });
     await expect(async () => {
-      const [box, words] = [await boxOf(button), await boxOf(text.getByText("The buoy is red."))];
-      expect(Math.abs(box.y + box.height - (words.y - 8))).toBeLessThan(2);
-      expect(Math.abs(box.x - words.x)).toBeLessThan(2);
-    }).toPass();
+      // Above the first line of what is selected, as the browser has it: the letters, which are not as high as the line.
+      const line = await text.locator("body").evaluate(() => {
+        const [first] = getSelection()?.getRangeAt(0).getClientRects() ?? [];
+        return { x: first?.x ?? 0, y: first?.y ?? 0 };
+      });
+      const [box, frame] = [await boxOf(button), await boxOf(page.locator('iframe[title="Boat"]'))];
+      expect(Math.abs(box.y + box.height - (frame.y + line.y - 8))).toBeLessThan(2);
+      expect(Math.abs(box.x - (frame.x + line.x))).toBeLessThan(2);
+    }).toPass({ timeout: 15_000 });
     await button.click();
     const field = newCard(page).getByRole("textbox", { name: "Comment on these words" });
     await expect(field).toBeFocused();
@@ -340,7 +370,7 @@ async function isUnderDraft(page: Page, passage: Locator): Promise<void> {
   await expect(async () => {
     const [box, words] = [await boxOf(newCard(page)), await boxOf(passage)];
     expect(Math.abs(box.y - (words.y + words.height + 8))).toBeLessThan(2);
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
 }
 
 describe("on a phone, the card", () => {
@@ -359,7 +389,7 @@ describe("on a phone, the card", () => {
       expect(sheet.height).toBeLessThanOrEqual(844 * 0.6);
       expect(words.y + words.height).toBeLessThan(sheet.y);
       expect(words.y).toBeGreaterThan(56);
-    }).toPass();
+    }).toPass({ timeout: 15_000 });
     await page.goBack();
     await expect(card(page)).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${boat}$`));
@@ -374,6 +404,31 @@ describe("on a phone, the card", () => {
     await pull(card(page).getByRole("link", { name: "Close" }).first(), 0, 200);
     await expect(card(page)).toBeHidden();
     await expect(page).not.toHaveURL(/thread=/);
+  });
+
+  it("has the room of the bar while the keyboard is up, and its field stays above the keys", async () => {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    const field = card(page).getByRole("textbox", { name: /^Reply to/ });
+    await field.tap();
+    // The browser shows less, and says so only to whoever asks.
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { get: () => innerHeight - 336, configurable: true });
+      visualViewport?.dispatchEvent(new Event("resize"));
+    });
+    await expect(page.locator(".dock")).toBeHidden();
+    await expect(async () => {
+      const [box, words] = [await boxOf(field), await boxOf(marks(inside(page, "Boat")))];
+      expect(box.y + box.height).toBeLessThanOrEqual(844 - 336);
+      expect(words.y + words.height).toBeLessThan((await boxOf(card(page))).y);
+    }).toPass({ timeout: 15_000 });
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { get: () => innerHeight, configurable: true });
+      visualViewport?.dispatchEvent(new Event("resize"));
+    });
+    await expect(page.locator(".dock")).toBeVisible();
   });
 
   it("floats on a tablet", async () => {
