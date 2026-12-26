@@ -293,7 +293,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       close: "Close",
       doesNotFit: "The screen has changed since, and this does not fit any more.",
       narrow: {
-        left: "At this width, blocks at the left show when you open the left pane.",
+        left: "At this width, blocks at the left are in the menu.",
         right: "At this width, blocks at the right stand below the centre.",
         folded: "At this width, folding a pane changes nothing.",
       },
@@ -499,7 +499,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       close: "閉じる",
       doesNotFit: "提案のあとで画面が変わったため、もう適用できません。",
       narrow: {
-        left: "この幅では、左のブロックは、左ペインを開くと表示されます。",
+        left: "この幅では、左のブロックはメニューに表示されます。",
         right: "この幅では、右のブロックは中央の下に並びます。",
         folded: "この幅では、ペインを折りたたんでも変わりません。",
       },
@@ -576,8 +576,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "画面を変更しました",
       kept: "このまま残します",
-      refused: "提案を見送りました",
-      explained: "理由を次のエージェントに伝えます",
+      refused: "見送りました",
+      explained: "理由を伝えます",
       wished: "次のエージェントに伝えます",
       unwished: "依頼を取り消しました",
       arranged: "配置を変更しました",

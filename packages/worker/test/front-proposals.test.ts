@@ -5,6 +5,7 @@ import { foldedCookie } from "../src/ui/cookies.ts";
 import { sessionCookie } from "./support/helpers.ts";
 import {
   begin,
+  below,
   blocks,
   change,
   did,
@@ -114,6 +115,16 @@ describe("what an agent did by itself", () => {
     );
     expect(await off("Cove")).toBe("Removed “sign and colour” Undo");
     expect((await front("Cove")).shape.look).toBeUndefined();
+  });
+
+  it("is there once in narrow windows, also when it is a list of pages, which stand under the page there", async () => {
+    await page("Cay", "Palms");
+    await change("Cay", 0, [guides], { what: "The guides at the left" });
+    const { html } = await see("/p/Cay");
+    const ids = (which: string) =>
+      below(html, which).flatMap((part) => [...part.matchAll(/data-block="(\w+)"/g)].map(([, id]) => id));
+    expect(ids("below")).toEqual(["guides"]);
+    expect(ids("of-left")).toEqual(["pages"]);
   });
 
   it("is said in the centre too when its pane is folded, and in narrow windows, which have no left one", async () => {
@@ -301,7 +312,7 @@ describe("an idea that waits", () => {
     ] as FrontStep[];
     await change("Wharf", 0, steps, { what: "Tidied up", why: "x" });
     expect(bar((await see("/p/Wharf?idea=1")).html)).toContain(
-      "Changed: At work, sign and colour New: Tide / Pages Taken away: Recent pages Moved: At work Folded: Left At this width, folding a pane changes nothing.",
+      "Changed: At work, sign and colour New: Tide / Pages Taken away: Recent pages Moved: At work Folded: Left At this width, blocks at the left are in the menu. At this width, folding a pane changes nothing.",
     );
     const ja = await see("/p/Wharf?idea=1", owner, { "accept-language": "ja" });
     expect(bar(ja.html)).toContain(
@@ -324,8 +335,24 @@ describe("an idea that waits", () => {
     );
     expect(below, "and only what is other in it").not.toMatch(/^[\s\S]*data-block="pages"[\s\S]*data-region="right"/);
     expect(bar(html)).toContain(
-      "At this width, blocks at the left show when you open the left pane. At this width, blocks at the right stand below the centre.",
+      "At this width, blocks at the left are in the menu. At this width, blocks at the right stand below the centre.",
     );
+  });
+
+  it("says where a pane is at this width also when it takes the last block from there, but not of choices", async () => {
+    await forWork("Strand", "STR");
+    const goal = put("goal", { show: "pick", of: "issues", field: "state" }, { in: "left" });
+    for (const [n, step, says] of [
+      [1, { take_out: "changed" }, true],
+      [2, goal, false], // They stand above the lists there.
+      [3, put("changed", {}, { in: "centre" }), true],
+    ] as [number, FrontStep, boolean][]) {
+      await change("Strand", 0, [step]);
+      const said = bar((await see(`/p/Strand?idea=${n}`)).html);
+      if (says) expect(said).toContain("At this width, blocks at the left are in the menu.");
+      else expect(said).not.toContain("At this width");
+      await send(`/p/Strand/front/changes/${n}/refuse`);
+    }
   });
 
   it("begins in every region with the first block that is other, or that has come to where one was", async () => {
@@ -364,7 +391,8 @@ describe("a link to a place where the front does not lead yet", () => {
     await change("Bight", 0, [link("https://bight.example/")], { asked: "Link to it" });
     await send("/p/Bight/front/changes/1/accept");
     await change("Bight", 1, [put("page", { title: "Now" })]);
-    await send("/p/Bight/front/arrange", { base: "1", block: "more", off: "1" });
+    await send("/p/Bight/front/arrange", { base: "1", block: "more", to: "off" });
+    expect(blocks((await see("/p/Bight")).html, "footer")).toEqual([]);
     for (const path of ["/p/Bight", "/p/Bight?idea=2"])
       expect((await see(path)).html, path).not.toContain("It adds a link");
   });
