@@ -6,7 +6,7 @@ import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, expect, hold, inside, mayLog, open, PHONE } from "./browser.ts";
 import { openBeside, strip } from "./page.ts";
-import { beside, centre, left, place, places, project, said, UPRIGHT } from "./project.ts";
+import { beside, centre, choose, left, place, places, project, said, UPRIGHT } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -299,5 +299,22 @@ describe("what lies under a pointer that rests", () => {
     await halfAMinute();
     await expect(centre(page).getByText("Lift the anchor")).toBeAttached();
     expect(await pressableAt(page, barrel)).toMatch(new RegExp(`${name}(?!\\d)|^$`));
+  });
+});
+
+describe("the line that says what was done", () => {
+  it("stays as long as the pointer rests on it", async () => {
+    await project("Firth", "FIR");
+    const page = await open("/p/Firth", mika);
+    await page.clock.install();
+    await choose(centre(page), "Steel");
+    const undo = said(page).getByRole("button", { name: "Undo" });
+    const spot = await place(undo);
+    await page.mouse.move(spot.x, spot.y);
+    await page.clock.runFor(20_000);
+    await expect(said(page)).toBeVisible();
+    await page.mouse.move(spot.x, spot.y - 300);
+    await page.clock.runFor(10_000);
+    await expect(said(page)).toHaveCount(0);
   });
 });

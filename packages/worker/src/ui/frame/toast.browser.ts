@@ -23,19 +23,22 @@ document.addEventListener("focusin", ({ target }) => {
   if ((target as Element).closest(".write, .writer")) requestAnimationFrame(clear);
 });
 
-/** It goes by itself, unless something in it has the focus or is open. */
+/**
+ * It goes by itself, unless something in it has the focus or is open, or the pointer rests on it: whoever goes for its
+ * button finds it there. It goes a moment after they have left it.
+ */
 export function toast(): void {
   clearTimeout(going);
   const line = lineNow();
   if (!line) return;
   clear();
-  const wait = () => {
-    going = setTimeout(
-      () => (line.contains(document.activeElement) || line.querySelector("[open]") ? wait() : line.remove()),
-      line.querySelector("button, a") ? 8000 : 4000,
-    );
+  // Under a finger nothing rests: there the line would count as pointed at until the next tap somewhere else.
+  const isPointedAt = () => matchMedia("(hover: hover)").matches && line.matches(":hover");
+  const isHeld = () => line.contains(document.activeElement) || !!line.querySelector("[open]") || isPointedAt();
+  const wait = (time: number) => {
+    going = setTimeout(() => (isHeld() ? wait(1500) : line.remove()), time);
   };
-  wait();
+  wait(line.querySelector("button, a") ? 8000 : 4000);
 }
 
 /** Says something that no screen says. `act` is what can be done about it. */
