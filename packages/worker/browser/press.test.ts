@@ -317,4 +317,19 @@ describe("the line that says what was done", () => {
     await page.clock.runFor(10_000);
     await expect(said(page)).toHaveCount(0);
   });
+
+  it("says of a move that was not made, to somebody who is signed out, nothing of what they wrote", async () => {
+    await project("Sound", "SOU");
+    const page = await open("/p/Sound/issues?open=SOU-2", mika);
+    const pane = beside(page, "SOU-2");
+    await page.context().clearCookies();
+    await pane.locator(".stands > summary").first().click();
+    await pane.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(said(page)).toHaveText(/you are signed out/);
+    await expect(said(page)).not.toContainText("What you wrote");
+    await pane.getByRole("textbox").fill("Paint it red.");
+    await pane.locator(".write button").click();
+    await expect(said(page)).toContainText("What you wrote is kept on this device");
+  });
 });
+

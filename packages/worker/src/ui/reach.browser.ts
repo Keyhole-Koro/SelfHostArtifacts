@@ -54,12 +54,15 @@ export async function post(address: string, what: (token: string) => RequestInit
 /** It was led to where one signs in. */
 export const isSignedOut = ({ url }: Answer): boolean => url.pathname.startsWith("/auth/");
 
-/** Says why nothing has come of what was sent, and what can be done about it. */
-export function sayWhy(answer: Answer | undefined): void {
+/**
+ * Says why nothing has come of what was sent, and what can be done about it. `wrote`: it had words of the reader in it,
+ * which are kept on this device (drafts.browser.ts).
+ */
+export function sayWhy(answer: Answer | undefined, wrote = false): void {
   if (!answer) say(t.notSent);
   else if (isSignedOut(answer)) {
     const back = encodeURIComponent(location.pathname + location.search);
-    say(t.signedOut, make("a", { href: `/auth/login?next=${back}` }, t.signIn));
+    say(wrote ? t.signedOutWriting : t.signedOut, make("a", { href: `/auth/login?next=${back}` }, t.signIn));
   } else {
     const { status, text, about } = answer;
     const isElsewhere = about && about !== location.pathname;

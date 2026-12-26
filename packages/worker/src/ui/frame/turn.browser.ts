@@ -159,6 +159,9 @@ export async function turn(
 /** A screen that has come back from before lacks what only the server can say, such as where the files of a page are. */
 export const lacksSomething = (): boolean => !!document.querySelector("[data-kept]");
 
+/** Whether the form has words of the reader in it that are kept on this device until they are sent (drafts.browser.ts). */
+const wroteIn = (form: HTMLFormElement): boolean => all<Field>("[data-draft]", form).some(({ value }) => value);
+
 /**
  * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
  * on the form does nothing until its answer is there, but for another value of a menu: that is sent then.
@@ -180,7 +183,7 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     letGo();
     if (!answer || isSignedOut(answer)) {
       form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
-      return sayWhy(answer);
+      return sayWhy(answer, wroteIn(form));
     }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
