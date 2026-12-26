@@ -43,6 +43,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.
+- **Comments on a passage open at the passage.** The words have a small marker; a press on them opens what is said in a
+  card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
+  Notifications and the list of what happened lead to that card. All comments are still beside the page.
 - Answers and undoing take the place of "Are you sure?".
 
 ### Better
