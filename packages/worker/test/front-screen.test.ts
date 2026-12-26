@@ -128,7 +128,7 @@ describe("the screen of a project", () => {
     await issue("Berth", "Which boats?", { decision: "All of them?" });
     const centre = async (path: string, who = owner) => read((await see(path, who)).html, "centre");
     expect(await centre("/p/Berth?issues.priority=high")).toMatch(
-      /^High priority Nothing of this waits for your answer\. In flight/,
+      /^High priority Nothing here waits for your answer\. In flight/,
     );
     await env.DB.prepare("update issues set decision_at = null where project = 'Berth'").run();
     expect(await centre("/p/Berth")).toMatch(/^Nothing waits for your answer\. In flight/);

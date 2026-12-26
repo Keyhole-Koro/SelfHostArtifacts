@@ -180,7 +180,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       pages: "There are none yet.",
       values: "There are none yet.",
       waiting: "Nothing waits for your answer.",
-      waitingHere: "Nothing of this waits for your answer.",
+      waitingHere: "Nothing here waits for your answer.",
     },
     cannotShow: "This could not be loaded. The rest of the screen is up to date.",
     newerBlock: "This version of the site cannot show this block.",
