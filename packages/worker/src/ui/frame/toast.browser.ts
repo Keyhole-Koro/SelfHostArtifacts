@@ -18,8 +18,10 @@ function clear(): void {
     .filter((bar) => bar.top > place.height + 24);
   if (covered.length) line.style.bottom = `${innerHeight - Math.min(...covered.map(({ top }) => top)) + 12}px`;
 }
-// Not before the field is in sight.
-document.addEventListener("focusin", () => requestAnimationFrame(clear));
+// As soon as the field is in sight. Whoever leaves it to press the line finds that where it was.
+document.addEventListener("focusin", ({ target }) => {
+  if ((target as Element).closest(".write, .writer")) requestAnimationFrame(clear);
+});
 
 /** It goes by itself, unless something in it has the focus or is open. */
 export function toast(): void {

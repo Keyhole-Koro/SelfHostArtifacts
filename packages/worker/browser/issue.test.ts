@@ -139,7 +139,8 @@ describe("an issue", () => {
         return Math.round(field!.top - line!.bottom);
       });
     await expect.poll(between, { timeout: 5000 }).toBe(12); // The line goes by itself soon after.
-    await press(said(page), "Undo");
+    // It stays where it is while a finger is on it, although that takes the focus from the field.
+    await said(page).getByRole("button", { name: "Undo" }).click({ delay: 200 });
     await expect(state(page)).toHaveText("Not begun");
   });
 
