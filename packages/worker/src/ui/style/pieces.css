@@ -191,7 +191,8 @@
   padding: 4px 12px 20px 40px;
   line-height: 1.6;
 }
-.opens > .in > form {
+.opens > .in > form,
+.opens .fold > form {
   display: grid;
   gap: 12px;
   justify-items: start;

@@ -107,6 +107,30 @@ describe("what is known of a page", () => {
     await expect(page.getByRole("banner")).toContainText("No project");
   });
 
+  it("opens the field for a new project in sight, with the keys in it", async () => {
+    await published("Guide", "Start here.", { project: "Harbor" });
+    const boat = await published("Boat", "Red.", { project: "Harbor" });
+    const page = await open(boat, mika, { viewport: { width: 1440, height: 600 } });
+    const move = await openLine(page, "Move");
+    const opens = move.locator("summary", { hasText: "To a new project" });
+    const name = page.getByRole("textbox", { name: "To a new project" });
+    // The line is the last that is in sight: what it unfolds would be below the edge.
+    await opens.evaluate((line) => line.scrollIntoView({ block: "end" }));
+    await opens.click();
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(move.getByRole("button", { name: "Move to that project" }).last()).toBeInViewport({ ratio: 1 });
+    // The line closes it again with the keys, and opens it with them.
+    await opens.press("Enter");
+    await expect(name).toBeHidden();
+    await expect(opens).toBeFocused();
+    await opens.press("Enter");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Pier");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveTitle(/^Boat – Pier/);
+  });
+
   it("changes the order of the pages in a project", async () => {
     await published("Bow", "The front.", { project: "Ship" });
     const page = await open(await published("Stern", "The back.", { project: "Ship" }), mika);

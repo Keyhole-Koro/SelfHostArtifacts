@@ -81,6 +81,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   "Nothing here".
 - After adding a milestone or a member in a project's settings, or a person to those who see a page, the form is empty
   and the keys are in its first field again: the next one is typed at once.
+- "To a new project", under Move in a page's details, opens in sight with the keys in its field. It opened below the
+  edge of the window, and one had to look for the field.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.
