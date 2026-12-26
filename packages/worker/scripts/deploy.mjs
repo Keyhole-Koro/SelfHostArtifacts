@@ -2,7 +2,7 @@
 // Interactive first deployment (and safe to re-run): creates D1 and R2 if missing, writes
 // wrangler.local.toml, applies migrations, deploys, and sets the secrets that are not set yet.
 //
-//   pnpm run deploy                from packages/worker
+//   pnpm run deploy                from here or from the root of the repository
 //   pnpm run deploy --owner-link   also print a new one-time owner link (e.g. after losing your passkeys)
 //   pnpm run deploy --dry-run      only print the wrangler.local.toml it would write
 

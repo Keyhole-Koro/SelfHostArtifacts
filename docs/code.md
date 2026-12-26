@@ -134,7 +134,7 @@ reads the rest only then.
 
 `browser/every-screen.test.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
 phone, in both languages, in the light and in the dark: whether it fits, can be read, and is large enough for a finger. It
-draws them too, for you to look at (see "Development" in the README).
+draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
 
 ## The command
 
@@ -198,7 +198,7 @@ each start; `build.mjs` stops when one does.
 A test file is about one thing, in `packages/*/test`. Most ask the site over HTTP, as an agent or a browser does, and look
 at the answer: they stay as they are when the code behind the answer is rewritten. Tools, and what is hard to reach from
 outside, have tests of their own. How to run them, and those in a real browser and on the real runtime, is in the
-[README](../README.md#development).
+[CONTRIBUTING.md](../CONTRIBUTING.md#tests).
 
 Before and after a change that should not be seen from outside, `pnpm compare` asks both versions the same few thousand
 questions and shows every answer that differs.

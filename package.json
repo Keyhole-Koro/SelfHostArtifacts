@@ -17,6 +17,7 @@
     "test": "node scripts/test.mjs",
     "test:browser": "node scripts/test.mjs --browser",
     "test:runtime": "node scripts/test.mjs --runtime",
+    "deploy": "pnpm -C packages/worker run deploy",
     "compare": "node scripts/compare.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
