@@ -72,6 +72,17 @@ describe("a question", () => {
       "Read on",
     );
   });
+
+  it("reads like any comment while its issue is closed, since nobody asks it then", async () => {
+    const key = await issue("Harbor", "Buy a second boat", { decision: "Is it worth it?" });
+    const both = async () => [wordsOf((await see(`/issues/${key}`)).html), wordsOf(await drawn(key))];
+    expect((await both())[0]).toContain("It waits for your answer above");
+    await json("PATCH", `${api}/${key}`, { state: "canceled" });
+    for (const screen of await both()) {
+      expect(screen).toContain("Is it worth it?");
+      expect(screen).not.toContain("It waits for your answer above");
+    }
+  });
 });
 
 describe("an answer", () => {
