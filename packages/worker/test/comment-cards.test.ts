@@ -33,8 +33,8 @@ const threadIn = (address: string): string => new URLSearchParams(address.split(
 /** The card that the script puts at the passage: it is drawn beside the stage. */
 const card = (html: string): string => partOf(drawn(html), 'class="remark sheet"');
 const cards = (html: string): number => drawn(html).split('<section class="remark sheet"').length - 1;
-/** Without what the script takes when somebody begins a thread about a passage. */
-const drawn = (html: string): string => html.replace(/<template data-new-card>[\s\S]*?<\/template>/, "");
+/** Without what the script takes when somebody begins a thread about a passage, or has pressed one. */
+const drawn = (html: string): string => html.replace(/<template data-(?:new|coming)-card>[\s\S]*?<\/template>/g, "");
 const panel = (html: string): string => partOf(html, 'data-region="panel"');
 const stage = (html: string): string => /<div class="stage"([^>]*)>/.exec(html)?.[1]?.replaceAll("&quot;", '"') ?? "";
 const forms = (html: string): string[] =>
@@ -56,6 +56,9 @@ describe("a comment on a passage", () => {
     expect(wordsOf(card(html))).toMatch(
       /^1 comment Settle You [\d:]+ Delete It is gone for good, with all answers to it\. Delete Which red\?$/,
     );
+    // Whoever began the thread adds to it: nobody replies to themselves.
+    expect(card(html)).toContain('placeholder="Add to this"');
+    expect(card((await see(begun.to, owner, JA)).html)).toContain('placeholder="続きを書く"');
     expect(card(html), "the passage is right there in the page").not.toContain("<q>");
     expect(card(html), "its comments have their place beside the page").not.toContain('id="c-');
     expect(html).not.toContain('data-region="panel"');
@@ -133,6 +136,31 @@ describe("a comment on a passage", () => {
     );
   });
 
+  it("has its card whatever else stands beside the page", async () => {
+    const { to } = await say(boat, "A red boat?", { quote: "boat is red." });
+    for (const [word, tab] of [
+      ["about", "Details"],
+      ["versions", "Versions"],
+      ["comments", "Comments"],
+    ]) {
+      const { html } = await see(`${to}&${word}=1`);
+      expect(cards(html), word).toBe(1);
+      expect(wordsOf(card(html))).toContain("A red boat?");
+      expect(wordsOf(partOf(panel(html), 'aria-current="true"')), word).toContain(tab);
+    }
+  });
+
+  it("shares its card with a thread whose passage has other blanks between the same words", async () => {
+    const page = await text("The mast", "The mast is tall.");
+    const api = `/api/v1/artifacts/${page}/comments`;
+    const one = await json("POST", api, { body: "How tall?", quote: "mast is" });
+    const two = await json("POST", api, { body: "Is it?", quote: "mast \n is" });
+    const { html } = await see(`/a/${page}?thread=${two.id}`);
+    expect(cards(html)).toBe(1);
+    expect(wordsOf(card(html))).toMatch(/^2 comments .* How tall\? .* Is it\?/);
+    expect(stage(html)).toContain(`"id":"${one.id}","text":"mast is","count":2`);
+  });
+
   it("has no fields in the card of a browser that only looks", async () => {
     const { to } = await say(boat, "Which buoy?", { quote: "buoy" });
     const { html } = await see(to, looking);
@@ -196,5 +224,14 @@ describe("the address of a thread", () => {
     expect(await unread()).toBe(2);
     await see(`/a/${page}?thread=${about.id}`, guest);
     expect(await unread()).toBe(1);
+
+    // Once the thread is settled it has no card any more: what was said in it is among the comments beside the page.
+    await json("POST", api, { body: "Then it is fine.", reply_to: about.id });
+    await send(`/a/${page}/comments/${about.id}/resolve`);
+    const later = partOf((await see(`/activity?project=Harbor`, guest)).html, 'data-region="centre"');
+    expect(later).not.toContain(`thread=${about.id}`);
+    expect(later.replaceAll("&amp;", "&")).toContain(`href="/a/${page}?comments=1#c-${about.id}"`);
+    const [newest] = [...(await see("/notifications", guest)).html.matchAll(/href="(\/notifications\/\w+\/open)"/g)];
+    expect((await see(newest![1]!, guest)).to).toBe(`/a/${page}?comments=1#c-${about.id}`);
   });
 });

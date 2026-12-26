@@ -58,18 +58,21 @@ export interface Message extends Pick<Field, "name" | "value" | "id"> {
   /** What the button does, for whoever only hears it. */
   send: string;
   max: number;
-  /** Under this name the browser keeps what is not sent yet. */
+  /** Under this name the browser keeps what is not sent yet, */
   draft: string;
+  /** and under this one as soon as what it answers is gone (ui/drafts.browser.ts). */
+  orElse?: string;
 }
 
 /** Words for somebody: a field that grows, with a round button in its corner that sends them. */
-export const message = ({ name, says, send, max, draft, value, id }: Message): Html =>
+export const message = ({ name, says, send, max, draft, orElse, value, id }: Message): Html =>
   html`<div class="write tall"><textarea${attributes({
     id,
     name,
     required: true,
     maxlength: max,
     "data-draft": draft,
+    "data-else": orElse,
     "aria-label": says,
     placeholder: says,
   })}>${value}</textarea><button class="btn go" aria-label="${send}">${icon("send", 20)}</button></div>`;

@@ -3,7 +3,7 @@ import { fromForm, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields } from "../../core/request.ts";
-import { inTheirWords } from "../../ui/refused.ts";
+import { refuse } from "../../ui/refused.ts";
 import { addComment, deleteComment, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, settleThread } from "../comments.ts";
 import { PAGE_REFUSED } from "../page-words.ts";
 import { pageToSee } from "../pages.ts";
@@ -11,7 +11,11 @@ import { backTo } from "./manage.ts";
 
 /** What the forms among the comments on a page do (page-talk.ts). */
 export const commentAnswers = new Hono<AppEnv>();
-commentAnswers.onError(inTheirWords(PAGE_REFUSED));
+commentAnswers.onError((error, c) => {
+  if (!(error instanceof Refusal)) throw error;
+  // An answer to a thread that is gone is about the page: what was written is kept for that (ui/drafts.browser.ts).
+  return refuse(c, error, PAGE_REFUSED, error.code === "bad_thread" ? `/a/${c.req.param("id")}` : undefined);
+});
 
 /** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
 commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {

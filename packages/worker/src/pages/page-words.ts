@@ -202,6 +202,8 @@ export const PAGE_WORDS = inLanguages({
     noComments: "Nobody has said anything yet.",
     reply: "Reply",
     replyTo: (who: string) => `Reply to ${who}`,
+    /** In the place of that, under what the reader has said themselves. */
+    addTo: "Add to this",
     settle: "Settle",
     reopen: "Open again",
     settled: (n: number) => `${n} settled`,
@@ -212,7 +214,6 @@ export const PAGE_WORDS = inLanguages({
     onVersion: (n: number) => `on version ${n}`,
     // The card at a passage of the page
     onPassage: "Comments on these words",
-    nComments: (n: number) => `${n} comment${n === 1 ? "" : "s"}`,
     /** What a marked passage is called behind its own words, for whoever hears the page. */
     marked: (n: number) => ` (${n} comment${n === 1 ? "" : "s"})`,
     newComment: "New comment",
@@ -371,6 +372,7 @@ export const PAGE_WORDS = inLanguages({
     noComments: "コメントはまだありません。",
     reply: "返信",
     replyTo: (who: string) => `${who}に返信`,
+    addTo: "続きを書く",
     settle: "済みにする",
     reopen: "もう一度開く",
     settled: (n: number) => `済んだもの${n}件`,
@@ -380,7 +382,6 @@ export const PAGE_WORDS = inLanguages({
     removesThread: "返信も一緒に消えます。元に戻せません。",
     onVersion: (n: number) => `第${n}版に`,
     onPassage: "この言葉へのコメント",
-    nComments: (n: number) => `コメント${n}件`,
     marked: (n: number) => `（コメント${n}件）`,
     newComment: "新しいコメント",
     writeHere: "この言葉にコメントする",

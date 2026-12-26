@@ -13,7 +13,7 @@ import { shareActive } from "../share.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
 import { besideAddress, draftName, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
-import { newCard } from "./page-talk.ts";
+import { comingCard, newCard } from "./page-talk.ts";
 import { stage } from "./stage.ts";
 
 /** What is drawn of a page wherever it is, in a project or in none. */
@@ -80,7 +80,7 @@ function opened(shown: PageShown, src: string, card: Piece): Html {
     "data-quotes": JSON.stringify(passages(shown)),
     "data-engine": PIP_SCRIPT.url,
   };
-  return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}${may.join && newCard(shown)}${card}`;
+  return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}${may.join && newCard(shown)}${comingCard(shown)}${card}`;
 }
 
 // --- The header, and the bar of a phone ---

@@ -8,6 +8,7 @@ import { form, title } from "../../ui/parts.ts";
 import { addressAfter, addressWith, type Screen } from "../../ui/screen.ts";
 import { type ListedComment, MAX_COMMENT_CHARS, mayDelete, maySettle, type Thread } from "../comments.ts";
 import { PAGE_WORDS } from "../page-words.ts";
+import { PAGE_SCRIPT_WORDS } from "../script/words.ts";
 import { whoSaid } from "../who.ts";
 import type { PageShown } from "./page-shown.ts";
 
@@ -43,8 +44,18 @@ export function drawTalk(shown: TalkShown, all: readonly Thread[]): Html {
   }</div>`;
 }
 
-const write = (says: string, draft: string, { lang }: Screen, id?: string): Html =>
-  message({ name: "body", max: MAX_COMMENT_CHARS, says, send: PAGE_WORDS[lang].send, draft, id });
+/** The name under which a browser keeps what somebody has begun to say about the page as a whole. */
+const aboutPage = ({ id }: PageShown["page"]): string => `page:${id}`;
+
+interface Field {
+  says: string;
+  draft: string;
+  orElse?: string;
+  id?: string;
+}
+
+const write = ({ lang }: Screen, field: Field): Html =>
+  message({ name: "body", max: MAX_COMMENT_CHARS, send: PAGE_WORDS[lang].send, ...field });
 
 /** Begins a thread about the page. One about a passage begins at the passage (`newCard`). */
 function begin({ screen, page }: PageShown): Html {
@@ -53,7 +64,7 @@ function begin({ screen, page }: PageShown): Html {
     screen,
     `/a/${page.id}/comments`,
     { back: addressWith(screen.url, {}), mentions: "" },
-    html`${write(t.write, `page:${page.id}`, screen, "say")}<p class="hint">${title(t.writeHint)}</p>`,
+    html`${write(screen, { says: t.write, draft: aboutPage(page), id: "say" })}<p class="hint">${title(t.writeHint)}</p>`,
   );
 }
 
@@ -86,7 +97,7 @@ export function drawCard(shown: TalkShown, named: string, threads: readonly Thre
     shown,
     named,
     t.onPassage,
-    html`<header><h2>${t.nComments(count)}</h2>${only && settle(shown, only, after(only))}${closes(shown)}</header><div class="said">${threads.map(
+    html`<header><h2>${PAGE_SCRIPT_WORDS[screen.lang].comments(count)}</h2>${only && settle(shown, only, after(only))}${closes(shown)}</header><div class="said">${threads.map(
       (thread) => drawThread(shown, thread, { alone: !!only, after: after(thread) }),
     )}</div>${(end || !may.join) && html`<footer>${end || onlyLooks(screen)}</footer>`}`,
   );
@@ -103,10 +114,19 @@ export function newCard(shown: PageShown): Html {
     screen,
     `/a/${page.id}/comments`,
     { back: "", quote: "", mentions: "" },
-    write(t.writeHere, `page:${page.id}:passage`, screen),
+    write(screen, { says: t.writeHere, draft: `${aboutPage(page)}:passage` }),
   );
   const inner = html`<header><h2>${t.newComment}</h2>${closes(shown)}</header><footer>${field}</footer>`;
   return html`<template data-new-card>${card(shown, DRAFT, t.newComment, inner)}</template>`;
+}
+
+/**
+ * What the script puts at a passage as soon as it is pressed, until the server has drawn the card: its top line, in
+ * which the script says how many comments there are, and the room of the thread.
+ */
+export function comingCard(shown: PageShown): Html {
+  const inner = html`<header><h2></h2>${closes(shown)}</header><div class="said" aria-busy="true"></div>`;
+  return html`<template data-coming-card>${card(shown, "", PAGE_WORDS[shown.screen.lang].onPassage, inner)}</template>`;
 }
 
 /** In a card: whether the thread is alone there, and what the address names when it is gone. */
@@ -146,11 +166,17 @@ function drawThread(shown: TalkShown, thread: Thread, inCard?: InCard): Html {
 
 function reply({ screen, page }: PageShown, first: ListedComment): Html {
   const t = PAGE_WORDS[screen.lang];
+  const isOwn = first.author_user === screen.viewer.userId;
   return form(
     screen,
     `/a/${page.id}/comments`,
     { back: addressWith(screen.url, {}), reply_to: first.id, mentions: "" },
-    write(t.replyTo(whoSaid(first, screen)), `page:${page.id}:${first.id}`, screen),
+    write(screen, {
+      says: isOwn ? t.addTo : t.replyTo(whoSaid(first, screen)),
+      draft: `${aboutPage(page)}:${first.id}`,
+      // When the thread is gone meanwhile, what was written is for the page.
+      orElse: aboutPage(page),
+    }),
   );
 }
 

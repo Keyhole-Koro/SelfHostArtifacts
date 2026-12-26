@@ -88,7 +88,16 @@ interface Besides {
   draw(shown: PageShown, issues?: NamedIssue[], pages?: NamedPage[]): { panel: Piece; card?: Piece };
 }
 
-/** What the open part of the panel shows, and the card of a `thread` at its passage. */
+/** The versions before one, as many as the panel shows at once, and one more if there are more. */
+function someVersions({ db }: Work, { page }: PageLook, url: URL): Promise<VersionAuthor[]> {
+  const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+  return all(
+    db,
+    sql<VersionAuthor>`${versionAuthorsQuery(page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`,
+  );
+}
+
+/** What the open part of the panel shows, and the card of a `thread` at its passage, whatever that part is. */
 async function besides(
   work: Work,
   look: PageLook,
@@ -96,18 +105,11 @@ async function besides(
   { tab }: BesideIt,
   thread: OpenThread | undefined,
 ): Promise<Besides> {
-  if (tab === "about") {
-    const details = await pageDetails(work, look);
-    return { texts: [], draw: (shown) => ({ panel: drawAbout({ ...shown, details }) }) };
-  }
-  if (tab === "versions") {
-    const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
-    const some = sql<VersionAuthor>`${versionAuthorsQuery(look.page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`;
-    const versions = await all(work.db, some);
-    return { texts: [], draw: (shown) => ({ panel: drawVersions(shown, versions) }) };
-  }
-  if (tab !== "comments" && !thread) return { texts: [], draw: () => ({ panel: null }) };
-  const threads = await pageTalk(work, look);
+  const [details, versions, threads] = await Promise.all([
+    tab === "about" ? pageDetails(work, look) : undefined,
+    tab === "versions" ? someVersions(work, look, url) : undefined,
+    tab === "comments" || thread ? pageTalk(work, look) : [],
+  ]);
   // All that are about the same words are in one card.
   const atPassage = threads.filter(
     ({ first }) => first.resolved_at === null && sameWords(first.quote, thread?.quote ?? null),
@@ -120,7 +122,11 @@ async function besides(
       const options = { origin: work.config.origin, ...titlesFrom(issues, pages), people };
       const talk = { ...shown, actor: work.actor, render: (text: string) => raw(renderMarkdown(text, options)) };
       return {
-        panel: tab === "comments" && drawTalk(talk, threads),
+        panel: details
+          ? drawAbout({ ...shown, details })
+          : versions
+            ? drawVersions(shown, versions)
+            : tab === "comments" && drawTalk(talk, threads),
         card: thread && atPassage.length > 0 && drawCard(talk, thread.id, atPassage),
       };
     },
