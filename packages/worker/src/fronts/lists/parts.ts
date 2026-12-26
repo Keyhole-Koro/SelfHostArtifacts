@@ -48,7 +48,8 @@ export function drawTakeOffs({ isBeside }: ListPlace, of: FrontKind, fields: str
 
 /**
  * Nothing in the list. The way on takes away no more than it has to: the fields that are `inTheWay`, without which there is
- * something; else the words that one looks for; else all that is picked.
+ * something; else the words that one looks for; else all that is picked. That nothing waits for the reader is no search
+ * that has failed, and has words of its own.
  */
 export function drawNothing(
   { screen, spot, look, mayChange }: ListPlace,
@@ -62,9 +63,16 @@ export function drawNothing(
     return html`<p class="empty">${isNew ? t.noPages : FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
   }
   const named = (fields: readonly string[]) => fields.map((field) => `${kind}.${field}`);
+  const to = (off: readonly string[]) =>
+    addressWith(screen.url, Object.fromEntries([...off, "page", "open"].map((name) => [name, null])));
+  // Whoever has answered the last question has looked for nothing: it is said as on a front, and leads on to the rest.
+  const waits = look.picked[kind]?.["waiting"] === true && !spot.text;
+  if (waits && (inTheWay.length ? inTheWay.join() === "waiting" : picked.length === 1)) {
+    const { waiting, waitingHere } = FRONT_WORDS[screen.lang].nothing;
+    return html`<p class="empty">${picked.length > 1 ? waitingHere : waiting}</p><p><a class="btn" href="${to(named(["waiting"]))}">${t.showOpen}</a></p>`;
+  }
   const off = inTheWay.length ? named(inTheWay) : spot.text ? ["q"] : named(picked);
-  const without = Object.fromEntries([...off, "page", "open"].map((name) => [name, null]));
-  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${addressWith(screen.url, without)}">${t.showAll}</a></p>`;
+  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${to(off)}">${t.showAll}</a></p>`;
 }
 
 /** The rows that are shown, and the way to those before and after them. Undefined: the database gave no answer. */
