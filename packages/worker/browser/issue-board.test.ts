@@ -113,6 +113,46 @@ describe("carrying an issue on a board", () => {
     await expect(said(page)).toContainText("COV-2 is now in “Done”");
   });
 
+  it("shows that it is on its way, and is counted where it stands, until the site has answered", async () => {
+    mayLog(/Failed to load resource|ERR_FAILED/);
+    const page = await board("Firth", "FIR", {
+      "Splice the line": { state: "todo" },
+      "Grease the block": { state: "todo" },
+      "Scrape the hull": { state: "in_progress" },
+    });
+    const count = (name: string) => column(page, name).getByRole("heading");
+    const one = card(page, "Splice the line");
+    const goOn = await hold(page, /\/issues\/FIR-1$/);
+    await carry(page, "Splice the line", "In progress");
+    await expect(one).toHaveClass(/on-way/);
+    await expect(one).toHaveCSS("cursor", "progress");
+    expect(Number(await one.evaluate((card) => getComputedStyle(card).opacity))).toBeLessThan(1);
+    await expect(count("Not begun")).toHaveText("Not begun1");
+    await expect(count("In progress")).toHaveText("In progress2");
+    goOn();
+    await expect(said(page)).toContainText("FIR-1 is now in “In progress”");
+    await expect(one).not.toHaveClass(/on-way/);
+    await expect(count("In progress")).toHaveText("In progress2");
+
+    // Into a column that had none, and out of one that has none then.
+    const goOnAgain = await hold(page, /\/issues\/FIR-2$/);
+    await carry(page, "Grease the block", "In review");
+    await expect(count("Not begun")).toHaveText("Not begun");
+    await expect(count("In review")).toHaveText("In review1");
+    goOnAgain();
+    await expect(said(page)).toContainText("FIR-2 is now in “In review”");
+    await expect(count("In review")).toHaveText("In review1");
+    await expect(page.locator(".on-way")).toHaveCount(0);
+
+    // What does not arrive is counted where it was again.
+    await page.route(/\/issues\/FIR-3$/, (route) => route.abort());
+    await carry(page, "Scrape the hull", "Done");
+    await expect(said(page)).toContainText("Not sent");
+    await expect(count("In progress")).toHaveText("In progress2");
+    await expect(count("Done")).toHaveText("Done");
+    await expect(page.locator(".on-way")).toHaveCount(0);
+  });
+
   it("goes on with several at once, whichever answer comes first", async () => {
     const page = await board("Inlet", "INL", {
       "Wash the sails": { state: "todo" },

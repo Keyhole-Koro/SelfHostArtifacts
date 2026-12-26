@@ -180,6 +180,11 @@
 .slips > .row:focus-visible {
   outline-offset: -2px;
 }
+/* One that was just carried, until the site has answered: it stands where it will be, and is not taken again yet. */
+.slips > .row.on-way {
+  opacity: 0.55;
+  cursor: progress;
+}
 @media (hover: hover) {
   .slips > .row:not([aria-current]):hover {
     background: var(--paper);
