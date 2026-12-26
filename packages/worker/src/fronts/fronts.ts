@@ -6,6 +6,7 @@ import type { Work } from "../core/work.ts";
 import { namesInUse } from "../projects/store.ts";
 import { checkChange, type Known, knownOf, notOne } from "./check.ts";
 import { stepsWithout } from "./ideas.ts";
+import { namesLabels } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 import {
@@ -13,6 +14,7 @@ import {
   changeBy,
   type FrontRow,
   keepStandard,
+  knownButLabelsQuery,
   knownQuery,
   type Mark,
   type Marks,
@@ -84,7 +86,7 @@ export async function countedChange(work: Read, front: Front, n: number): Promis
  */
 export async function mustBeRight(work: Work, front: Front, after: Shape, earlier?: Shape): Promise<void> {
   const already = earlier ? [front.shape, earlier] : [front.shape];
-  const wrong = checkChange(already, after, await knownIn(work.db, front.project));
+  const wrong = checkChange(already, after, await knownIn(work.db, front.project, [...already, after]));
   if (wrong.length) throw new Refusal(400, after.frame.centre ? "bad_front" : "empty_centre", wrong.join("\n"));
 }
 
@@ -144,6 +146,6 @@ export function marksAfter(
   });
 }
 
-/** What a shape of this project can name. */
-export const knownIn = async (db: D1Database, project: string): Promise<Known> =>
-  knownOf(await all(db, knownQuery(project)));
+/** What there is in this project, as far as it takes to check these shapes. */
+export const knownIn = async (db: D1Database, project: string, shapes: readonly Shape[]): Promise<Known> =>
+  knownOf(await all(db, shapes.some(namesLabels) ? knownQuery(project) : knownButLabelsQuery(project)));

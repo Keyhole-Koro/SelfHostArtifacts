@@ -187,14 +187,18 @@ export async function decisionsOf(db: D1Database, project: string): Promise<Chan
   return rows.map(changeOf);
 }
 
-/** What a shape can name in a project (`KnownRow`). */
-export const knownQuery = (project: string): Sql =>
+/** What a shape can name in a project (`KnownRow`), if it names no labels: to find those, all that was ever filed is read. */
+export const knownButLabelsQuery = (project: string): Sql =>
   sql`select 'milestone' as what, name from issue_milestones where project = ${project}
+    union all select 'page', id from artifacts where project = ${project} and deleted_at is null`;
+
+/** All that a shape can name there. */
+export const knownQuery = (project: string): Sql =>
+  sql`${knownButLabelsQuery(project)}
     union all select distinct 'issues', l.label from issue_labels l join issues i on i.id = l.issue_id
       where i.project = ${project} and i.deleted_at is null
     union all select distinct 'pages', l.label from labels l join artifacts a on a.id = l.artifact_id
-      where a.project = ${project} and a.deleted_at is null
-    union all select 'page', id from artifacts where project = ${project} and deleted_at is null`;
+      where a.project = ${project} and a.deleted_at is null`;
 
 // --- Changing ---
 

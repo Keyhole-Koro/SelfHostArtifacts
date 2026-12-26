@@ -47,6 +47,12 @@ export const factsIn = (block: FrontBlock | undefined): readonly Fact[] =>
 
 export const factsOn = (shape: Shape): Fact[] => blocksOf(shape).flatMap(({ block }) => factsIn(block));
 
+/** Whether a block or a fact shows only what has certain labels. */
+export const namesLabels = (shape: Shape): boolean =>
+  blocksOf(shape)
+    .flatMap(({ block }) => [block, ...factsIn(block)])
+    .some((it) => "where" in it && it.where?.label !== undefined);
+
 const linksIn = (facts: readonly Fact[]): URL[] =>
   facts.flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
 

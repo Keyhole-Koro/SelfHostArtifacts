@@ -196,6 +196,22 @@ describe("the answer to a change", () => {
     expect(shows[2]).toMatch(/^right\.far: Launch 1 of 2 done, Crew 4, issues 1, Last 20\d\d-/);
   });
 
+  it("knows the labels that a fact can name, and tells them when it names another one", async () => {
+    await issue("Winch", "Oil it", { key: "WIN", labels: ["Bug"] });
+    const count = (label: string): FrontStep[] => [
+      {
+        put: { id: "bugs", show: "facts", items: [{ label: "Bugs", of: "issues", take: "count", where: { label } }] },
+        in: "right",
+      },
+    ];
+    const { shows } = await change("Winch", 0, count("Bug"), { asked: "How many bugs are there?" });
+    expect(shows).toContain("right.bugs: Bugs 1");
+    expect(await front("Winch")).not.toHaveProperty("wrong");
+    expect(await answerTo({ project: "Winch", base: 1, steps: count("Bgu"), asked: "Count them" })).toContain(
+      'where.label: There is no value "Bgu". There is only Bug.',
+    );
+  });
+
   it("tells the title of a page as the words of whoever wrote it, in one line", async () => {
     await page("Kedge", "Anchors");
     // From before titles were kept in one.

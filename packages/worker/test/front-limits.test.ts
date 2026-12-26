@@ -7,8 +7,8 @@ import type { FrontStep } from "@artifact/shared";
 import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
-import { ORIGIN } from "./support/helpers.ts";
-import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
+import { ORIGIN, signedRequest } from "./support/helpers.ts";
+import { agent, begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
@@ -86,6 +86,17 @@ const MOST_FOR_GUESTS: Record<string, number> = {
   "/search?q=thing": 39_000,
 };
 
+/** What agents ask for most. A change of an issue and a list of them end with a note about the project. */
+const MOST_FOR_AGENTS: Record<string, [allowed: number, body?: object]> = {
+  "GET /api/v1/fronts?project=Harbor": [7_500],
+  "POST /api/v1/fronts": [
+    7_500,
+    { project: "Harbor", base: CHANGES + 1, steps: [{ fold: ["right"] }], asked: "Fold it", what: "Folds the tree" },
+  ],
+  "GET /api/v1/issues?project=Harbor": [4_800],
+  "POST /api/v1/issues": [250, { project: "Harbor", title: "Grease the crane" }],
+};
+
 /** Rows for each k from 1 to n. */
 const rows = (n: number, into: string, values: string) =>
   env.DB.prepare(
@@ -154,6 +165,7 @@ async function fillProject(name: string, key: string): Promise<void> {
     ),
     rows(PAGES, "page_text (id, title, description, body)", `'${key}page' || k, 'Page ' || k, '', 'What it says'`),
     env.DB.prepare("insert or ignore into spaces (name, created_at) values (?, '2026-01-01T09:00:00.000Z')").bind(name),
+    env.DB.prepare(`update issue_trackers set next = ${ISSUES + 1} where project = ?`).bind(name),
   ]);
 }
 
@@ -171,18 +183,21 @@ const full: FrontStep[] = [
 
 /** To see them: SHOW_COSTS=1 node scripts/test.mjs --runtime front-limits */
 const costs: ({ name: string } & Spent)[] = [];
-async function cost(path: string, who = owner): Promise<Spent> {
-  const name = `${who === guest ? "guest" : "owner"}: ${path}`;
+async function costOf(name: string, request: Request): Promise<Spent> {
   const { db, spent } = counted(env.DB);
   const ctx = createExecutionContext();
-  const request = new Request(ORIGIN + path, { headers: { cookie: who.cookie }, redirect: "manual" });
   const answer = await app.fetch(request, { ...env, DB: db }, ctx);
   const text = await answer.text();
   await waitOnExecutionContext(ctx);
-  expect(answer.status, `${name}: ${text.slice(0, 200)}`).toBe(200);
+  expect(answer.ok, `${name}: ${answer.status} ${text.slice(0, 200)}`).toBe(true);
   costs.push({ name, ...spent });
   return spent;
 }
+const cost = (path: string, who = owner): Promise<Spent> =>
+  costOf(
+    `${who === guest ? "guest" : "owner"}: ${path}`,
+    new Request(ORIGIN + path, { headers: { cookie: who.cookie }, redirect: "manual" }),
+  );
 
 afterAll(() => {
   if (process.env["SHOW_COSTS"]) console.table(costs);
@@ -226,6 +241,17 @@ describe("the screens of a large project, and those of its site", () => {
               : 3;
         if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
       }
+    expect(tooMuch).toEqual([]);
+  });
+
+  it("tells agents about it without reading all that was ever done there", async () => {
+    const tooMuch: object[] = [];
+    for (const [name, [allowed, body]] of Object.entries(MOST_FOR_AGENTS)) {
+      const [method, path] = name.split(" ") as [string, string];
+      const request = await signedRequest(agent, method, path, body ? { body: JSON.stringify(body) } : {});
+      const spent = await costOf(`agent: ${name}`, request);
+      if (spent.asked > 12 || spent.read > allowed) tooMuch.push({ name, allowed, ...spent });
+    }
     expect(tooMuch).toEqual([]);
   });
 

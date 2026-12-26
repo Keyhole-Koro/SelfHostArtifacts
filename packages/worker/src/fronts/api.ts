@@ -35,7 +35,7 @@ frontsApi.get("/", async (c) => {
     historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
-    knownIn(work.db, project),
+    knownIn(work.db, project, [front.shape]),
   ]);
   const wrong = check(front.shape, known);
   const hint = hintFor(front);
