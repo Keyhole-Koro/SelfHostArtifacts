@@ -325,7 +325,10 @@ a.grab,
 .left .rows {
   margin: 0;
 }
-/* The place where one is; without places, the page that is shown. What is picked besides has the mark of any list. */
+.left .row[aria-current] {
+  background: var(--picked);
+}
+/* The place where one is; without places, the page that is shown. */
 .left .row[aria-current="page"],
 .left:not(:has(.places)) :is(.is-list, .branch) .row[aria-current] {
   background: var(--here);

@@ -1,6 +1,6 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { ViewportSize } from "playwright";
+import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
   asked,
@@ -21,6 +21,18 @@ import {
   UPRIGHT,
 } from "./project.ts";
 import { type Person, person } from "./seed.ts";
+
+/** How much lighter or darker something is than the ground of the screen, of 255. */
+const standsOut = (it: Locator) =>
+  it.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    const [ground, colour] = [document.body, element].map((drawn) => {
+      canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
+      canvas.fillRect(0, 0, 1, 1);
+      return canvas.getImageData(0, 0, 1, 1).data[0] as number;
+    }) as [number, number];
+    return Math.abs(colour - ground);
+  });
 
 let mika: Person;
 beforeAll(async () => {
@@ -200,11 +212,16 @@ describe("the left pane", () => {
     await project("Spit", "SPI");
     await change("Spit", 0, [{ put: { id: "states", show: "pick", of: "issues", field: "state" }, in: "left" }], asked);
     const page = await open("/p/Spit", mika);
-    const paper = await centre(page).evaluate((it) => getComputedStyle(it).backgroundColor);
-    await expect(left(page).getByRole("link", { name: "Top" })).toHaveCSS("background-color", paper);
+    const top = left(page).getByRole("link", { name: "Top" });
     const all = left(page).getByRole("link", { name: "All", exact: true });
     await expect(all).toHaveAttribute("aria-current", "true");
-    await expect(all).not.toHaveCSS("background-color", paper);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const paper = await centre(page).evaluate((it) => getComputedStyle(it).backgroundColor);
+      await expect(top).toHaveCSS("background-color", paper);
+      expect(await standsOut(all), colorScheme).toBeLessThan(await standsOut(top));
+      expect(await standsOut(all), colorScheme).toBeGreaterThan(5);
+    }
   });
 });
 
