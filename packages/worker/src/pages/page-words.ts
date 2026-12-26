@@ -56,6 +56,8 @@ export const PAGE_WORDS = inLanguages({
   en: {
     noProject: "No project",
     thisPage: "This page",
+    inTrash: (title: string) => `“${title}” is in the trash`,
+    fromTrash: "Bring it back",
     close: "Close",
     comments: "Comments",
     about: "Details",
@@ -239,11 +241,14 @@ export const PAGE_WORDS = inLanguages({
       removed: "Deleted",
       restored: (n: string) => `Version ${n} is the latest again, as a new version`,
       undone: "Undone",
+      back: "The page is back",
     },
   },
   ja: {
     noProject: "プロジェクトなし",
     thisPage: "このページ",
+    inTrash: (title: string) => `「${title}」はゴミ箱にあります`,
+    fromTrash: "元に戻す",
     close: "閉じる",
     comments: "コメント",
     about: "情報",
@@ -405,6 +410,7 @@ export const PAGE_WORDS = inLanguages({
       removed: "削除しました",
       restored: (n: string) => `第${n}版の内容を、新しい版にしました`,
       undone: "元に戻しました",
+      back: "ページを元に戻しました",
     },
   },
 });

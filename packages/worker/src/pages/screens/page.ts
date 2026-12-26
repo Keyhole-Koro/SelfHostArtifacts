@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import { visibleTo } from "../../access/access.ts";
 import { signedIn, stillSignedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
+import { Refusal } from "../../core/refusal.ts";
 import { all, allOf, sql } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { around } from "../../fronts/around.ts";
@@ -22,6 +23,7 @@ import { pageFrame } from "./page-frame.ts";
 import { PAGE_SCRIPT } from "./page-scripts.ts";
 import { type BesideIt, besideIn, type PageShown } from "./page-shown.ts";
 import { drawCard, drawTalk } from "./page-talk.ts";
+import { trashedHere, trashedScreen } from "./page-trashed.ts";
 import { drawVersions, MANY_VERSIONS } from "./page-versions.ts";
 import { pageView } from "./page-view.ts";
 
@@ -31,8 +33,19 @@ import { pageView } from "./page-view.ts";
  */
 export const pageScreen = new Hono<AppEnv>();
 
-pageScreen.get("/a/:id", signedIn, (c) => pageAt(c));
-pageScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) => pageAt(c, Number(c.req.param("version"))));
+pageScreen.get("/a/:id", signedIn, (c) => pageOrTrashed(c));
+pageScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) => pageOrTrashed(c, Number(c.req.param("version"))));
+
+/** Where the page is not, whoever can bring it back from the trash reads that it is there. */
+async function pageOrTrashed(c: Context<AppEnv>, asked?: number): Promise<Response> {
+  try {
+    return await pageAt(c, asked);
+  } catch (error) {
+    const trashed = error instanceof Refusal && error.status === 404 && (await trashedHere(c));
+    if (!trashed) throw error;
+    return trashedScreen(c, trashed);
+  }
+}
 
 async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
   const { work, viewer } = c.var;

@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { expect, inside, onPaper, open, PHONE, paper } from "./browser.ts";
+import { expect, inside, mayLog, onPaper, open, PHONE, paper } from "./browser.ts";
 import { beside as besidePage, openBeside, textOf } from "./page.ts";
 import {
   askAtTheRight,
@@ -416,6 +416,37 @@ describe("a round through the editor of a page", () => {
     await expect(inside(page, "Boat").getByText("The boat is red. It floats.")).toBeVisible();
     await page.goForward();
     await expect(textOf(page)).toBeVisible();
+  });
+});
+
+describe("a page that went to the trash", () => {
+  it("says so one step back, in its project, and comes back from there", async () => {
+    await published("Keel", "Below the water.", { project: "Sloop" });
+    const mast = await published("Mast", "Above the deck.", { project: "Sloop" });
+    const page = await open("/p/Sloop/pages", mika);
+    const list = centre(page).locator("[data-block=all]");
+    await follow(list, "Mast");
+    await openBeside(page, "Details");
+    await press(besidePage(page), "Move to the trash");
+    await expect(said(page)).toContainText("The page is in the trash");
+    // To programs, and to whoever cannot bring it back, the address is that of nothing.
+    mayLog(/status of 404/);
+    await page.goBack();
+    // Not on a bare screen: the project is around it, and the way to bring the page back is under the eyes.
+    await expect(centre(page)).toContainText("“Mast” is in the trash");
+    await expect(page).toHaveURL(mast);
+    await expect(page.getByRole("banner").getByRole("link", { name: "Pages" })).toBeVisible();
+    await expect(page.locator('iframe[title="Mast"]')).toBeHidden();
+    await page.goForward();
+    await expect(list).not.toContainText("Mast");
+    await page.goBack();
+    await press(centre(page), "Bring it back");
+    await expect(inside(page, "Mast").getByText("Above the deck.")).toBeVisible();
+    await expect(said(page)).toContainText("The page is back");
+    await expect(page).toHaveURL(mast);
+    await page.goForward();
+    await expect(list).toContainText("Mast");
+    expect(await wayOut(page, "/")).toEqual([mast, "/p/Sloop/pages"]);
   });
 });
 

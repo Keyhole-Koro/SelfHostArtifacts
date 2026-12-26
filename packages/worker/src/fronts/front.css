@@ -770,3 +770,7 @@ td .cell {
   gap: 8px;
   margin-top: 20px;
 }
+/* The one thing to do about what it says, as where a page is in the trash. */
+.begins > form {
+  margin-top: 12px;
+}

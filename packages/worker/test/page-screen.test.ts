@@ -340,6 +340,51 @@ describe("what was done with a page", () => {
     expect((await see(`/a/${id}`)).status).toBe(200);
   });
 
+  it("says at its own address that it is in the trash, to whoever can bring it back, and comes back from there", async () => {
+    const id = await text("Thrown out", { parent: plans });
+    await send(`/a/${id}/trash`);
+    for (const address of [`/a/${id}`, `/a/${id}/v/1`, `/a/${id}?about=1`]) {
+      const gone = await see(address);
+      expect(gone.status).toBe(404);
+      // Around it is the project that it was in, with the way to all of its pages.
+      expect(read(gone.html, "centre")).toMatch(
+        /^“Thrown out” is in the trash Deleted \S+( \S+)* · 30 days left Bring it back$/,
+      );
+      expect(wordsOf(partOf(gone.html, 'class="trail"').split("</nav>")[0]!)).toBe("Pages Thrown out");
+      expect(gone.html).toContain('href="/p/Harbor/pages"');
+      expect(forms(partOf(gone.html, 'data-region="centre"'))).toEqual([`/settings/trash/pages/${id}/restore`]);
+    }
+    expect(read((await see(`/a/${id}`, owner, JA)).html, "centre")).toMatch(
+      /^「Thrown out」はゴミ箱にあります 削除 \S+( \S+)* · あと30日 元に戻す$/,
+    );
+    // Nobody else hears of it: neither who may change the pages of the project, nor the owner where they only look.
+    for (const who of [editor, looking, guest]) {
+      const closed = await see(`/a/${id}`, who);
+      expect(closed.status).toBe(404);
+      expect(closed.html).toBe("There is no such page. It may be in the trash, or not open to you.");
+    }
+
+    const back = await press((await see(`/a/${id}`)).html, {}, "/restore");
+    expect(back.to).toBe(`/a/${id}?${did("back")}`);
+    const again = await see(back.to);
+    expect(again.status).toBe(200);
+    expect(wordsOf(toast(again.html))).toBe("The page is back");
+    expect(stage(again.html)).toContain(`data-page="${id}"`);
+  });
+
+  it("says so in the frame of the site when its project is not there any more, or it was in none", async () => {
+    const [last, alone] = [await page("Skerry", "The only one"), await page(null, "Loose leaf")];
+    for (const id of [last, alone]) {
+      await send(`/a/${id}/trash`);
+      const gone = await see(`/a/${id}`);
+      expect(gone.status).toBe(404);
+      expect(read(gone.html, "centre")).toMatch(/ is in the trash Deleted .* Bring it back$/);
+      expect((await press(gone.html, {}, "/restore")).to).toBe(`/a/${id}?${did("back")}`);
+      expect((await see(`/a/${id}`)).status).toBe(200);
+      await send(`/a/${id}/trash`);
+    }
+  });
+
   it("is said, and nothing more, where nothing brings it back or a button beside the page does", async () => {
     const id = await text("Shared");
     const sent = async (query: string, more: Record<string, string>, ...marks: string[]) =>

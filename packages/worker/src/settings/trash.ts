@@ -90,7 +90,7 @@ trashSettings.post("/trash/pages/:id/restore", onlyOwner, fromForm, async (c) =>
   const id = c.req.param("id");
   await takeFromTrash(c.env.DB, id);
   await audit(c.var.work, "artifact.restore", { type: "artifact", id });
-  const list = await itsList(c);
+  const list = await itsList(c, `a/${id}(?:$|\\?)`);
   return list ? c.redirect(list, 303) : backTo(c, HERE, "page", id);
 });
 
@@ -102,8 +102,12 @@ trashSettings.post("/trash/issues/:id/restore", onlyOwner, fromForm, async (c) =
   return list ? c.redirect(list, 303) : backTo(c, HERE, "issue", keyOf(issue));
 });
 
-/** The list from which it was just deleted, which has the way to undo that. */
-async function itsList(c: Context<AppEnv>): Promise<string | undefined> {
+/**
+ * The list from which it was just deleted, which has the way to undo that; or its `own` address, which says that it is
+ * in the trash.
+ */
+async function itsList(c: Context<AppEnv>, own?: string): Promise<string | undefined> {
   const back = safeNext((await formFields(c)).one("back"), c.var.config.origin);
-  return /^\/(?:p\/|pages(?:$|\?))/.test(back) ? back : undefined;
+  const there = new RegExp(`^/(?:p/|pages(?:$|\\?)${own ? `|${own}` : ""})`);
+  return there.test(back) ? back : undefined;
 }
