@@ -47,6 +47,13 @@ export function on<Type extends keyof DocumentEventMap, E extends Element>(
   document.addEventListener(type, heard, over && { signal: over });
 }
 
+/**
+ * Whether a key belongs to what is being composed, as with Japanese: it chooses among the words that are offered, or
+ * ends that, and means nothing else. Safari sends the Enter that ends it when the composition is over already, and
+ * then only the number of the key (229) tells.
+ */
+export const isConverting = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
+
 /** Calls `act` when the page has its style. Safari runs our scripts before that, while nothing is where it will be. */
 export function onceStyled(act: () => void): void {
   if (document.styleSheets.length) act();

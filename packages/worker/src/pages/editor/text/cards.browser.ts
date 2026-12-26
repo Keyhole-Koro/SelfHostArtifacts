@@ -1,6 +1,6 @@
 /** What opens under some of the tools: a field that finds pages, the link that one is in, and what can be put in. */
 import type { EditorView } from "prosemirror-view";
-import { all, find, make } from "../../../ui/dom.browser.ts";
+import { all, find, isConverting, make } from "../../../ui/dom.browser.ts";
 import type { Lang } from "../../../ui/lang.ts";
 import { reach } from "../../../ui/reach.browser.ts";
 import { EDIT_WORDS } from "../words.ts";
@@ -107,7 +107,7 @@ class Finder {
   }
 
   #pressed(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isConverting(event)) return;
     const { length } = this.#goals;
     const by = { ArrowDown: 1, ArrowUp: length - 1 }[event.key];
     if (by && length) {

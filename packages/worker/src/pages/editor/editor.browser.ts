@@ -2,7 +2,7 @@
  * The screen on which somebody writes in a page, whatever they write in (a Sheet): it keeps what is not saved yet, says who
  * else is there, saves, and leads back to the page.
  */
-import { find, make } from "../../ui/dom.browser.ts";
+import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
@@ -132,13 +132,13 @@ export class Editor {
 
   /** From the title, Enter leads to the text. */
   #goOnInText(event: KeyboardEvent): void {
-    if (event.key !== "Enter" || event.isComposing || event.ctrlKey || event.metaKey) return;
+    if (event.key !== "Enter" || isConverting(event) || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     this.#sheet.focus();
   }
 
   #pressed(event: KeyboardEvent): void {
-    if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s")
+    if (isConverting(event) || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s")
       return;
     event.preventDefault();
     this.#form.requestSubmit();

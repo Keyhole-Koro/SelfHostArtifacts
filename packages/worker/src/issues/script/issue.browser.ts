@@ -5,7 +5,7 @@
  *
  * Here is what happens when; how it is done is in the files beside this one, each with the state that it needs.
  */
-import { all, find, on } from "../../ui/dom.browser.ts";
+import { all, find, isConverting, on } from "../../ui/dom.browser.ts";
 import { forgetDrafts, isBegun, keepDraft } from "../../ui/drafts.browser.ts";
 import { forgetTicks, showBoxes, tick } from "./boxes.browser.ts";
 import {
@@ -116,7 +116,7 @@ on("focusin", "[data-options]", async (field: HTMLInputElement) => {
 
 /** A title is one line, however many it takes on a phone. */
 on("keydown", "textarea.title", (title: HTMLTextAreaElement, event) => {
-  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey) return;
+  if (event.key !== "Enter" || isConverting(event) || event.metaKey || event.ctrlKey) return;
   event.preventDefault();
   find("textarea[name=body]", title.form!).focus();
 });

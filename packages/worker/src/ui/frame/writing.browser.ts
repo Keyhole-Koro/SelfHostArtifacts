@@ -2,7 +2,7 @@
  * What one writes. It is kept on this device until it has arrived (drafts.browser.ts), for one may look at something else
  * meanwhile, the network may be gone or the session over.
  */
-import { all, type Field, on } from "../dom.browser.ts";
+import { all, type Field, isConverting, on } from "../dom.browser.ts";
 import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
 
@@ -14,7 +14,7 @@ on("input", "[data-draft]", (field: Field) => {
 
 // Enter begins a new line. With ⌘ or Ctrl it sends what is written.
 on("keydown", "textarea", ({ form }: HTMLTextAreaElement, event) => {
-  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || isConverting(event)) return;
   event.preventDefault();
   form?.requestSubmit();
 });

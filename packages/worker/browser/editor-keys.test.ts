@@ -1,7 +1,7 @@
 /** The keys in the text of a page while one writes: where they lead, what they leave alone, and where the caret is. */
 import { beforeAll, describe, it } from "@rolltop/testing";
-import type { Page } from "playwright";
-import { DESK, expect, open } from "./browser.ts";
+import type { Locator, Page } from "playwright";
+import { BROWSER, DESK, expect, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -35,6 +35,74 @@ const rows = (page: Page): Promise<string[]> =>
   textOf(page)
     .locator("tr")
     .evaluateAll((all) => all.map((row) => [...row.children].map((cell) => cell.textContent).join(" | ")));
+
+/**
+ * Confirms a conversion with Enter, as Safari tells it: the composition is over first, and then comes the key, which
+ * says by its number alone (229) what it was for. No test reaches the input method of a Mac, so the field is told the
+ * same in the same order.
+ */
+const confirm = (field: Locator, words: string): Promise<void> =>
+  field.evaluate((field: HTMLInputElement | HTMLTextAreaElement, words) => {
+    const tell = (event: Event) => field.dispatchEvent(event);
+    tell(new CompositionEvent("compositionstart", { bubbles: true }));
+    field.setRangeText(words, field.selectionStart!, field.selectionEnd!, "end");
+    tell(
+      new InputEvent("input", { bubbles: true, isComposing: true, data: words, inputType: "insertCompositionText" }),
+    );
+    tell(new CompositionEvent("compositionend", { bubbles: true, data: words }));
+    tell(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+  }, words);
+
+describe("the Enter that ends a conversion, as in Japanese", () => {
+  it("only ends it, in the title and where one looks for a page to link to", async () => {
+    const more = { project: "Harbor" };
+    await published("庭の計画", "豆。\n", more);
+    const page = await edit(await published("Boat", "The ropes are new.\n", more));
+    const title = page.getByRole("textbox", { name: "Title" });
+    await title.focus();
+    await page.keyboard.press("End");
+    await confirm(title, "の船");
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue("Boatの船");
+    if (BROWSER === "chromium") {
+      // Chromium has an input method for tests. There the key comes while the words are still composed.
+      const method = await page.context().newCDPSession(page);
+      await method.send("Input.imeSetComposition", { text: "にっし", selectionStart: 3, selectionEnd: 3 });
+      const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 };
+      await method.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+      await method.send("Input.insertText", { text: "日誌" });
+      await expect(title).toBeFocused();
+      await expect(title).toHaveValue("Boatの船日誌");
+    }
+    await page.keyboard.press("Enter"); // The next one is meant.
+    await expect(textOf(page)).toBeFocused();
+
+    await goBehind(page, "The ropes are new.");
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("ControlOrMeta+k");
+    const link = page.getByRole("combobox", { name: "Name of a page, or an address" });
+    await expect(tools(page).getByRole("option", { name: "庭の計画" })).toBeVisible();
+    await confirm(link, "庭");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveValue("庭");
+    await expect(textOf(page).getByRole("link")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(textOf(page).getByRole("link", { name: "The ropes are new." })).toBeVisible();
+  });
+
+  it("only ends it where a comment offers names", async () => {
+    await person("のあ");
+    const page = await open(`${await published("Menu", "Soup.\n")}?comments=1`, mika);
+    const field = page.getByRole("textbox", { name: "Comment on this page" });
+    await field.pressSequentially("@");
+    await expect(page.getByRole("option", { name: "のあ" })).toBeVisible();
+    await confirm(field, "の");
+    await expect(field).toHaveValue("@の");
+    await expect(page.getByRole("option", { name: "のあ" })).toBeVisible();
+    await field.press("Enter");
+    await expect(field).toHaveValue("@のあ ");
+  });
+});
 
 describe("the keys of somebody who writes", () => {
   it("take nothing back when there is nothing to do again, in whatever case the letter comes", async () => {

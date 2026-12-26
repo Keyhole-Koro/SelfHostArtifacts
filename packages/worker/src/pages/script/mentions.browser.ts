@@ -2,7 +2,7 @@
  * "@" in a comment offers the names of the people who can see the page. Whoever is named in what is sent is told of it
  * (pages/comments.ts), so with the form goes who is meant.
  */
-import { make, on } from "../../ui/dom.browser.ts";
+import { isConverting, make, on } from "../../ui/dom.browser.ts";
 
 interface Person {
   id: string;
@@ -85,7 +85,7 @@ function choose({ id, name }: Person): void {
 document.addEventListener(
   "keydown",
   (event) => {
-    if (!offer || event.target !== offer.field || event.isComposing) return;
+    if (!offer || event.target !== offer.field || isConverting(event)) return;
     const { people, chosen } = offer;
     const by = { ArrowDown: 1, ArrowUp: people.length - 1 }[event.key];
     if (by) {

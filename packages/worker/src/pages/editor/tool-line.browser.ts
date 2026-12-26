@@ -3,7 +3,7 @@
  * thing, and goes along it with the arrows. Some tools open a card under their button.
  */
 import { isPlain } from "../../render/frame/link.browser.ts";
-import { all, elementOf, find } from "../../ui/dom.browser.ts";
+import { all, elementOf, find, isConverting } from "../../ui/dom.browser.ts";
 
 const hasMouse = matchMedia("(pointer: fine)");
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -104,7 +104,7 @@ export class ToolLine {
   }
 
   #pressed(event: KeyboardEvent): void {
-    if (event.isComposing || event.defaultPrevented) return;
+    if (isConverting(event) || event.defaultPrevented) return;
     const within = elementOf(event.target)?.closest<HTMLElement>(".pop");
     if (event.key === "Escape" || (event.key === "Enter" && isField(event.target))) this.close();
     else if (within ? this.#goThrough(within, event.key) : this.#goAlong(event.key)) {

@@ -1,5 +1,5 @@
 /** The fields of a Markdown page (fields.ts), as they stand in the page: everybody reads them, and some fill them in. */
-import { make } from "../../ui/dom.browser.ts";
+import { isConverting, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import type { Line } from "../frame/line.browser.ts";
 import { type Field, fieldsIn, haveSameFields, marksWith, oneLine, withValues } from "./fields.ts";
@@ -153,8 +153,8 @@ function attend(root: HTMLElement, inputs: Input[], changed: () => void): void {
   root.addEventListener("change", changed);
   // Enter goes to the next box, as in a form: a value has no line breaks.
   root.addEventListener("keydown", (e) => {
-    // The Enter that ends a word in Japanese is not meant so, and in Safari it says that by its number alone.
-    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || !(e.target instanceof HTMLTextAreaElement)) return;
+    // The Enter that ends a word in Japanese is not meant so.
+    if (e.key !== "Enter" || isConverting(e) || !(e.target instanceof HTMLTextAreaElement)) return;
     const at = boxes.indexOf(e.target);
     if (at < 0) return;
     e.preventDefault();
