@@ -419,6 +419,33 @@ describe("a round through the editor of a page", () => {
   });
 });
 
+describe("a round through the editor of a page, begun while something stood beside the page,", () => {
+  it("ends at the page alone, and leaves no step behind for what stood there", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const page = await open(boat, mika);
+    const edit = page.getByRole("banner").getByRole("link", { name: "Edit" });
+    await openBeside(page, "Details");
+    await edit.click();
+    await expect(textOf(page)).toBeFocused();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await expect(besidePage(page)).toBeHidden();
+    await expect(page).toHaveURL(boat);
+
+    await openBeside(page, "Comments");
+    await edit.click();
+    await textOf(page).getByText("The boat is red.").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" It floats.");
+    await press(page, "Save");
+    await expect(inside(page, "Boat").getByText("The boat is red. It floats.")).toBeVisible();
+    await expect(said(page)).toContainText("Saved");
+    await expect(besidePage(page)).toBeHidden();
+    await expect(page).toHaveURL(boat);
+    expect(await wayOut(page, boat)).toEqual([]);
+  });
+});
+
 describe("a page that went to the trash", () => {
   it("says so one step back, in its project, and comes back from there", async () => {
     await published("Keel", "Below the water.", { project: "Sloop" });

@@ -12,6 +12,7 @@ import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import {
+  beganBeside,
   goingTo,
   type How,
   isNear,
@@ -71,7 +72,8 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href))) void go(addressOf(link), "push", heldBy(link), staysAtStep(link));
+  else if (isNear(new URL(link.href)))
+    void go(addressOf(link), "push", heldBy(link), staysAtStep(link), link.matches("[data-give-up]"));
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -124,10 +126,21 @@ const isBesideOpen = (): boolean => !!document.querySelector(".panel, .chosen");
 const addressOf = (link: HTMLAnchorElement): string =>
   phone.matches && link.dataset["alone"] ? new URL(link.dataset["alone"], location.href).href : link.href;
 
-/** `inPlace`: in the place of this step. Where the step was opened from there, that is the step back, which is there at once. */
-function go(address: string, how: How, held?: Element | null, inPlace = false): Promise<void> {
+/**
+ * `inPlace`: in the place of this step. Where the step was opened from there, that is the step back, which is there at
+ * once. `endsRound`: it leaves a form for the screen from which that was opened. If something stood beside that screen
+ * then, the step with it is left as well.
+ */
+function go(
+  address: string,
+  how: How,
+  held?: Element | null,
+  inPlace = false,
+  endsRound = how === "replace",
+): Promise<void> {
   clearTimeout(soon); // whoever goes on has left the search
   if (inPlace && leadsBack(address)) return stepBack().then(() => turn(location.href, "back", held));
+  if (endsRound && beganBeside(address)) return stepBack().then(() => go(address, how, held, inPlace, endsRound));
   return turn(address, how, held, inPlace);
 }
 

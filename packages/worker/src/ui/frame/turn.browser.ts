@@ -89,6 +89,17 @@ export function leadsBack(address: URL | string): boolean {
   return stepNow().from === pathname + search;
 }
 
+/**
+ * Whether this step was opened from the screen of that address while something else stood beside it there. A round
+ * through a form that was begun so ends at that step too, and what stood there has gone with it.
+ */
+export function beganBeside(address: URL | string): boolean {
+  const { pathname } = new URL(address, location.href);
+  const { from } = stepNow();
+  if (from === undefined || pathname === location.pathname || leadsBack(address)) return false;
+  return new URL(from, location.href).pathname === pathname;
+}
+
 let back: Promise<void> | undefined;
 /** The browser is on its way to the step before, because something here has asked for that (`stepBack`). */
 export const isSteppingBack = (): boolean => !!back;
@@ -191,6 +202,7 @@ async function show(
   for (const [name, src] of wanted) if (!files.has(name)) document.head.append(make("script", { src }));
   find<HTMLMetaElement>('meta[name="csrf"]').content = csrf(next);
   // It ends where it began: the answer stands in the step from which this one was opened, and no second one like it.
+  if (how === "replace" && !inPlace && beganBeside(url)) await stepBack();
   if ((how === "replace" || inPlace) && leadsBack(url)) await stepBack();
   if (signal.aborted) return;
   record(url, how, inPlace);
