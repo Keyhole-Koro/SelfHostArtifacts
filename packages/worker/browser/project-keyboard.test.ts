@@ -64,6 +64,17 @@ describe("the focus", () => {
     await expect(row).toBeFocused();
   });
 
+  it("goes into the panel that opens beside the centre, and back to its button when that closes", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty", mika);
+    const opener = link(page, "Change this screen");
+    await press(opener);
+    await expect(panel(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
   it("is on the next question after an answer, and in the centre after the last one", async () => {
     await project("Pier", "PIE");
     await issue("Which day?", { project: "Pier", key: "PIE", decision: "When do we light it?", choices: ["Friday"] });
