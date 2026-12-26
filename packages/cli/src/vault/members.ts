@@ -2,6 +2,7 @@ import type { VaultMember, VaultOwner, VaultReader } from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
 import { CommandError } from "../error.ts";
+import type { KeyHolder } from "./known-keys.ts";
 
 /** Who has a key in the vault: computers, and the owner, whose key opens every collection. */
 
@@ -49,6 +50,14 @@ export async function findDevice(s: Session, who: string): Promise<VaultMember> 
     );
   return hits[0];
 }
+
+/** The owner as one of those who can read a collection. */
+export const ownerAsReader = ({ member_id, public_key }: Pick<VaultOwner, "member_id" | "public_key">): KeyHolder => ({
+  id: member_id,
+  kind: "owner",
+  device_name: null,
+  public_key,
+});
 
 export async function findOwner(s: Session): Promise<VaultOwner | undefined> {
   try {

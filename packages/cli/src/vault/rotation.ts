@@ -1,23 +1,18 @@
-import {
-  type VaultCollectionDetail,
-  type VaultReader,
-  type VaultRotate,
-  type VaultRotationPlan,
-  vaultContext,
-} from "@okiba/shared";
+import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { CommandError } from "../error.ts";
 import { makeGrant, openCollectionKey, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
-import { findDevice, readerNames, requireOwner } from "./members.ts";
+import { type KeyHolder, knownFingerprint, noteKeys } from "./known-keys.ts";
+import { findDevice, ownerAsReader, readerNames, requireOwner } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
 
 interface RotateResult {
   collection: string;
   key_version: number;
   members: number;
-  /** Who can read it now, by name, so that the owner sees who should not. */
+  /** Who can read it now, by name and with the fingerprint of their key, so that the owner sees who should not. */
   readers: string[];
   versions: number;
 }
@@ -55,19 +50,17 @@ async function rotateOnce(collectionName: string, without?: string): Promise<Rot
   const { publicKey, privateJwk } = await generateKeyPair();
   const collectionKey = packPrivateKey(privateJwk);
 
-  const owner = await requireOwner(s);
+  const owner = ownerAsReader(await requireOwner(s));
   // The owner is in it also when the plan does not know one yet, and this computer with the key that it really has.
-  const members = new Map<string, VaultReader & { public_key: string }>(plan.members.map((m) => [m.id, m]));
-  members.set(owner.member_id, {
-    id: owner.member_id,
-    kind: "owner",
-    device_name: null,
-    public_key: owner.public_key,
-  });
+  const members = new Map<string, KeyHolder>(plan.members.map((m) => [m.id, m]));
+  members.set(owner.id, owner);
   members.set(key.memberId, { id: key.memberId, kind: "device", device_name: null, public_key: key.publicKey });
   // It may have let itself in again since its grant was taken away: it still has the key that is replaced now.
   if (without) members.delete(without);
   const readers = [...members.values()];
+  const names = readerNames(readers, key.memberId);
+  for (const [n, reader] of readers.entries())
+    if (reader.id !== key.memberId) names[n] += ` (${await knownFingerprint(s, reader, names[n]!)})`;
   const grants = [];
   for (const { id, public_key } of readers) grants.push(await makeGrant(next, collectionKey, id, public_key));
 
@@ -84,11 +77,15 @@ async function rotateOnce(collectionName: string, without?: string): Promise<Rot
     versions,
     without: without ? [without] : [],
   } satisfies VaultRotate);
+  await noteKeys(
+    s,
+    readers.filter(({ id }) => id !== key.memberId),
+  );
   return {
     collection: name,
     key_version: rotated.key_version,
     members: readers.length,
-    readers: readerNames(readers, key.memberId),
+    readers: names,
     versions: versions.length,
   };
 }

@@ -2,6 +2,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VaultEnvelope, VaultMember, VaultOwner, VaultSealed } from "@okiba/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { fingerprint, generateKeyPair } from "../src/crypto.ts";
 import { vaultCollections, vaultCreate, vaultGrant } from "../src/vault/collections.ts";
 import { vaultKey } from "../src/vault/device-key.ts";
 import { vaultDevices } from "../src/vault/members.ts";
@@ -181,6 +182,24 @@ describe("the recovery key", () => {
     expect(await read("lantern", "DOOR")).toBe("1234");
   });
 
+  it("tells the owner's key from one that the site names instead", async () => {
+    const { recovery_key } = await vaultInit();
+    await vaultCreate(HARBOR);
+    const genuine = owner!.public_key;
+    owner!.public_key = (await generateKeyPair()).publicKey;
+    await expect(vaultCreate("lantern")).rejects.toThrow(
+      "The site names another key for the owner than this computer knows",
+    );
+    expect(Object.keys(collections)).toEqual([HARBOR]);
+    at("desktop");
+    expect((await vaultRecover(recovery_key!)).collections).toEqual([HARBOR]);
+    await expect(vaultCreate("lantern")).rejects.toThrow(
+      "The site names another key for the owner than this computer knows",
+    );
+    owner!.public_key = genuine;
+    expect((await vaultCreate("lantern")).owner_key).toBe(`fingerprint ${await fingerprint(genuine)}`);
+  });
+
   it("must be there before there is a collection, which nobody could open once this computer is lost", async () => {
     await expect(vaultCreate(HARBOR)).rejects.toThrow("Run `okiba vault init` once (it prints the recovery key).");
     await expect(vaultRecover("0000")).rejects.toThrow("The vault has no owner key yet.");
@@ -216,7 +235,7 @@ describe("another computer", () => {
       collection: HARBOR,
       key_version: 2,
       members: 2,
-      readers: ["this computer", "the owner key"],
+      readers: ["this computer", `the owner key (fingerprint ${await fingerprint(owner!.public_key)})`],
       versions: 1,
       removed: true,
       member: "member-of-desktop",

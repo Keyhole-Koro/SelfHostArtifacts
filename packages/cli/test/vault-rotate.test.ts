@@ -1,7 +1,7 @@
 import { type VaultRotationPlan, vaultContext } from "@okiba/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { utf8 } from "../src/bytes.ts";
-import { generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
+import { fingerprint, generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
 import { vaultRevoke, vaultRotate } from "../src/vault/rotation.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 import { giveVaultKey } from "./vault-fixture.ts";
@@ -25,6 +25,9 @@ let refuse: { code: string; change: () => void }[];
 /** How many of the next plans are already for the key after the one the collection was read with. */
 let plansAhead: number;
 let collectionKey: Awaited<ReturnType<typeof generateKeyPair>>;
+
+/** What is said of a member's key. */
+const seen = async (id: string) => `fingerprint ${await fingerprint(members.find((m) => m.id === id)!.public_key)}`;
 
 const deks = new Map<string, Uint8Array>();
 async function value(secret: string, version: number) {
@@ -64,7 +67,8 @@ beforeEach(async () => {
       revoked_at: null,
     });
     if (url === "/api/v1/vault/members") return { json: { members: all.map(view) } };
-    if (url === "/api/v1/vault/owner") return { json: { member_id: "owner", public_key: owner.publicKey, wraps: [] } };
+    if (url === "/api/v1/vault/owner")
+      return { json: { member_id: "owner", public_key: members[0]!.public_key, wraps: [] } };
     if (method === "GET" && url === PATH)
       return { json: { name: NAME, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } };
     if (method === "GET" && url === `${PATH}/rotation`)
@@ -105,7 +109,7 @@ describe("okiba vault rotate, while another computer changes the collection", ()
       collection: NAME,
       key_version: 2,
       members: 2,
-      readers: ["the owner key", "this computer"],
+      readers: [`the owner key (${await seen("owner")}, first seen here)`, "this computer"],
       versions: 2,
     });
     expect(
@@ -177,13 +181,39 @@ describe("okiba vault rotate, while another computer changes the collection", ()
   it("says by name who has the new key, and which is which where two have one name", async () => {
     const [phone] = members.filter((m) => m.id === "member2");
     members.push({ ...phone!, id: "member3" }, { ...phone!, id: "member4", device_name: "this computer" });
-    expect((await vaultRotate(NAME)).readers).toEqual([
-      "the owner key",
+    const names = async () => (await vaultRotate(NAME)).readers;
+    const [owner, theirs] = [await seen("owner"), await seen("member2")];
+    expect(await names()).toEqual([
+      `the owner key (${owner}, first seen here)`,
       "this computer (member1)",
-      "phone (member2)",
-      "phone (member3)",
-      "this computer (member4)",
+      `phone (member2) (${theirs}, first seen here)`,
+      `phone (member3) (${theirs}, first seen here)`,
+      `this computer (member4) (${theirs}, first seen here)`,
     ]);
+    expect((await names())[0]).toBe(`the owner key (${owner})`);
+  });
+
+  it("gives nothing to another key than it knows, whoever's the site says that it is", async () => {
+    await vaultRotate(NAME);
+    const thief = await generateKeyPair();
+    for (const [id, whose, otherwise] of [
+      ["owner", "the owner key", "Only if the user says that it was, delete "],
+      ["member2", "phone", "`okiba vault grant <collection> member2`"],
+    ] as const) {
+      const [holder, was] = [members.find((m) => m.id === id)!, await seen(id)];
+      const genuine = holder.public_key;
+      holder.public_key = thief.publicKey;
+      const no = await vaultRotate(NAME).catch((e: Error) => e.message);
+      expect(no).toContain(
+        `The site names another key for ${whose} than this computer knows: its ${(await seen(id)).replace(" ", " is ")}, and was`,
+      );
+      expect(no).toContain(was.replace("fingerprint ", ""));
+      expect(no).toContain(otherwise);
+      holder.public_key = genuine;
+    }
+    expect(sent).toHaveLength(1);
+    await vaultRotate(NAME);
+    expect(sent).toHaveLength(2);
   });
 
   it("another answer is not tried again", async () => {

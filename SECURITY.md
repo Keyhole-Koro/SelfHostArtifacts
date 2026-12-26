@@ -15,7 +15,7 @@ The latest version gets fixes. A site is updated with `pnpm run deploy`, the com
 | People who were invited | See what they are let into, change what they may |
 | What a page contains, scripts too | Not trusted: an agent may have written it after reading somebody's text |
 | What GitHub, Linear or a commenter sends | Not trusted: it is shown as text |
-| The server and its database, in what concerns secrets | Not trusted with values: it holds what it cannot open |
+| The server and its database, in what concerns secrets | Not trusted with values: it holds what it cannot open. What it could do in the hands of somebody else is in [docs/secrets.md](docs/secrets.md#what-this-does-not-stop) |
 
 - **Pages** are served with a sandbox policy that gives them no origin, wherever they are opened: they cannot read the
   session, store anything, or call the site as you. A page's address holds a signed token that ends after ten minutes

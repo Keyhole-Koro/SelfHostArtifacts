@@ -29,9 +29,9 @@ export const create = operation({
   run: ({ name }) => vaultCreate(name),
   text: {
     person: (r) =>
-      `Created collection ${r.name}. This computer and the owner key can open it; \`okiba vault grant ${r.name} <device>\` adds another computer.`,
+      `Created collection ${r.name}. This computer and the owner key (${r.owner_key}) can open it; \`okiba vault grant ${r.name} <device>\` adds another computer.`,
     agent: (r) =>
-      `Created collection ${r.name}. Readers: this computer and the owner key. vault_grant adds another computer.`,
+      `Created collection ${r.name}. Readers: this computer and the owner key (${r.owner_key}). vault_grant adds another computer.`,
   },
 });
 
