@@ -141,6 +141,22 @@ describe("what is known of a page", () => {
     expect((await hers.reload())!.status()).toBe(404);
   });
 
+  it("lets one person after the other in, the keys in the list of people each time", async () => {
+    await Promise.all([person("Rin"), person("Mio")]);
+    const page = await open(await published("Diary", "Not for everybody."), mika);
+    const access = await openLine(page, "Who sees it");
+    await page.getByRole("radio", { name: /^Limit who sees it/ }).check();
+    await press(access, "Save");
+    const who = page.getByRole("combobox", { name: "Person" });
+    await who.selectOption("Rin");
+    await press(access, "Add");
+    await expect(access.getByRole("button", { name: "Take Rin off" })).toBeVisible();
+    await expect(who).toBeFocused();
+    for (const key of ["Tab", "Enter"]) await page.keyboard.press(key);
+    await expect(access.getByRole("button", { name: /^Take \w+ off$/ })).toHaveCount(2);
+    await expect(who).toBeFocused();
+  });
+
   it("makes a public link, which works without signing in", async () => {
     const words = `Saturday at six.\n\n${"Bring a cake.\n\n".repeat(60)}## Where\n\nOn the pier.`;
     const page = await open(await published("Party", words), mika, TABLET);

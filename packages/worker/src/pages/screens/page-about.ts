@@ -180,6 +180,7 @@ function letIn(shown: AboutShown, restriction: Restriction): Html {
         options: others.map(({ id, name }) => ({ value: id, says: name })),
         more: { "aria-label": t.person },
       })}<button class="btn">${t.add}</button></div>`,
+      { again: true },
     );
   return html`<div class="part"><h3>${t.letIn[restriction]}</h3>${items(those)}${add}</div>`;
 }

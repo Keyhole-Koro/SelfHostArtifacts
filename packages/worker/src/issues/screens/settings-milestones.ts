@@ -27,7 +27,7 @@ export function milestonesSection(screen: Screen, { project, milestones }: Track
   return html`<section id="milestones"><h3>${t.milestones}</h3><p>${title(t.milestonesAre)}</p>${items(
     milestones.map((milestone) => line(screen, milestone)),
     t.noMilestones,
-  )}${form(screen, `${settingsAddress(project)}/milestones`, {}, add)}</section>`;
+  )}${form(screen, `${settingsAddress(project)}/milestones`, {}, add, { again: true })}</section>`;
 }
 
 const dueField = (label: string, due?: string | null, id?: string): Html =>

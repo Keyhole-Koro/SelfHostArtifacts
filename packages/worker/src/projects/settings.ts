@@ -114,6 +114,7 @@ function membersSection(screen: Screen, { name, access, members, others }: Proje
           label: t.role,
           options: (["viewer", "editor"] as const).map((role) => ({ value: role, says: t.roles[role] })),
         })}<button class="btn">${t.add}</button></div>`,
+        { again: true },
       )
     : html`<p>${title(members.length ? t.allAreMembers : t.nobodyInvited)}${more("/settings/people", t.invite)}</p>`;
   return html`<section id="members"><h3>${t.memberList}</h3><p>${title(access === "everyone" ? t.openMembers : t.onlyMembers)}</p>${items(

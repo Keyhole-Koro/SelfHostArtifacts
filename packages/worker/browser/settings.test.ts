@@ -177,6 +177,43 @@ describe("the settings of a project", () => {
     await expect(trip).toHaveCount(0);
   });
 
+  it("add one milestone after the other, the caret in the name each time", async () => {
+    await issue("Mend the sail");
+    const page = await open("/projects/Harbor", mika);
+    const milestones = page.locator("#milestones");
+    const name = milestones.getByRole("textbox", { name: "Name" });
+    await name.click();
+    for (const trip of ["Summer trip", "Winter trip", "Spring trip"]) {
+      await page.keyboard.type(trip);
+      await page.keyboard.press("Enter");
+      await expect(line(page, new RegExp(`^${trip}`))).toBeVisible();
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue("");
+    }
+    // Whoever presses the button goes on in the name as well, and the day of the one before is not that of the next.
+    await name.fill("Autumn trip");
+    await milestones.getByRole("textbox", { name: "Due" }).last().fill("2031-10-01");
+    await milestones.getByRole("button", { name: "Add" }).click();
+    await expect(line(page, /^Autumn trip/)).toBeVisible();
+    await expect(name).toBeFocused();
+    await expect(milestones.getByRole("textbox", { name: "Due" }).last()).toHaveValue("");
+  });
+
+  it("add one member after the other without looking for the form again", async () => {
+    await Promise.all([person("Noa"), person("Rin"), person("Mio")]);
+    await published("Plan", "Sail on Monday.", { project: "Harbor" });
+    const page = await open("/projects/Harbor", mika);
+    const who = page.getByRole("combobox", { name: "Who" });
+    await who.selectOption("Rin");
+    await page.locator("#members").getByRole("button", { name: "Add" }).click();
+    await expect(line(page, /^Rin/)).toBeVisible();
+    await expect(who).toBeFocused();
+    // The next one with the keys alone: the role, the button.
+    for (const key of ["Tab", "Tab", "Enter"]) await page.keyboard.press(key);
+    await expect(page.locator("#members").getByRole("listitem")).toHaveCount(2);
+    await expect(who).toBeFocused();
+  });
+
   it("connect a repository on GitHub, also when an agent asks for it", async () => {
     await issue("Mend the sail");
     const page = await open("/projects/Harbor", mika);

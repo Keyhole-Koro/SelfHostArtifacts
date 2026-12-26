@@ -79,6 +79,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   itself when you are signed in already.
 - The screen "Signed out" stays what it is when the browser loads it anew. Signing in from there no longer ends at
   "Nothing here".
+- After adding a milestone or a member in a project's settings, or a person to those who see a page, the form is empty
+  and the keys are in its first field again: the next one is typed at once.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.
