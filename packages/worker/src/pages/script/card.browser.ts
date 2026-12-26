@@ -259,8 +259,14 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
 
   /** What the server has drawn for the address takes the place of what is on the desk, or changes it where it differs. */
   function take(): void {
-    const drawn = stage.box.parentElement?.querySelector<HTMLElement>(":scope > .remark");
+    let drawn = stage.box.parentElement?.querySelector<HTMLElement>(":scope > .remark");
     const [old, id] = [card(), named()];
+    // A passage was pressed after this was asked for, and its card is not asked for yet (look): that one comes, and
+    // what the server has drawn for the one before is no answer to it.
+    if (drawn && old && wanted === threadOf(old) && wanted !== threadOf(drawn)) {
+      drawn.remove();
+      drawn = undefined;
+    }
     const [at, isSent] = [old && threadOf(old), sent];
     sent = false;
     // The address names the card that was asked for: the step that led to it is there.

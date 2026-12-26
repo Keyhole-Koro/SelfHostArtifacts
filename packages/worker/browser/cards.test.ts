@@ -1064,6 +1064,43 @@ describe("the script of a page", () => {
     expect(asked.length).toBeLessThan(10);
   });
 
+  it("opens the card that was pressed last, also when the site answers just then for the one before", async () => {
+    const boat = await pageWith(`window.forge = (ids) => {
+      for (const id of ids) say({ type: "artifact:comment", id });
+    };`);
+    const red = await say(boat, "Which red?", { quote: "red" });
+    const green = await say(boat, "Which green?", { quote: "green" });
+    const page = await open(boat, mika, DESK);
+    const text = inside(page, "Boat");
+    await expect(marks(text)).toHaveText(["red.", "green."]);
+    const press = (id: string) => text.locator("body").evaluate((_, id) => (window as any).forge([id]), id);
+    // The site answers for the first card when it is let.
+    let answer = () => {};
+    const held = new Promise<void>((done) => {
+      answer = done;
+    });
+    const isFor = (thread: string) => (url: URL) => url.searchParams.get("thread") === thread;
+    await page.route(isFor(red), async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = page.waitForRequest((request) => isFor(red)(new URL(request.url())));
+    await press(red);
+    await asked;
+    // The screen draws no picture between the second press and that answer: it has not asked for the second card yet.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+    await press(green);
+    await expect(page.locator(".remark")).toHaveAttribute("data-card", green);
+    const answered = page.waitForResponse((response) => isFor(red)(new URL(response.url())));
+    answer();
+    await (await answered).finished();
+    await expect(page).toHaveURL(isFor(red));
+    await page.clock.resume();
+    await expect(card(page)).toContainText("Which green?");
+    await expect(page).toHaveURL(isFor(green));
+  });
+
   it("cannot take an open card away with a place that is none, nor out of the page with one that is far off", async () => {
     const boat = await pageWith(`window.forge = (places) => {
       for (const place of places) say({ type: "artifact:place", ...place });
