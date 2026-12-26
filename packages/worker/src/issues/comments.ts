@@ -194,6 +194,8 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast 
       ...(comment.asks && !comment.settled_at ? [waitWithout(comment)] : []),
       ...(comment.answers ? askAgain(comment) : []),
     );
-    tell(change, comment.answers ? "unanswered" : "comment_deleted", { author: comment.author_name });
+    // Who does it is told anyway.
+    const author = wrote(work, comment) ? undefined : comment.author_name;
+    tell(change, comment.answers ? "unanswered" : "comment_deleted", { author });
     change.statements.push(...followText(work.config.origin, change, comment.body, ""));
   });

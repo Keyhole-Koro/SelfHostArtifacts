@@ -215,7 +215,7 @@ describe("an answer that is taken back", () => {
     expect((await read(key)).decision_since).toBeNull();
     expect(await takeBack(key)).toMatchObject({ status: 303, to: "/p/Harbor?did=undone" });
     expect(await read(key)).toMatchObject({ decision_since: before.decision_since, questions: before.questions });
-    expect(await wordsOf((await see(`/issues/${key}`)).html)).toContain("took back an answer of");
+    expect(wordsOf((await see(`/issues/${key}`)).html)).toMatch(/You took back an answer \d+:\d\d/);
   });
 
   it("has an issue wait again that waited without a question", async () => {
