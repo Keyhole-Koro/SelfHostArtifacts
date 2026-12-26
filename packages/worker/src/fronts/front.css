@@ -352,6 +352,12 @@ td .cell {
     display: inline-flex;
   }
 }
+/* The panel takes the room of the left pane there (style/frame.css). */
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .has-panel .to-asked.at-left {
+    display: inline-flex;
+  }
+}
 /* The values of a long choice after the first ones */
 .others[open] > summary {
   display: none;

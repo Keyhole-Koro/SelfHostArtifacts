@@ -142,6 +142,21 @@ describe("a question", () => {
     await back.click();
     await expect(titleOf(page, "Which rope?")).toBeVisible();
   });
+
+  it("is so too at the left, where the panel takes the room of that pane", async () => {
+    await project("Fjord", "FJO");
+    await change("Fjord", 0, [{ put: { id: "ask" }, in: "left" }], asked);
+    const page = await open("/p/Fjord?panel=ask", mika, { viewport: { width: 1080, height: 800 } });
+    const back = page.getByRole("banner").getByText("Waiting for you");
+    await expect(titleOf(page, "Which rope?")).toBeHidden();
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
+    await expect(back).toBeHidden();
+    await page.setViewportSize({ width: 1194, height: 800 });
+    await page.goto("/p/Fjord?panel=ask");
+    await expect(titleOf(page, "Which rope?"), "with room for both").toBeVisible();
+    await expect(back).toBeHidden();
+  });
 });
 
 describe("an answer", () => {
