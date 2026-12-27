@@ -1,6 +1,7 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+
 import type { FrontStep } from "@rolltop/shared";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, DESK, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
@@ -398,6 +399,30 @@ describe("the page that is open, in the left pane", () => {
   });
 });
 
+describe("a page with a panel beside it, where the panel takes the room of the left pane", () => {
+  it("keeps the places of its project in sight, as a line above it, at every width", async () => {
+    await project("Groyne", "GRO");
+    const chart = await published("Chart", "North is up.", { project: "Groyne" });
+    for (const [width, inThePane] of [
+      [1050, false],
+      [1100, false],
+      [1200, false],
+      [1279, false],
+      [1280, true],
+    ] as const) {
+      const page = await open(`${chart}?comments=1`, mika, { viewport: { width, height: 800 } });
+      await expect(page.getByRole("region", { name: "This page" })).toBeVisible();
+      await expect(left(page), `at ${width}`).toBeVisible({ visible: inThePane });
+      // A way to the other places of the project. In the line, the place where one is stands once: the way to the
+      // page goes on from it.
+      await expect(places(page).getByRole("link", { name: /^Issues/ }), `at ${width}`).toBeVisible();
+      const here = page.getByRole("link", { name: /^Pages/ }).filter({ visible: true });
+      await expect(here, `at ${width}`).toHaveCount(inThePane ? 2 : 1);
+      await page.context().close();
+    }
+  });
+});
+
 describe("the button of the left pane, in a narrower window", () => {
   it("looks as the pane is before the script of the screen has come, closed and open", async () => {
     await project("Weir", "WEI");
@@ -420,7 +445,10 @@ describe("the button of the left pane, in a narrower window", () => {
     // It is not the same colour both times: one sees which it is.
     await button.click();
     await expect(left(page)).toBeHidden();
-    await expect(button).not.toHaveCSS("color", await page.locator("body").evaluate((it) => getComputedStyle(it).color));
+    await expect(button).not.toHaveCSS(
+      "color",
+      await page.locator("body").evaluate((it) => getComputedStyle(it).color),
+    );
   });
 });
 

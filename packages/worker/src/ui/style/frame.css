@@ -612,6 +612,13 @@ form[aria-busy="true"] {
   .proj.has-panel:has(> .filled) > .left {
     display: none;
   }
+  /* The places went with the pane, and there was no way to another place of the project: they are a line, as above. */
+  .proj.has-panel:has(> .filled) .tabs {
+    display: flex;
+  }
+  .proj.has-panel:has(> .filled) .tabs:has([aria-current]) + .trail > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
+  }
 }
 
 /* ---- To 999 px ---- */

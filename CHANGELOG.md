@@ -91,6 +91,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - A page that the search has found opens at the words that were looked for, and shows them for a moment. It opened at
   its top. The excerpt under a hit shows those words where the text says them, and no longer the words around the
   address of a link that happens to have them.
+- A page with its panel open in a window of 1100 to 1279 px keeps the places of its project (Top, Issues, Pages) as
+  a line above it. The panel takes the room of the left pane there, and there was no way to another place.
 - Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
   under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
