@@ -18,9 +18,11 @@ export interface TalkShown extends PageShown {
   render(markdown: string): Html;
 }
 
-/** The names that the script offers behind an "@", for whoever may write. */
-const names = ({ people, may }: PageShown): Piece =>
-  attributes({ "data-names": may.join && JSON.stringify(people.map(({ id, name }) => [id, name])) });
+/** The names that the script offers behind an "@", for whoever may write: those of the others. */
+const names = ({ people, may, screen }: PageShown): Piece => {
+  const others = people.filter(({ id }) => id !== screen.viewer.userId);
+  return attributes({ "data-names": may.join && JSON.stringify(others.map(({ id, name }) => [id, name])) });
+};
 
 const isSettled = ({ first }: Thread): boolean => first.resolved_at !== null;
 /** A thread has a place in the page: it is about a passage, and waits to be settled. */

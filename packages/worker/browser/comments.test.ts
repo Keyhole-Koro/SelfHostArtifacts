@@ -164,6 +164,53 @@ describe("comments", () => {
     await expect(hers.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 
+  it("offer names while the caret is behind the @, and never the writer", async () => {
+    await person("Rin");
+    await person("Rio");
+    const page = await open(`${await published("Menu", "Soup.")}?comments=1`, mika);
+    const names = page.getByRole("option");
+    await field(page).pressSequentially("and @ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).press("ArrowDown");
+    await expect(page.getByRole("option", { selected: true })).toHaveText("Rio");
+    // The caret leaves the word: there is nothing to choose for any more, and Enter is a new line.
+    for (let step = 0; step < 4; step++) await field(page).press("ArrowLeft");
+    await expect(names).toHaveCount(0);
+    await field(page).press("Enter");
+    await expect(field(page)).toHaveValue("and\n @ri");
+    // Back behind it, they are offered again. Escape puts them away until one writes on.
+    await field(page).press("Control+End");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).press("Escape");
+    await expect(names).toHaveCount(0);
+    await field(page).press("ArrowLeft");
+    await field(page).press("ArrowRight");
+    await expect(names).toHaveCount(0);
+    await expect(beside(page)).toBeVisible();
+    await field(page).pressSequentially("n");
+    await expect(names).toHaveText(["Rin"]);
+    // A press elsewhere in the text closes them too.
+    await field(page).click({ position: { x: 12, y: 12 } });
+    await expect(names).toHaveCount(0);
+
+    // Nobody names themselves.
+    await field(page).fill("");
+    await field(page).pressSequentially("@");
+    await expect(names.first()).toBeVisible();
+    await expect(names.filter({ hasText: "Mika" })).toHaveCount(0);
+
+    // The Enter that ends a Japanese word chooses nobody: Safari says so only by the number of the key.
+    await field(page).fill("");
+    await field(page).pressSequentially("＠ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).evaluate((one) => {
+      one.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "＠ri" }));
+      one.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+    });
+    await expect(field(page)).toHaveValue("＠ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+  });
+
   it("are no news any more once they have been opened beside the page", async () => {
     const boat = await published("Boat", "Red.");
     await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
