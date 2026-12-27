@@ -291,6 +291,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **Rights**: a restricted page of a set could be read through another page of it; signing out or taking away a computer
   left things that had been begun; pages under one that went to the trash, or that an agent moved, could be open to more
   people than before.
+- **Comments**: sending, answering, settling or deleting one loaded the page anew, and it stood at its top again. It stays
+  where you read now.
 - **Search**: a page of a set that was saved in the browser was found by the words of all pages of the set, closed ones
   too. The update takes that text out. Publish the set again, or run `rolltop reindex` once, and the page is found by
   its own.
