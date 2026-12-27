@@ -159,6 +159,18 @@ describe("the rows of a list of issues", () => {
     expect(wordsOf(line)).toBe("Repair the crane laptop asks HAR-1");
   });
 
+  it("carry the colour of their project among those of other projects, for the light of a conversation that works", async () => {
+    // In a project all that stands on its screen has its colour already.
+    expect(await centre("/p/Harbor/issues")).toContain('<span class="marks" data-mark="HAR-3">');
+    for (const path of ["/issues", "/issues?as=board"]) {
+      const html = await centre(path);
+      const hue = /class="tile" style="--h:(\d+)"/.exec(html)![1];
+      // The place has it, which stays when what it says is put anew.
+      for (const key of ["HAR-3", "HAR-1", "HAR-8"])
+        expect(html, `${path} ${key}`).toContain(`<span class="marks" data-mark="${key}" style="--h:${hue}">`);
+    }
+  });
+
   it("tell somebody invited where an issue is worked on, and no more", async () => {
     const list = rows(await centre("/p/Harbor/issues", guest));
     // Whether a conversation asks, waits or works, is for the owner alone.

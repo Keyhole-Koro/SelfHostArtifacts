@@ -38,9 +38,20 @@ export function workMark(work: readonly IssueWork[], { lang, clock }: Words): Pi
   }</span>`;
 }
 
-/** The place of that mark in a row of an issue. One that is closed has none: what was done there is done. */
-export const markPlace = (key: string, state: IssueState, work: readonly IssueWork[], words: Words): Piece =>
-  !isClosed(state) && html`<span class="marks" data-mark="${key}">${workMark(work, words)}</span>`;
+/**
+ * The place of that mark in a row of an issue. One that is closed has none: what was done there is done. `hue` is that of
+ * the issue's project, where the row stands among those of other projects and nothing around it has that colour: the
+ * light of a conversation that works is in it, and no other light.
+ */
+export const markPlace = (
+  key: string,
+  state: IssueState,
+  work: readonly IssueWork[],
+  words: Words,
+  hue?: number,
+): Piece =>
+  !isClosed(state) &&
+  html`<span class="marks" data-mark="${key}"${attributes({ style: hue !== undefined && `--h:${hue}` })}>${workMark(work, words)}</span>`;
 
 /** What leaves the site for a Deck says nothing of where it comes from: a Deck inside a network is not told the issue's address. */
 const OUT = attributes({ target: "_blank", rel: "noopener noreferrer" });

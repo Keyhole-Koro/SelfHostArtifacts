@@ -1,7 +1,7 @@
 import type { FrontBlock, FrontKind, Region, Shape, Where } from "@rolltop/shared";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
 import type { Html, Piece } from "../ui/html.ts";
-import { projectSign } from "../ui/looks.ts";
+import { hueOf, projectSign } from "../ui/looks.ts";
 import { addressWith, type Screen } from "../ui/screen.ts";
 import type { AnyRows } from "./blocks/index.ts";
 import type { Look, WideLook } from "./kinds.ts";
@@ -31,6 +31,10 @@ export type Draw<Block extends FrontBlock, Rows extends AnyRows> = (block: Block
 /** Before a row that stands among those of other projects: of which one it is. */
 export const signOf = ({ projects }: Scene, name: string | null | undefined): Html | undefined =>
   projects && projectSign(projects, name);
+
+/** The hue of that project, for what such a row shows in its colour: nothing around the row has it. */
+export const hueIn = ({ projects }: Scene, name: string | null | undefined): number | undefined =>
+  projects && name ? hueOf(projects.find((project) => project.name === name) ?? { name }) : undefined;
 
 /** Where a row leads: an issue opens beside the list, a page in the place of it. */
 export const rowAddress = ({ screen }: Scene, of: FrontKind, id: string): string =>

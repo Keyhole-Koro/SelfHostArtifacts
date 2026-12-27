@@ -17,7 +17,7 @@ import type { Screen } from "../../ui/screen.ts";
 import { monthName } from "../../ui/when.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
-import { type Draw, goneIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
+import { type Draw, goneIn, hueIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { drawTree, type LeafRow, routeQuery } from "./tree.ts";
 
@@ -269,9 +269,12 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
   }
 }
 
-/** Where an issue is worked on just now: every row of an open issue has the place for it. */
-const drawMark = ({ id, state, work }: ListRow, { screen }: Scene): Piece =>
-  state && markPlace(id, state, workIn(work), screen);
+/**
+ * Where an issue is worked on just now: every row of an open issue has the place for it. Among the rows of other
+ * projects it has the colour of its own, which only the tile before the row has there.
+ */
+const drawMark = ({ id, state, work, project }: ListRow, scene: Scene): Piece =>
+  state && markPlace(id, state, workIn(work), scene.screen, hueIn(scene, project as string | null | undefined));
 
 /** A row has room for so many pull requests of an issue. The issue itself shows them all. */
 const PULLS = 3;

@@ -110,6 +110,36 @@ describe("a list of issues that stays open", () => {
   });
 });
 
+describe("the issues of all projects", () => {
+  /** The colour of the light of a conversation, as it is drawn. */
+  const light = (row: ReturnType<typeof centre>) =>
+    row.locator(".at-work > i").evaluate((dot) => getComputedStyle(dot).backgroundColor);
+
+  it("show a conversation that works with a light in the colour of its project, which none that asks has", async () => {
+    const at = { project: "Lock", key: "LOC" };
+    const gate = await issue("Open the gate", { ...at, state: "todo" });
+    const sluice = await issue("Clear the sluice", { ...at, state: "todo" });
+    await tell(gate, { session: "claude:gate", state: "working" });
+    await tell(sluice, { session: "claude:sluice", state: "asking" });
+    const inProject = await open("/p/Lock/issues", mika);
+    const colour = await light(row(inProject, "Open the gate"));
+    const ink = await light(row(inProject, "Clear the sluice"));
+    expect(colour).not.toBe(ink);
+
+    for (const path of ["/issues", "/issues?as=board"]) {
+      const page = await open(path, mika);
+      expect(await light(row(page, "Open the gate")), path).toBe(colour);
+      expect(await light(row(page, "Clear the sluice")), path).toBe(ink);
+      // The other one begins to work while the screen stays open: its light is put anew, in that colour.
+      await tell(sluice, { session: "claude:sluice", state: "working" });
+      await lookAgain(page);
+      await expect(row(page, "Clear the sluice").locator(".at-work")).toHaveClass(/working/);
+      expect(await light(row(page, "Clear the sluice")), path).toBe(colour);
+      await tell(sluice, { session: "claude:sluice", state: "asking" });
+    }
+  });
+});
+
 describe("the screen of an issue", () => {
   it("has the way into the Deck of a conversation for the keys, and says where it leads", async () => {
     const at = { project: "Jetty", key: "JET" };
