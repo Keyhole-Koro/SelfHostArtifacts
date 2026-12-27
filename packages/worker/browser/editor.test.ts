@@ -475,12 +475,37 @@ describe("what somebody has written and not saved", () => {
     const drop = strip(page).getByRole("button", { name: "Drop it" });
     await drop.click();
     await expect(textOf(page)).toHaveText("The boat is red.");
+    await page.waitForTimeout(600); // "Undo" has come where they pressed: they read it before they press there again
     await strip(page).getByRole("button", { name: "Undo" }).click();
     await expect(textOf(page)).toHaveText("The boat is red. It floats.");
     await page.getByRole("link", { name: "Cancel" }).click();
     await expect(said(page).getByText("Dropped")).toBeVisible();
     await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
     await said(page).getByRole("button", { name: "Undo" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+  });
+
+  it("is dropped by a double click as by one: the second press does not take it back", async () => {
+    const boat = await published("Boat", BOAT);
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    await page.reload();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    const drop = strip(page).getByRole("button", { name: "Drop it" });
+    const undo = strip(page).getByRole("button", { name: "Undo" });
+    // "Undo" comes where "Drop it" was.
+    const spot = (await drop.boundingBox())!;
+    const at = { x: spot.x + 12, y: spot.y + spot.height / 2 };
+    await page.mouse.click(at.x, at.y, { clickCount: 2, delay: 30 });
+    await expect(undo).toBeVisible();
+    const there = (await undo.boundingBox())!;
+    expect(at.x, "the second press was on it").toBeGreaterThan(there.x);
+    expect(at.x).toBeLessThan(there.x + there.width);
+    await expect(textOf(page)).toHaveText("The boat is red.");
+    // Whoever has read it presses it.
+    await page.waitForTimeout(600);
+    await page.mouse.click(at.x, at.y);
     await expect(textOf(page)).toHaveText("The boat is red. It floats.");
   });
 

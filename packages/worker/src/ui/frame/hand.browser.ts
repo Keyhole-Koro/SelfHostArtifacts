@@ -4,17 +4,22 @@
  * has just brought there, and not what the screen has moved there by itself.
  */
 import { elementOf } from "../dom.browser.ts";
+import { PUT } from "../go.browser.ts";
 
 /** What takes a press. A row and a label take it for what is in them. */
 const PRESSED = "tr[data-row], label, a[href], button, summary, select, input:is([type=checkbox], [type=radio])";
 const pressedIn = (part: Element | null | undefined): Element | null =>
   part?.closest("tr[data-row], label") ?? part?.closest(PRESSED) ?? null;
 
-/** What it is to the reader: the same words at the same place are the same thing. */
+/**
+ * What it is to the reader: the same words at the same place are the same thing. Unless it sends a form about something
+ * else, as the button of the next row does, which has moved up when the row above it has gone.
+ */
 function sayOf(what: Element | null): string {
   if (!what) return "";
   const more = ["name", "value", "aria-label"].map((name) => what.getAttribute(name));
-  return [what.nodeName, what.textContent?.trim(), ...more].join("\n");
+  const sends = what.matches("button, input") ? what.closest("form")?.getAttribute("action") : undefined;
+  return [what.nodeName, what.textContent?.trim(), ...more, sends].join("\n");
 }
 
 interface Point {
@@ -104,6 +109,14 @@ document.addEventListener("turned", (event) => {
   if (!last || (event as CustomEvent<string>).detail === "refresh") return;
   brought = { ...last, came: Date.now() };
   last = undefined;
+});
+// A script of the screen has put something else where a button was, without another screen (go.browser.ts): the press
+// was in that part of it. A screen may still come for the same press.
+document.addEventListener(PUT, ({ target }) => {
+  const part = elementOf(target)?.getBoundingClientRect();
+  if (!last || !part) return;
+  const { x, y } = last.at;
+  if (x >= part.left && x <= part.right && y >= part.top && y <= part.bottom) brought = { ...last, came: Date.now() };
 });
 
 /**

@@ -306,6 +306,7 @@ describe("what somebody has changed in the files and not saved", () => {
     await expect(code(page, "boat.css")).toHaveText("h1 { color: blue }");
     await strip(page).getByRole("button", { name: "Drop it" }).click();
     await expect(code(page, "boat.css")).toHaveText("h1 { color: red }");
+    await page.waitForTimeout(600); // "Undo" has come where they pressed: they read it before they press there again
     await strip(page).getByRole("button", { name: "Undo" }).click();
     await expect(code(page, "boat.css")).toHaveText("h1 { color: blue }");
     await save(page);
