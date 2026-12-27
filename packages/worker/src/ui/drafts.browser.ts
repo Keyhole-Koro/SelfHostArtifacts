@@ -16,8 +16,10 @@ export const isBegun = (name: string): boolean => !!kept(PREFIX + name);
 const baseOf = ({ name, form }: Field): HTMLTextAreaElement | null =>
   name === "body" && form ? form.querySelector("textarea[name=base]") : null;
 
-export function keepDraft(field: Field): void {
+/** `from`: the site has this text by now, and what stands in the field was made from it. */
+export function keepDraft(field: Field, from?: string): void {
   const base = baseOf(field);
+  if (base && from !== undefined) base.value = from;
   if (field.type !== "radio" && field.value === field.defaultValue) keep(nameOf(field));
   else keep(nameOf(field), base ? JSON.stringify({ text: field.value, base: base.value }) : field.value);
 }

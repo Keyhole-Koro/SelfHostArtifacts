@@ -124,6 +124,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     field closes it, and the keys are at "Reply" again.
   - What you type while a comment is on its way is the next comment: when the first one has arrived, the field holds
     only what came after it. The same holds for every field that keeps what you write, such as a wish for a project.
+    Where you change a text that is there already (the description or the title of an issue, your own comment), all
+    of it stays for the next save.
   - A thread that somebody settles while you read it, or while you answer in it, stays where it stood, under the line
     "Settled meanwhile", until you come to the page the next time. So does a settled thread in which you have begun
     an answer. A card whose thread was settled says so, and shows the thread among the comments.

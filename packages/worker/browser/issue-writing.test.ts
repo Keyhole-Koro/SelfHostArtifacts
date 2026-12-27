@@ -167,6 +167,50 @@ describe("what is written in an issue", () => {
     await expect(reply).toBeHidden();
   });
 
+  it("stays whole when it is a description that was written on in while its save was on its way", async () => {
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    const goOn = await hold(page, new RegExp(`/issues/${key}$`));
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type(" At noon.");
+    goOn();
+    await expect(paragraph(page, "Sail on Tuesday.")).toBeVisible();
+    // What is left is a change of what the site has now, and not the end of a sentence alone.
+    const kept = await page.evaluate((name) => localStorage.getItem(name), `issues:draft:body:${key}`);
+    expect(JSON.parse(kept!)).toEqual({ text: "Sail on Tuesday. At noon.", base: "Sail on Tuesday." });
+    await follow(page, "Go on editing");
+    await expect(description(page)).toHaveValue("Sail on Tuesday. At noon.");
+    await save(page);
+    await expect(paragraph(page, "Sail on Tuesday. At noon.")).toBeVisible();
+    await expect(description(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Go on editing" })).toHaveCount(0);
+  });
+
+  it("stays whole when it is one’s own comment that was written on in while its save was on its way", async () => {
+    const page = await see("Name the ferry");
+    await comment(page).fill("What about Lantern?");
+    await send(page);
+    const mine = page.getByRole("article").filter({ hasText: "What about Lantern?" }).first();
+    const field = mine.getByRole("textbox", { name: "Comment" });
+    const edit = async () => {
+      await mine.getByLabel("What can be done with the comment of You").click();
+      await follow(mine, "Edit");
+      await expect(field).toBeFocused();
+    };
+    await edit();
+    await page.keyboard.type(" Or Anchor.");
+    const goOn = await hold(page, /\/comments\/[^/]+$/);
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type(" Or Buoy.");
+    goOn();
+    await expect(mine.getByRole("paragraph")).toHaveText("What about Lantern? Or Anchor.");
+    await edit();
+    await expect(field).toHaveValue("What about Lantern? Or Anchor. Or Buoy.");
+    await press(mine, "Save");
+    await expect(mine.getByRole("paragraph")).toHaveText("What about Lantern? Or Anchor. Or Buoy.");
+  });
+
   it("stays where it is when the site does not take it, which says why for some seconds", async () => {
     mayLog(/40\d|502/);
     const page = await open("about:blank", mika);
