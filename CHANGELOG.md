@@ -59,6 +59,30 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
   Notifications and the list of what happened lead to that card. All comments are still beside the page. Words that
   stand more than once in a page are marked where you selected them.
+  - What tells you of an answer leads to that answer: the card of its thread has it in sight, also at the end of a
+    long thread, and marks it for a moment. Without a passage it is shown among the comments beside the page. The time
+    of an answer is the link to it.
+  - A comment that you began about a passage is at that passage again, in its card, when the page is loaded anew or
+    you come back to it.
+  - A selection of more than 500 characters is marked as far as a passage goes, and the card says that it is not all
+    of it. Beside the page a passage takes three lines at most.
+- **Comments, wherever they are written**: beside a page, in the card of a passage and on an issue.
+  - "Reply" puts the caret into the field at once, and brings it into sight under a long thread. Escape in an empty
+    field closes it, and the keys are at "Reply" again.
+  - What you type while a comment is on its way is the next comment: when the first one has arrived, the field holds
+    only what came after it. The same holds for every field that keeps what you write, such as a wish for a project.
+  - A thread that somebody settles while you read it, or while you answer in it, stays where it stood, under the line
+    "Settled meanwhile", until you come to the page the next time. So does a settled thread in which you have begun
+    an answer. A card whose thread was settled says so, and shows the thread among the comments.
+  - Without a mouse: after you settle a thread, open it again or delete a comment, the keys are at the comment that
+    took its place, not at the top of the list.
+  - The names behind an "@" follow the caret: they go when it leaves the word, and they never offer your own name.
+  - Correcting your comment on an issue begins with the caret behind its last letter; Escape leaves it as it was, as
+    long as nothing is changed.
+  - A comment of only blanks is refused with "Write something first."; "Opened again" is said after a thread was
+    opened again; when the site fails, the line says so in the site's own words and not in those of a machine on the
+    way.
+  - The empty screen of the notifications says what is told there, and that what is said about an issue is not.
 - **Issues, as a list or a board**, in the project's own screen.
   - A project opens as the board again where you chose the board last, in that browser, until you choose the list.
   - A card that you carried is pale until the site has it, and the numbers of the columns are right at once. If you go
