@@ -130,6 +130,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     of it. Beside the page a passage takes three lines at most.
   - On an iPhone or an iPad a tap on any other place of the page puts the card away, as a click does. Safari makes no
     click of a tap on plain words, so only the cross closed it there.
+  - On a phone the card stays above the keyboard after you have sent an answer from it. It dropped behind the keys,
+    with its field under them, until the keyboard moved the next time.
 - **Comments, wherever they are written**: beside a page, in the card of a passage and on an issue.
   - "Reply" puts the caret into the field at once, and brings it into sight under a long thread. Escape in an empty
     field closes it, and the keys are at "Reply" again.

@@ -19,6 +19,8 @@ export function stayAboveKeyboard(over: AbortSignal): void {
     app.style.translate = isUp ? `0 ${seen.offsetTop}px` : "";
   };
   for (const type of ["resize", "scroll"]) seen.addEventListener(type, follow, { signal: over });
+  // What the server has drawn knows nothing of the keys: after an answer that was sent with them up, they are up still.
+  document.addEventListener("turned", follow, { signal: over });
   over.addEventListener("abort", follow);
   follow();
 }

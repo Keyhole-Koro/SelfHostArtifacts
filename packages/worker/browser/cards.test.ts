@@ -697,6 +697,29 @@ describe("on a phone, the card", () => {
     await expect(page.locator(".dock")).toBeVisible();
   });
 
+  it("stays above the keys when an answer is sent from it, for the next one", async () => {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    const field = card(page).getByRole("textbox", { name: /^Reply to/ });
+    await field.tap();
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { get: () => innerHeight - 336, configurable: true });
+      visualViewport?.dispatchEvent(new Event("resize"));
+    });
+    await field.pressSequentially("At twelve.");
+    // A tap on a button of an iPhone leaves the keys where they are, and the keyboard up.
+    await card(page)
+      .getByRole("button", { name: "Send" })
+      .evaluate((button: HTMLButtonElement) => button.click());
+    await expect(card(page).getByRole("article")).toHaveCount(2);
+    await expect(field).toBeFocused();
+    await expect(page.locator(".dock")).toBeHidden();
+    const box = await boxOf(field);
+    expect(box.y + box.height).toBeLessThanOrEqual(844 - 336);
+  });
+
   it("floats on a tablet", async () => {
     const boat = await published("Boat", "The boat is red.");
     await say(boat, "Which red?", { quote: "red" });
