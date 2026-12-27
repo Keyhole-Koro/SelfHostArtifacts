@@ -5,7 +5,7 @@ import { auth, invites } from "./accounts/screens/sign-in.ts";
 import { signedIn } from "./accounts/session.ts";
 import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
-import { type Env, loadConfig } from "./core/env.ts";
+import { atOrigin, type Env, loadConfig } from "./core/env.ts";
 import { Refusal } from "./core/refusal.ts";
 import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
@@ -37,6 +37,7 @@ import { SECRET_SCRIPT, secretScreen } from "./secrets/screen.ts";
 import { settingsScreens } from "./settings/screens.ts";
 import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
+import { moved, sayHosts } from "./site/moved.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, GOING_ON_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import { refuse } from "./ui/refused.ts";
@@ -44,11 +45,13 @@ import { refuse } from "./ui/refused.ts";
 export const app = new Hono<AppEnv>();
 
 app.use(async (c, next) => {
-  const config = loadConfig(c.env);
+  const site = loadConfig(c.env);
+  const host = new URL(c.req.url).host.toLowerCase();
+  const asked = site.origins.find((origin) => new URL(origin).host === host);
+  const config = asked ? atOrigin(site, asked) : site;
   c.set("config", config);
   c.set("work", workOf(c, config));
-  const host = new URL(c.req.url).host.toLowerCase();
-  if (host !== config.host) return c.text(`This deployment answers on ${config.host}.`, 421);
+  if (!asked) return c.text(`This deployment answers on ${config.host}.`, 421);
   await next();
 });
 
@@ -73,6 +76,9 @@ app.onError((error, c) => {
 app.notFound((c) =>
   refuse(c, new Refusal(404, "not_found", "There is nothing at this address, or it is not shared with you.")),
 );
+
+app.use("/api/v1/*", sayHosts);
+app.use(moved);
 
 // What programs ask for, and what our pages load: each sets the headers that it needs.
 app.get("/health", (c) => c.text("ok"));

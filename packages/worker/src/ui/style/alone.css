@@ -54,6 +54,21 @@
 .alone .acts > .go:first-child {
   flex-basis: 100%;
 }
+/* What was sent and not saved, to take along: its name, and a button that copies it, over the text. */
+.alone .named {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.alone .named > .btn {
+  height: 32px;
+  font-size: var(--t2);
+}
+.alone .named + textarea {
+  max-height: 40vh;
+}
 /* A code to compare with the one in the terminal */
 .alone .code {
   padding: 12px;
