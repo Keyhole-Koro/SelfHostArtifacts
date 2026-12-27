@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import { expect, open, PHONE } from "./browser.ts";
 import { dock, left, project } from "./project.ts";
-import { type Person, person } from "./seed.ts";
+import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -27,5 +27,26 @@ describe("the bar of a phone", () => {
     await expect(left(page)).toBeInViewport();
     await page.goto("/issues/HAR-1");
     expect((await menu.boundingBox())!.x).toBe(spot.x);
+  });
+
+  it("opens the Menu with a double tap, and not the row of it that comes up under the thumb", async () => {
+    await project("Quay", "QUA");
+    const guide = await published("Guide to the quay", "# Guide\n\nStart here.", { project: "Quay" });
+    for (const title of ["Berths", "Cranes", "Lamps", "Ropes", "Sheds", "Tides"])
+      await published(title, `# ${title}\n\nA page.`, { project: "Quay", parent: guide.slice(3) });
+    const page = await open(guide, mika, PHONE);
+    const spot = (await dock(page).getByRole("link", { name: "Menu" }).boundingBox())!;
+    const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(120);
+    // What lies there now is a row of the sheet, or what closes it: the second tap was on its way to the bar.
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(400);
+    await expect(page).toHaveURL(new RegExp(`${guide}#left$`));
+    await expect(left(page)).toBeInViewport();
+    // Whoever has read the sheet presses what they mean.
+    await page.waitForTimeout(300);
+    await page.touchscreen.tap(x, y);
+    await expect(page).not.toHaveURL(new RegExp(`${guide}(#left)?$`));
   });
 });

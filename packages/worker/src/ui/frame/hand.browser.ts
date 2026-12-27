@@ -110,6 +110,11 @@ document.addEventListener("turned", (event) => {
   brought = { ...last, came: Date.now() };
   last = undefined;
 });
+// A sheet has come up, or gone, for its name in the address (#left, #projects): no screen comes for that, and what lies
+// where the press was is another thing all the same. The second tap of two on "Menu" was taken by a row of the sheet.
+addEventListener("hashchange", () => {
+  if (last) brought = { ...last, came: Date.now() };
+});
 // A script of the screen has put something else where a button was, without another screen (go.browser.ts): the press
 // was in that part of it. A screen may still come for the same press.
 document.addEventListener(PUT, ({ target }) => {
