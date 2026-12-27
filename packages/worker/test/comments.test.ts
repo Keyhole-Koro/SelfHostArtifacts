@@ -150,6 +150,16 @@ describe("comments", () => {
     }
   });
 
+  it("says which of the two it is to whoever has written nothing, or too much, in their language", async () => {
+    const { cookie, csrf } = await sessionCookie("root");
+    const { id } = (await publish(await createDevice(), PAGE)).body;
+    const refused = async (body: string, more = {}) =>
+      (await browserPost(`/a/${id}/comments`, cookie, { csrf, body }, undefined, more)).text();
+    expect(await refused("   ")).toBe("Write something first.");
+    expect(await refused("x".repeat(4001))).toBe("A comment is up to 4000 characters long.");
+    expect(await refused("   ", { "accept-language": "ja" })).toBe("何か書いてから送ってください。");
+  });
+
   it("takes a reply only to a thread of the page, not to a reply or on another page", async () => {
     const device = await createDevice();
     const { cookie, csrf } = await sessionCookie("root");

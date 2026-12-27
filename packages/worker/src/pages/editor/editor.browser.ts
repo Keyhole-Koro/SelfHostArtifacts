@@ -379,7 +379,7 @@ export class Editor {
   }
   #why(answer: Answer | undefined, stays: boolean): Line {
     if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#save(stays) } };
-    if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang) };
+    if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang, answer.refused) };
     const back = encodeURIComponent(location.pathname + location.search);
     const does = () => location.assign(`/auth/login?next=${back}`);
     return { words: t.signedOut, act: { says: t.signIn, does } };

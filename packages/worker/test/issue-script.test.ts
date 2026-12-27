@@ -15,6 +15,17 @@ describe("what our scripts say when the site refuses", () => {
       expect(refusalWords(502, answer)).toBe(own);
     expect(refusalWords(502, "<h1>Bad gateway</h1>", "ja")).toContain("もう一度");
   });
+
+  it("is not what something on the way says in a few words of its own, when the site has failed", () => {
+    // The site names every refusal of its own (x-refused): none is named here.
+    expect(refusalWords(500, "Internal Server Error", "en", null)).toBe("It did not work (500). Try again.");
+    expect(refusalWords(500, "The site failed at this. Try again in a moment.", "en", "internal")).toBe(
+      "The site failed at this. Try again in a moment.",
+    );
+    expect(refusalWords(404, "There is no such issue (any more).", "en", null)).toBe(
+      "There is no such issue (any more).",
+    );
+  });
 });
 
 describe("a picture in a text", () => {

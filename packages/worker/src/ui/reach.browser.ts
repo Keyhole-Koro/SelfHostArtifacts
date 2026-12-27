@@ -61,9 +61,9 @@ export function sayWhy(answer: Answer | undefined): void {
     const back = encodeURIComponent(location.pathname + location.search);
     say(t.signedOut, make("a", { href: `/auth/login?next=${back}` }, t.signIn));
   } else {
-    const { status, text, about } = answer;
+    const { status, text, about, refused } = answer;
     const isElsewhere = about && about !== location.pathname;
-    say(refusalWords(status, text, lang), isElsewhere ? make("a", { href: about }, t.show) : undefined);
+    say(refusalWords(status, text, lang, refused), isElsewhere ? make("a", { href: about }, t.show) : undefined);
   }
 }
 

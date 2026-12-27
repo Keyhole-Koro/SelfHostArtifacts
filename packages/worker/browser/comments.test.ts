@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
-import { comeBack, expect, inside, onPaper, open, PHONE } from "./browser.ts";
+import { comeBack, expect, inside, mayLog, onPaper, open, PHONE } from "./browser.ts";
 import { beside, openBeside } from "./page.ts";
 import { press, said } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
@@ -110,6 +110,26 @@ describe("comments", () => {
     const there = thread(phone).first().getByRole("textbox", { name: "Reply to laptop" });
     await expect(there).toBeFocused();
     await expect(there).toBeInViewport({ ratio: 1 });
+  });
+
+  it("say what is so: that nothing is written, that a thread was opened again, that the site has failed", async () => {
+    mayLog(/400|500/);
+    const page = await open(`${await published("Boat", "The boat is red.")}?comments=1`, mika);
+    await field(page).fill("   ");
+    await press(beside(page), "Send");
+    await expect(said(page)).toContainText("Write something first.");
+    await field(page).fill("Why red?");
+    await press(beside(page), "Send");
+    await press(thread(page).first(), "Settle");
+    await beside(page).getByText("1 settled").click();
+    await press(thread(page).first(), "Open again");
+    await expect(said(page)).toContainText("Opened again");
+    // What stands between the reader and the site answers in words of its own.
+    await page.route(/\/comments$/, (route) => route.fulfill({ status: 500, body: "Internal Server Error" }));
+    await field(page).fill("And the sail?");
+    await press(beside(page), "Send");
+    await expect(said(page)).toContainText("It did not work (500). Try again.");
+    await expect(field(page)).toHaveValue("And the sail?");
   });
 
   it("tell somebody who is named with @", async () => {

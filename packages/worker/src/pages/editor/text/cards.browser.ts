@@ -21,7 +21,7 @@ const SHORT = 400;
 /** Why the site has offered no pages. */
 function whyNot(answer: Answer | undefined): string {
   if (!answer) return SCRIPT_WORDS[lang].unreachable;
-  return isSignedOut(answer) ? t.signedOutHere : refusalWords(answer.status, answer.text, lang);
+  return isSignedOut(answer) ? t.signedOutHere : refusalWords(answer.status, answer.text, lang, answer.refused);
 }
 
 /** What a link can lead to. */
