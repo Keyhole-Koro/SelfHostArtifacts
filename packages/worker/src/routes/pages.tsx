@@ -560,12 +560,18 @@ a { color: inherit; text-decoration: none; }
 .spacer { flex: 1 1 0; min-width: var(--space-2); }
 .tools { display: flex; align-items: center; gap: var(--space-1); flex: none; }
 .tool { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-2); padding: 5px var(--space-2); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; border: 0; background: none; font: inherit; }
-.tool:hover { background: var(--surface-2); color: var(--text); }
+/* Where a pointer hovers: a finger leaves the last button it pressed looking hovered. */
+@media (hover: hover) { .tool:hover { background: var(--surface-2); color: var(--text); } }
 .tool.icon { padding: 5px 8px; font-size: var(--text-md); line-height: 1; }
 .tool.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; padding: 5px var(--space-3); }
-.tool.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); color: var(--accent-text); }
+@media (hover: hover) { .tool.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); color: var(--accent-text); } }
 .tool.on { color: var(--accent); }
 .tool svg { flex: none; }
+/* The bar's buttons take a press over the whole height of the bar; they look as before. */
+.bar .tool:not(.item) { position: relative; }
+.bar .tool:not(.item)::after { content: ""; position: absolute; inset: -10px -1px; }
+.bar #side-toggle::after { left: -8px; }
+.bar .tool.bell::after { right: -8px; }
 .count { font-size: var(--text-xs); font-weight: 600; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); text-align: center; line-height: 16px; }
 .bell { position: relative; } .bell-count { position: absolute; top: 0; right: 0; min-width: 15px; padding: 0 3px; border-radius: 999px; background: var(--negative); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 details { position: relative; }
@@ -584,6 +590,7 @@ summary::-webkit-details-marker { display: none; }
 .hist .row .diff { color: var(--accent); font-size: var(--text-xs); }
 .hist .compare { display: block; border-top: 1px solid var(--border); margin-top: var(--space-1); padding: var(--space-2) var(--space-3); color: var(--accent); }
 .more-panel > details { border-bottom: 1px solid var(--border); }
+.more-panel > details:last-child { border-bottom: 0; }
 .more-panel > details > summary { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--text); font-weight: 500; border-radius: var(--radius-sm); }
 .more-panel > details > summary:hover { background: var(--surface-2); }
 .more-panel > details > summary::after { content: "▸"; margin-left: auto; color: var(--text-3); }
@@ -663,8 +670,8 @@ body.with-comments .comments { display: block; }
 .comments textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: inherit; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); resize: vertical; }
 .comments button { font: inherit; padding: 3px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; }
 .comments button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.comments button.quiet { border-color: transparent; background: none; color: var(--text-2); padding: 3px var(--space-1); }
-.comments button.quiet:hover { color: var(--negative); }
+.comments button.quiet { border-color: transparent; border-width: 1px 0; background: none; color: var(--text-2); padding: 3px 0; }
+@media (hover: hover) { .comments button.quiet:hover { color: var(--negative); } }
 .comments blockquote { margin: 0 0 var(--space-2); padding: 2px var(--space-2); border-left: 3px solid var(--warning); color: var(--text-2); cursor: pointer; white-space: pre-wrap; }
 .c-new { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
 .c-new button { justify-self: end; }
@@ -676,25 +683,30 @@ body.with-comments .comments { display: block; }
 .c-body { white-space: pre-wrap; word-break: break-word; margin: 2px 0 var(--space-2); }
 .reply { border-top: 1px solid var(--border); padding-top: var(--space-2); }
 .c-actions { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; }
-.c-actions details { flex: 1; } .c-actions summary { cursor: pointer; color: var(--accent); }
+.c-actions details { flex: 1; } .c-actions summary { cursor: pointer; color: var(--accent); padding: var(--space-1) 0; }
 .c-actions details form { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 .c-actions form { margin: 0; }
 .settled-list summary { cursor: pointer; color: var(--text-2); margin-bottom: var(--space-2); }
 .sel-btn { position: absolute; right: 16px; top: 12px; z-index: 2; font: inherit; font-weight: 600; padding: 6px var(--space-3); border: 1px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--accent-text); box-shadow: 0 2px 10px rgb(0 0 0 / 0.2); cursor: pointer; }
 body.with-comments .sel-btn { right: 356px; }
 .phone-only { display: none; }
+.scrim { display: none; }
 @media (max-width: 1100px) { .meta { display: none; } }
 @media (max-width: 760px) { .chips, .bar .badge:not(.keep) { display: none; } }
 @media (max-width: 640px) {
   .bar { padding: 0 var(--space-2); gap: 2px; }
   .label, .crumbs a, .crumbs .sep, .watch-bar, .divider { display: none; }
   .tool { padding: 5px 7px; }
+  .bar #side-toggle::after { right: -10px; }
   .phone-only { display: block; }
   .hist-icon { display: inline-flex; }
-  body.with-side .side { position: fixed; top: 48px; bottom: 0; left: 0; z-index: 4; width: min(300px, 85vw); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
-  body.with-comments .comments { position: fixed; top: 48px; bottom: 0; right: 0; z-index: 4; width: min(340px, 92vw); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
+  /* The list and the comments lie over the page (the script reads that from "position"), and leave 44px of it to press. */
+  .side { position: fixed; top: 48px; bottom: 0; left: 0; z-index: 4; box-sizing: border-box; width: min(317px, calc(100vw - 44px)); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
+  .comments { position: fixed; top: 48px; bottom: 0; right: 0; z-index: 4; box-sizing: border-box; width: min(365px, calc(100vw - 44px)); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
+  /* Under them, over the page: it takes the press that puts them away, which the page's frame would keep to itself. */
+  body.with-side .scrim, body.with-comments .scrim { display: block; position: fixed; inset: 48px 0 0; z-index: 3; }
   body.with-comments .sel-btn { right: 16px; }
-  .panel { left: 8px; right: 8px; width: auto; }
+  .panel, .hist .panel { left: 8px; right: 8px; width: auto; }
 }
 `;
 
@@ -811,7 +823,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
       <body>
         <script nonce={nonce}>
           {raw(`(() => { let on = null; try { on = localStorage.getItem("artifact.side"); } catch {}
-  if (on === null ? window.innerWidth >= 900 : on === "1") document.body.classList.add("with-side"); })();`)}
+  // Up to 640px the list lies over the page (see the styles): a page never opens covered by it.
+  if (window.innerWidth > 640 && (on === null ? window.innerWidth >= 900 : on === "1")) document.body.classList.add("with-side"); })();`)}
         </script>
         <div class="bar">
           <button type="button" id="side-toggle" class="tool icon" aria-controls="side" aria-label={t.sideToggle} title={t.sideToggle}>
@@ -892,7 +905,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 {PENCIL} <span class="label">{t.edit}</span>
               </a>
             )}
-            <button type="button" id="comments-toggle" class="tool" aria-controls="comments" title={t.comments}>
+            <button type="button" id="comments-toggle" class="tool" aria-controls="comments" aria-expanded="false" title={t.comments}>
               {SPEECH} <span class="label">{t.comments}</span>
               {openThreads.length > 0 && (
                 <span class="count" title={t.openThreads(openThreads.length)}>
@@ -1085,6 +1098,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               </div>
             )}
           </div>
+          <div id="scrim" class="scrim" />
           <button type="button" id="sel-btn" class="sel-btn" hidden>
             {t.selection}
           </button>
@@ -1092,16 +1106,51 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         </div>
         <script nonce={nonce}>
           {raw(`
-${TAKE_LINE}${START_AGAIN}const toggle = document.getElementById("side-toggle");
-if (toggle) {
-  const sync = () => toggle.setAttribute("aria-expanded", String(document.body.classList.contains("with-side")));
-  sync();
-  toggle.addEventListener("click", () => {
-    const on = document.body.classList.toggle("with-side");
-    try { localStorage.setItem("artifact.side", on ? "1" : "0"); } catch {}
-    sync();
-  });
-}
+${TAKE_LINE}${START_AGAIN}// The list and the comments stand beside the page, or lie over it on a narrow screen ("position: fixed" in the styles).
+const toggle = document.getElementById("side-toggle"), side = document.getElementById("side");
+const commentsToggle = document.getElementById("comments-toggle"), comments = document.getElementById("comments");
+const shows = (name) => document.body.classList.contains(name);
+const over = () => getComputedStyle(side).position === "fixed";
+// Both open leave the page too little room: over it, and beside it on a screen that is not wide.
+const crowded = () => over() || document.getElementById("frame-area").clientWidth < 320;
+const sideOn = (on) => {
+  document.body.classList.toggle("with-side", on);
+  toggle.setAttribute("aria-expanded", String(on));
+  // The one opened last stays.
+  if (on && shows("with-comments") && crowded()) commentsOn(false);
+};
+// What the buttons say at first. No rule is applied yet: commentsOn is made further down, and opens them itself if the address asks.
+toggle.setAttribute("aria-expanded", String(shows("with-side")));
+toggle.addEventListener("click", () => {
+  sideOn(!shows("with-side"));
+  // Remembered is the list beside the page. Over the page it is open for a moment, and no page opens with it.
+  if (!over()) try { localStorage.setItem("artifact.side", shows("with-side") ? "1" : "0"); } catch {}
+});
+// A press beside what lies over the page puts it away: on the bar, or on the page, where a sheet under the two takes
+// the press (#scrim; a press in the page's frame never reaches this document). What was typed in a comment stays.
+const putAway = () => {
+  if (!over()) return;
+  // A box that is hidden must not keep the keys, nor the keyboard of a phone.
+  const at = document.activeElement;
+  if (at && at !== document.body && (side.contains(at) || comments.contains(at))) at.blur();
+  sideOn(false);
+  commentsOn(false);
+};
+document.getElementById("scrim").addEventListener("click", putAway);
+// Their own buttons open and close them.
+document.querySelector(".bar").addEventListener("click", (e) => { if (!toggle.contains(e.target) && !commentsToggle.contains(e.target)) putAway(); });
+addEventListener("resize", () => { if (shows("with-side") && shows("with-comments") && crowded()) sideOn(false); });
+// Escape puts away what lies over the page, and the comments beside it when the keys are theirs or nobody's. First come
+// an open menu (ui.js), the names suggested in a comment and a paper (paper.js): this listens before they do.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("details[data-menu][open]")) return;
+  if ([...document.querySelectorAll(".mention-list")].some((list) => !list.hidden)) return;
+  const at = document.activeElement, free = !at || at === document.body, paper = document.querySelector("#frame-area > section.pp");
+  if (shows("with-comments") && ((at && (at === commentsToggle || comments.contains(at))) || (!paper && (over() || free)))) { commentsOn(false); commentsToggle.focus(); }
+  else if (shows("with-side") && over() && !paper) { sideOn(false); toggle.focus(); }
+  else return;
+  e.preventDefault();
+}, true);
 const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, version: ${versionNumber}, exp: ${exp} };
 // The address this page gave its frame, and the version it names.
 const given = { token: lease.token, version: lease.version };
@@ -1132,6 +1181,9 @@ let seen = ${JSON.stringify(showComments)};
 const commentsOn = (on) => {
   document.body.classList.toggle("with-comments", on);
   document.getElementById("comments-toggle").setAttribute("aria-expanded", String(on));
+  if (on && shows("with-side") && crowded()) sideOn(false);
+  // Closed, they stay closed when this page is opened again (its address may have opened them).
+  if (!on && new URL(location.href).searchParams.has("comments")) { const url = new URL(location.href); url.searchParams.delete("comments"); history.replaceState(history.state, "", url); }
   // Opening the comments answers the notifications about them.
   if (on && !seen) {
     seen = true;

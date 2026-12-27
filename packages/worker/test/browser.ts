@@ -43,6 +43,8 @@ export class El {
   checked: boolean;
   disabled: boolean;
   hidden: boolean;
+  /** For the root of a page: the element that has the keys. */
+  focused: El | null = null;
   /** For a frame: the window in it, which only takes messages and keeps where it was sent. */
   contentWindow?: { got: any[]; went: string[]; postMessage(data: any): void; location: { replace(url: string): void } };
   constructor(tag: string, attrs: Record<string, string> = {}) {
@@ -160,9 +162,21 @@ export class El {
     return this.querySelectorAll(selector)[0] ?? null;
   }
   scrollIntoView(): void {}
-  focus(): void {}
+  /** The keys go to this element: the page's root keeps which one has them. */
+  focus(): void {
+    top(this).focused = this;
+  }
+  blur(): void {
+    if (top(this).focused === this) top(this).focused = null;
+  }
+  contains(other: El | null): boolean {
+    for (let at = other; at; at = at.parentElement) if (at === this) return true;
+    return false;
+  }
   after(): void {}
 }
+
+const top = (el: El): El => (el.parentElement ? top(el.parentElement) : el);
 
 const VOID = new Set(["area", "br", "col", "hr", "img", "input", "link", "meta", "source", "wbr"]);
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"' };
@@ -187,7 +201,8 @@ export function parse(html: string): El {
       for (const m of open[2]!.matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) attrs[m[1]!.toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "");
       const el = new El(open[1]!.toLowerCase(), attrs);
       at.append(el);
-      if (el.tag === "script" || el.tag === "style") {
+      // What is in a template is no part of the page, as in a browser: it is kept as text.
+      if (el.tag === "script" || el.tag === "style" || el.tag === "template") {
         const stop = html.indexOf(`</${el.tag}>`, i + open[0].length);
         el.append(html.slice(i + open[0].length, stop));
         i = stop + el.tag.length + 3;
@@ -245,6 +260,10 @@ export interface Tab {
   tick(ms: number): Promise<void>;
   /** Runs a script in this window. */
   run(code: string): any;
+  /** An event on the page itself (its document or window), as `El.fire` is one on an element. */
+  fire(type: string, more?: object): void;
+  /** A key pressed where the keys are: the page hears it on its way down, then the element that has them. Says whether the page took it. */
+  key(key: string): boolean;
 }
 
 /** Opens a page and runs its inline scripts. */
@@ -268,6 +287,9 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
       return { currentNode: null as Txt | null, nextNode() { return (this.currentNode = all.shift() ?? null) !== null; } };
     },
     addEventListener: listen,
+    get activeElement() {
+      return root.focused ?? root.querySelector("body");
+    },
   };
   const store = new Map<string, string>();
   let asked = 0;
@@ -301,6 +323,15 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
     get: (id) => get(id) ?? (() => { throw new Error(`no #${id} in the page`); })(),
     message: (data, source, ports = []) => { for (const [type, fn] of [...listeners]) if (type === "message") fn({ type, data, source, ports }); },
     run,
+    fire(type, more = {}) {
+      for (const [t, fn] of [...listeners]) if (t === type) fn({ type, target: document.activeElement, preventDefault() {}, ...more });
+    },
+    key(key) {
+      const event = { key, defaultPrevented: false, preventDefault: () => void (event.defaultPrevented = true) };
+      this.fire("keydown", event);
+      document.activeElement?.fire("keydown", event);
+      return event.defaultPrevented;
+    },
     async tick(ms) {
       const until = now + ms;
       for (;;) {
