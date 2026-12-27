@@ -265,7 +265,7 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(html))).toEqual(["/watch"]);
     expect(lines(panel(html))).toEqual(["papers"]);
     expect(tools(html)).toBe("Comments");
-    expect(dock(html)).toEqual(["Home", "Pages", "Menu", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Pages", "Comments", "This page"]);
     expect(stage(html)).toContain("data-say");
     expect(stage(html)).not.toContain("data-fill");
     expect(wordsOf(panel(html))).toContain("Labels sea");

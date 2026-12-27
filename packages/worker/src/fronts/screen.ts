@@ -116,15 +116,19 @@ function changeButton(it: Around, at: Drawn["at"]): Html {
   return html`<a class="tool text" href="${href}"${attributes({ "aria-expanded": spot.panel && "true" })}>${icon("blocks", 20)}${t.change}${!spot.panel && hasIdea(it) && ideaDot(screen.lang)}</a>`;
 }
 
-/** At the lower edge of a phone: the same places at the same spots in every project, for the thumb. */
+/**
+ * At the lower edge of a phone: the same places at the same spots in every project, for the thumb. Home and what stands
+ * at the left come first, on every screen of the site that has them: whoever goes from page to page by the second of
+ * them finds it where it was.
+ */
 function dockPlaces(it: Around, { at, shape }: Drawn): DockPlace[] {
   const { screen, mayChange, front, there, keepsIssues } = it;
   const hasOnlyPages = !keepsIssues || (there.pages > 0 && !front?.hasIssues);
   const places = ["top", hasOnlyPages ? "pages" : "issues"] as const;
   return [
     homePlace(screen),
-    ...places.map((to) => ({ ...placeIn(it, shape, to), current: at === to })),
     leftPlace(screen),
+    ...places.map((to) => ({ ...placeIn(it, shape, to), current: at === to })),
     ...(mayChange
       ? [
           {
@@ -138,13 +142,13 @@ function dockPlaces(it: Around, { at, shape }: Drawn): DockPlace[] {
   ];
 }
 
-/** The same where one thing of the project stands: home, the list that it is in, all else at the left, and what one does. */
+/** The same where one thing of the project stands: home, all else at the left, the list that it is in, and what one does. */
 function dockInside(it: Around, { at, shape, acts = [] }: Drawn): DockPlace[] {
   return [
     homePlace(it.screen),
+    leftPlace(it.screen),
     // There is room for five. The list stands also at the left.
     ...(acts.length < 3 ? [{ ...placeIn(it, shape, at), current: true }] : []),
-    leftPlace(it.screen),
     ...acts,
   ];
 }

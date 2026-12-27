@@ -100,6 +100,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   After opening a page far down the list they were scrolled away, and the way to the issues began with scrolling back.
 - A press on the place where you already are (Top or Issues in the lower bar of a phone, or among the places of a
   project) brings a list that you have read down back to its top. It did nothing.
+- "Menu" is the second place of a phone's lower bar on every screen, after Home. It was the fourth in a project, the
+  third on an issue and the second on a page: whoever opened a page from the Menu and pressed the same spot again for
+  the next page landed in the editor. A project's bar now reads Home, Menu, Top, Issues, Screen.
 - The arrow keys go from row to row in the tree of pages and in the lists of issues and pages, Home and End to the
   first and the last row. Enter opens the row and the keys stay in the list, so the next arrow goes on.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and

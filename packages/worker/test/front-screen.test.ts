@@ -142,15 +142,15 @@ describe("the screen of a project", () => {
   it("has the same places at the same spots of the bar of a phone, whatever there is in it", async () => {
     await page("Tides", "Spring");
     await json("POST", "/api/v1/issues/trackers", { project: "Vane", key: "VAN" });
-    expect(dock((await see("/p/Harbor")).html)).toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
-    expect(dock((await see("/p/Harbor/pages")).html)).toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
-    const book = ["Home 2", "Top", "Pages", "Menu", "Screen"];
+    expect(dock((await see("/p/Harbor")).html)).toEqual(["Home 2", "Menu", "Top", "Issues", "Screen"]);
+    expect(dock((await see("/p/Harbor/pages")).html)).toEqual(["Home 2", "Menu", "Top", "Issues", "Screen"]);
+    const book = ["Home 2", "Menu", "Top", "Pages", "Screen"];
     expect(dock((await see("/p/Tides")).html), "the pages stand at the left as well").toEqual(book);
-    expect(dock((await see("/p/Tides", guest)).html), "who cannot change it").toEqual(["Home", "Top", "Pages", "Menu"]);
+    expect(dock((await see("/p/Tides", guest)).html), "who cannot change it").toEqual(["Home", "Menu", "Top", "Pages"]);
     await json("POST", "/api/v1/issues/trackers", { project: "Tides", key: "TID" });
     expect(dock((await see("/p/Tides")).html), "issues could be filed in it, but there are only pages").toEqual(book);
     const { html } = await see("/p/Vane");
-    expect(dock(html), "nothing in it yet").toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
+    expect(dock(html), "nothing in it yet").toEqual(["Home 2", "Menu", "Top", "Issues", "Screen"]);
     expect(html, "so there is no screen to change").toMatch(/<a role="link" aria-disabled="true">.*<span>Screen/);
   });
 
@@ -170,7 +170,7 @@ describe("the screen of a project", () => {
     expect(blocks(html, "centre")).toEqual(["ask", "work", "next"]);
     expect(read(html, "left")).toContain("Top Issues 0");
     await page("Buoy", "Colours");
-    expect(dock((await see("/p/Buoy")).html)[2], "also on a phone").toBe("Issues");
+    expect(dock((await see("/p/Buoy")).html)[3], "also on a phone").toBe("Issues");
   });
 
   it("says in one line that nothing waits, and of what is picked no more than that", async () => {
