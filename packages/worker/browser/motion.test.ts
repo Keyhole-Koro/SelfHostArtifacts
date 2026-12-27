@@ -22,10 +22,10 @@ async function moved(noted: () => Promise<Move[]>, is: (move: Move) => boolean):
   await expect.poll(async () => (await ends()).map(({ at }) => at)).toEqual(["start", "end"]);
   return (await ends()) as [Move, Move];
 }
-/** The same, as near as a browser rounds: a number, or the four of a box. */
+/** The same but for less than a pixel, which a browser may round: a number, or the four of a box. */
 function near(one: number | Move["box"], other: number | Move["box"]): void {
   const [these, those] = [one, other].map((given) => (typeof given === "number" ? [given] : Object.values(given)));
-  const apart = these!.map((n, i) => Math.round(Math.abs(n - those![i]!)));
+  const apart = these!.map((n, i) => Math.floor(Math.abs(n - those![i]!)));
   expect(apart, `${JSON.stringify(one)} and ${JSON.stringify(other)}`).toEqual(these!.map(() => 0));
 }
 
