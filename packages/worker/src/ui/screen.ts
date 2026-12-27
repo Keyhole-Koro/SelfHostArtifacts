@@ -20,6 +20,8 @@ export interface Screen extends Visit {
   viewer: Viewer;
   /** The panes that they folded or unfolded in this browser, where this screen is. */
   folded: Partial<Record<Pane, boolean>>;
+  /** They have asked for the left pane where a window shows it only then (to 999 px), and not sent it away since. */
+  leftStays: boolean;
 }
 
 export function visitOf(c: Context<AppEnv>): Visit {
@@ -35,15 +37,17 @@ export function visitOf(c: Context<AppEnv>): Visit {
 export const screenOf = (c: Context<AppEnv>, project = ""): Screen => ({
   ...visitOf(c),
   viewer: c.var.viewer,
-  folded: foldedIn(getCookie(c, foldedCookie(project)) ?? ""),
+  ...panesIn(getCookie(c, foldedCookie(project)) ?? ""),
 });
 
 /** "left:1,right:0" says that the left pane is folded and the right one is not, whatever a front says. */
-function foldedIn(cookie: string): Screen["folded"] {
-  const said = cookie.split(",").map((one) => one.split(":") as [Pane, string]);
-  return Object.fromEntries(
-    said.filter(([pane]) => pane === "left" || pane === "right").map(([pane, is]) => [pane, is === "1"]),
-  );
+function panesIn(cookie: string): Pick<Screen, "folded" | "leftStays"> {
+  const said = cookie.split(",").map((one) => one.split(":") as [string, string]);
+  const folded = said.filter((one): one is [Pane, string] => one[0] === "left" || one[0] === "right");
+  return {
+    folded: Object.fromEntries(folded.map(([pane, is]) => [pane, is === "1"])),
+    leftStays: said.some(([what, is]) => what === "stays" && is === "1"),
+  };
 }
 
 /** Whether a pane is folded: as they left it in this browser, or else as the screen has it by itself. */

@@ -80,6 +80,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - Folding the left pane makes room to the side and moves nothing down. The places of the project (Top, Issues, Pages)
   stand beside its name in the header then; they used to come in as a line above the centre, which pushed everything
   46 px down. In a window under 1000 px they are a line under the header that stays when the left pane opens.
+- In a window between 700 and 1000 px (half of a laptop's screen, an iPad upright) the left pane stays once you have
+  opened it: through a choice in it, on the other screens of the project and after a reload, until you close it. It
+  closed with every choice. On a phone, where it covers the screen, a choice still closes it.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.

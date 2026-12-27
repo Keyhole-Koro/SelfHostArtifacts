@@ -25,15 +25,32 @@ export function isUp(side: Side): boolean {
   return !!pane && getComputedStyle(pane).display !== "none";
 }
 
-/** On a wide screen a folded pane stays folded in its project; on a narrower one it comes and goes. */
+/**
+ * On a wide screen a folded pane stays folded in its project. In a narrower window the left pane comes when it is asked
+ * for, and stays as well: it stands beside the centre there. Only where it covers the centre, on a phone, it comes and
+ * goes.
+ */
 export function fold(side: Side): void {
   const it = project();
-  if (it && wide.matches) {
-    it.classList.toggle(`folded-${side}`);
-    const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
-    remember(foldedCookie(it.dataset["project"] ?? ""), folded.join(","));
+  if (it && wide.matches) note(it, side, it.classList.toggle(`folded-${side}`));
+  else if (it?.matches(".has-left") && side === "left" && !phone.matches) {
+    const wasUp = isUp(side);
+    if (wasUp) closeSheet();
+    // What is chosen in a list, or a panel, has the room beside the centre: the pane is over it only for this look.
+    if (!wasUp && it.querySelector(":scope > :is(.chosen, .panel)")) left()?.classList.add("open");
+    else it.classList.toggle("stays-left", !wasUp);
+    note(it, "stays", !wasUp);
   } else if (!closeSheet()) left()?.classList.add("open");
   told();
+}
+
+/** Tells the server how they have left a pane (cookies.ts), with what it knows of the others. */
+function note(it: HTMLElement, what: Side | "stays", is: boolean): void {
+  const name = foldedCookie(it.dataset["project"] ?? "");
+  const told = document.cookie.split("; ").find((one) => one.startsWith(`${name}=`));
+  const all = new Map((told?.slice(name.length + 1).split(",") ?? []).map((one) => one.split(":") as [string, string]));
+  all.set(what, is ? "1" : "0");
+  remember(name, [...all].map((one) => one.join(":")).join(","));
 }
 
 /** After the panes have come or gone in any way: the buttons say it, the focus is where one is, and a sheet can be pulled. */

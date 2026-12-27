@@ -749,7 +749,7 @@ td .cell {
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks, .of-left) {
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }

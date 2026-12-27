@@ -208,6 +208,8 @@ export function panes(screen: Screen, all: Panes): Html {
     right && !panel && "has-right",
     panel && "has-panel",
     hasLeft && folds("left") && "folded-left",
+    // In a narrower window, where it stands beside the centre alone: what is chosen there, or a panel, has that room.
+    hasLeft && !arranging && !parts && !writing && !all.chosen && !panel && screen.leftStays && "stays-left",
     // What was chosen is shown, whatever was folded before.
     right && !chosen && folds("right") && "folded-right",
   ];

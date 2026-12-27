@@ -1,7 +1,7 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, ViewportSize } from "playwright";
-import { BROWSER, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
+import { BROWSER, DESK, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
   asked,
   beside,
@@ -316,8 +316,77 @@ describe("the left pane of an upright tablet", () => {
     await expect(left(page)).toBeHidden();
     await press(page, "Left pane");
     await expect(left(page)).toBeVisible();
+    // It stands beside the centre there, and covers nothing: a choice in it does not send it away.
     await follow(left(page), /^Map of the harbour/);
     await expect(page).toHaveTitle(/^Map of the harbour/);
+    await expect(left(page)).toBeVisible();
+  });
+});
+
+describe("the left pane in a window with room for it beside the centre, but not for three panes", () => {
+  const narrower = { viewport: { width: 900, height: 800 } };
+
+  it("stays as one has left it, in this browser: after a choice in it, on other screens and after a reload", async () => {
+    await project("Roads", "ROA");
+    await project("Inlet", "INL");
+    const page = await open("/p/Roads", mika, narrower);
+    const fold = page.getByRole("button", { name: "Left pane" });
+    await expect(left(page)).toBeHidden();
+    await fold.click();
+    await expect(left(page)).toBeVisible();
+    await follow(left(page), /^Map of the harbour/);
+    await expect(page).toHaveTitle(/^Map of the harbour/);
+    await expect(left(page)).toBeVisible();
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+    await page.reload();
+    await expect(left(page)).toBeVisible();
+    await follow(places(page), /^Issues/);
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(left(page)).toBeVisible();
+    // Only in that project,
+    await follow(rail(page), "Inlet");
+    await expect(page).toHaveURL(/\/p\/Inlet$/);
+    await expect(left(page)).toBeHidden();
+    await page.goBack();
+    await expect(left(page)).toBeVisible();
+    // and until one sends it away.
+    await fold.click();
+    await expect(left(page)).toBeHidden();
+    await follow(places(page), /^Top/);
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await page.reload();
+    await expect(left(page)).toBeHidden();
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("gives its room to an issue that is opened beside the list, and has it back afterwards", async () => {
+    await project("Narrows", "NAR");
+    const page = await open("/p/Narrows/issues", mika, narrower);
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
+    await follow(centre(page), "Paint the pier");
+    await expect(beside(page, "NAR-2")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(beside(page, "NAR-2")).toHaveCount(0);
+    await expect(left(page)).toBeVisible();
+  });
+
+  it("is another matter than folding it in a wide window", async () => {
+    await project("Strait", "STT");
+    const page = await open("/p/Strait", mika, narrower);
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
+    await page.setViewportSize(DESK.viewport);
+    await expect(left(page)).toBeVisible();
+    await press(page, "Left pane");
+    await expect(left(page)).toBeHidden();
+    await page.setViewportSize(narrower.viewport);
+    await expect(left(page)).toBeVisible();
+    await page.reload();
+    await expect(left(page)).toBeVisible();
+    await page.setViewportSize(DESK.viewport);
     await expect(left(page)).toBeHidden();
   });
 });

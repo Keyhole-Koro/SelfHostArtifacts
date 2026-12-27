@@ -2,7 +2,7 @@
  * The floor: the rail of projects, and beside it a header, up to three panes and a footer. Each pane scrolls by itself.
  *
  *   from 1000 px   the panes stand side by side; a folded one leaves its room to the centre, and moves nothing down
- *   to 999 px      one pane beside the centre at a time, the left one only while it is asked for
+ *   to 999 px      one pane beside the centre at a time, the left one once it is asked for, until it is sent away
  *   to 700 px      the centre alone, a bar at the lower edge for the rail, and all else as sheets from below
  */
 .app {
@@ -601,9 +601,9 @@ form[aria-busy="true"] {
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .left:not(:target, .open),
+  .proj:not(.stays-left) > .left:not(:target, .open),
   .right:not(.chosen),
-  .proj:has(> .left:is(:target, .open)) > .right,
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))) > .right,
   .has-panel > :is(.left, .right),
   .left > .places {
     display: none;
@@ -621,10 +621,10 @@ form[aria-busy="true"] {
     margin: 0;
     padding: 1px 1px 9px 12px;
   }
-  .proj:has(> .left:is(:target, .open)) {
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))) {
     --l: 240px;
   }
-  .proj:has(> .chosen):not(:has(> .left:is(:target, .open))) {
+  .proj:has(> .chosen):not(.stays-left, :has(> .left:is(:target, .open))) {
     --r: 314px;
   }
   .proj.has-panel {
