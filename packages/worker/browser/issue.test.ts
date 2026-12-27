@@ -377,7 +377,7 @@ describe("an issue", () => {
     await labels.click();
     await tick("paint").check();
     await beside();
-    await expect(said(page)).toContainText("Not sent");
+    await expect(said(page)).toContainText("No answer from the site");
     await expect(tick("paint")).toBeVisible();
     await expect(tick("paint")).toBeChecked();
     await expect(labels).toHaveText("outside, sails");

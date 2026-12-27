@@ -1,3 +1,4 @@
+import { reach } from "../reach.browser.ts";
 import { isHolding, letRead, underPointer } from "./hand.browser.ts";
 import { isGoingOn, isShown, lacksSomething, turn } from "./turn.browser.ts";
 
@@ -59,10 +60,11 @@ async function look(): Promise<void> {
   if (!at || asking || document.hidden || isBusy()) return;
   asking = true;
   try {
-    const answer = await fetch(at);
+    // A line that is dead says nothing: `reach` ends the waiting, or this look would be the last one.
+    const answer = await reach(at, { headers: { accept: "application/json" } });
     // They are not signed in any more, or the project is gone: what somebody reads stays there.
-    if (!answer.ok || answer.redirected) return;
-    const { pulse } = (await answer.json()) as { pulse: string };
+    if (!answer?.ok || answer.url.href !== new URL(at, location.href).href) return;
+    const { pulse } = JSON.parse(answer.text) as { pulse: string };
     const now = app()?.dataset;
     if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
     // New is also a screen that the way back did not reach, or not as a whole, as there was no network.

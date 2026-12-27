@@ -89,6 +89,12 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   project) brings a list that you have read down back to its top. It did nothing.
 - The arrow keys go from row to row in the tree of pages and in the lists of issues and pages, Home and End to the
   first and the last row. Enter opens the row and the keys stay in the list, so the next arrow goes on.
+- **A slow or failing line says so, and nothing is made twice.** A press that waits for five seconds says "Still trying…"
+  with a button that gives it up, and after twenty seconds without a word from the site it ends by itself. A comment, an
+  issue or a page whose answer was lost on the way is made once, however often it is sent again: the site knows each send
+  by a key (a new table, `sends`, with a row for each such send, kept for a day). What was not sent stays in its form,
+  with a line under it that says so and a button "Try again", until it is sent. The settings, which keep nothing on the
+  device, no longer lead away to sign in: the line says to sign in in another tab, and the words stay where they are.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
   - Ctrl+S (⌘S) saves and you go on writing, with the caret where it was. The button Save is for when you are done: it

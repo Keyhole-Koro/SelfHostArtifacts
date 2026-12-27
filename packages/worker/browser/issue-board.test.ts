@@ -105,7 +105,7 @@ describe("carrying an issue on a board", () => {
     });
     await page.route(/\/issues\/COV-2$/, (route) => route.abort());
     await carry(page, "Paint the oars", "Done");
-    await expect(said(page)).toContainText("Not sent. Check your connection.");
+    await expect(said(page)).toContainText("No answer from the site. Check your connection.");
     expect(await cards(page, "Not begun"), "to the place that it had").toEqual(["Paint the oars", "Coil the rope"]);
     expect(await cards(page, "Done")).toEqual([]);
     await page.unroute(/\/issues\/COV-2$/);
@@ -147,7 +147,7 @@ describe("carrying an issue on a board", () => {
     // What does not arrive is counted where it was again.
     await page.route(/\/issues\/FIR-3$/, (route) => route.abort());
     await carry(page, "Scrape the hull", "Done");
-    await expect(said(page)).toContainText("Not sent");
+    await expect(said(page)).toContainText("No answer from the site");
     await expect(count("In progress")).toHaveText("In progress2");
     await expect(count("Done")).toHaveText("Done");
     await expect(page.locator(".on-way")).toHaveCount(0);

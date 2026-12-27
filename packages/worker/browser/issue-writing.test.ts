@@ -58,7 +58,9 @@ describe("what is written in an issue", () => {
     await expect(comment(page)).toHaveValue("It begins with the sea");
     await page.context().setOffline(true);
     await send(page);
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    // The words stay where they were written, with a way to try again.
+    await expect(said(page)).toHaveText("No answer from the site: this may not have arrived.Try again");
+    await expect(page.locator(".toast")).toHaveCount(0);
     await page.context().setOffline(false);
     await page.context().clearCookies();
     await send(page);
@@ -238,7 +240,7 @@ describe("what is written in an issue", () => {
     await comment(page).fill("It begins with the **sea**.");
     await page.context().setOffline(true);
     await look.click();
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    await expect(said(page)).toHaveText("No answer from the site. Check your connection.");
     await expect(comment(page)).toBeVisible();
     await page.context().setOffline(false);
     await look.click();
@@ -382,7 +384,7 @@ describe("a picture in an issue", () => {
     await expect(said(page)).not.toHaveText(/list\.txt/);
     await page.context().setOffline(true);
     await comment(page).drop({ files: picture("map.png") });
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    await expect(said(page)).toHaveText("No answer from the site. Check your connection.");
     await expect(comment(page)).toHaveValue(before);
   });
 

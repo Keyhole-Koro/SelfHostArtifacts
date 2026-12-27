@@ -32,6 +32,7 @@ export function toast(): void {
   const line = lineNow();
   if (!line) return;
   clear();
+  if (line.hasAttribute("data-stays")) return; // Whoever has said it takes it away (waiting.browser.ts).
   // Under a finger nothing rests: there the line would count as pointed at until the next tap somewhere else.
   const isPointedAt = () => matchMedia("(hover: hover)").matches && line.matches(":hover");
   const isHeld = () => line.contains(document.activeElement) || !!line.querySelector("[open]") || isPointedAt();
