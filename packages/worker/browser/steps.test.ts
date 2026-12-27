@@ -206,6 +206,32 @@ describe("an older version of a page", () => {
   });
 });
 
+describe("a comparison of two versions", () => {
+  it("is one step, whichever versions one chooses to compare", async () => {
+    const at = await published("Plan", "Sail on Monday.");
+    await published("Plan", "Sail on Tuesday.", { over: at, base_version: 1 });
+    await published("Plan", "Sail on Friday.", { over: at, base_version: 2 });
+    const page = await open(at, mika);
+    const versions = await openBeside(page, "Versions");
+    await versions.getByRole("link", { name: "Changes" }).first().click();
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Tuesday.");
+    const [from, to] = ["Before", "After"].map((name) => page.getByRole("combobox", { name }));
+    await from!.selectOption("Version 1");
+    await expect(page).toHaveURL(/diff\?from=1&to=3$/);
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Monday.");
+    await to!.selectOption("Version 2");
+    await expect(page.getByRole("insertion")).toHaveText("Sail on Tuesday.");
+    await from!.selectOption("Version 2");
+    await expect(page).toHaveURL(/diff\?from=2&to=2$/);
+    // One press of Back leaves it, for the page with its versions.
+    expect(await wayOut(page, `${at}/diff`)).toEqual([]);
+    await expect(page).toHaveURL(`${at}?versions=1`);
+    await page.goForward();
+    await expect(page).toHaveURL(/diff\?from=2&to=2$/);
+    await expect(from!).toHaveValue("2");
+  });
+});
+
 describe("a paper on a narrow page, which is a step of its own,", () => {
   it("stays when what stands beside the page is closed, and closes with the step back", async () => {
     const more = { project: "Quay" };
