@@ -1,10 +1,12 @@
 import type { HookSummary } from "@rolltop/shared";
-import { type Session, session, signedJson } from "../client.ts";
+import { expectOk, type Session, session, signedFetch, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { localMinute } from "../format.ts";
+import { hostsNamed } from "../moved.ts";
 import { command } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { pause } from "../pause.ts";
+import { originFor } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { openBrowser } from "../setup/browser.ts";
 import { gh } from "./github.ts";
@@ -48,6 +50,13 @@ export interface ConnectOptions {
 }
 
 const hooksOf = async (s: Session) => (await signedJson<{ hooks: HookSummary[] }>(s, "GET", API)).hooks;
+
+/** Every origin that the site has today. This computer also knows some that it has given up, which may be anybody's by now. */
+async function originsToday(s: Session): Promise<string[]> {
+  const { origin } = s;
+  const hosts = hostsNamed(await expectOk(await signedFetch(s, "GET", API)), origin);
+  return hosts.length ? hosts.map(originFor) : [origin];
+}
 
 /** Asks the site about a hook until it is as wanted, or for `ms`: what the site says of it then. Undefined: it is gone. */
 async function until(
@@ -93,6 +102,7 @@ async function hookBetween(
   s: Session,
   repo: string,
   project: string,
+  today: string[],
   notes: string[],
 ): Promise<HookSummary | undefined> {
   const onGithub = JSON.parse(gh(["api", `repos/${repo}/hooks?per_page=100`])) as {
@@ -110,7 +120,12 @@ async function hookBetween(
   for (const { id, active, to } of ours) {
     const here = onSite.find((h) => new URL(h.url).pathname === to.pathname);
     const at = `https://github.com/${repo}/settings/hooks/${id}`;
-    if (!here) notes.push(`GitHub also has a webhook that this site no longer listens to; you can delete it: ${at}`);
+    if (!today.includes(to.origin))
+      notes.push(
+        `GitHub also sends to ${to.origin}, which is no address of this site any more. Whoever has that name gets it: delete that webhook, ${at}`,
+      );
+    else if (!here)
+      notes.push(`GitHub also has a webhook that this site no longer listens to; you can delete it: ${at}`);
     else if (here.project === null || same(here.project, project)) {
       hook = here;
       if (!active) notes.push(`It is switched off on GitHub: ${at}`);
@@ -166,9 +181,9 @@ async function makeHook(
 }
 
 /** Makes HAR-12 a link on GitHub, unless it is one already. Returns what there is to say about it. */
-function makeAutolink(s: Session, repo: string, key: string): string | undefined {
+function makeAutolink(today: string[], repo: string, key: string): string | undefined {
   const prefix = `${key}-`;
-  const [to, ...others] = s.origins.map((origin) => `${origin}/issues/${prefix}<num>`);
+  const [to, ...others] = today.map((origin) => `${origin}/issues/${prefix}<num>`);
   const all = JSON.parse(gh(["api", `repos/${repo}/autolinks`])) as { key_prefix: string; url_template: string }[];
   const there = all.find((l) => same(l.key_prefix, prefix));
   if (!there) {
@@ -195,9 +210,10 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
   const { project, key } = tracker;
 
   const notes: string[] = [];
-  const before = await hookBetween(s, repo, project, notes);
+  const today = await originsToday(s);
+  const before = await hookBetween(s, repo, project, today, notes);
   const { last_at, last_result } = before ?? (await makeHook(s, repo, project, notes, o, say));
-  const linked = o.autolink && makeAutolink(s, repo, key);
+  const linked = o.autolink && makeAutolink([s.origin, ...today.filter((origin) => origin !== s.origin)], repo, key);
   if (linked) notes.push(linked);
   return { repo, project, made: !before, last_at, last_result, notes };
 }

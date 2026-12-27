@@ -1,9 +1,11 @@
 /** The site is at another host now. What this computer keeps: who it is there, and the keys of others that it knows. */
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { HOSTS_HEADER } from "@rolltop/shared";
 import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
 import { session, signedJson } from "../src/client.ts";
 import { loadConfig } from "../src/profile.ts";
+import { workingPairing } from "../src/setup/login.ts";
 import { knownFingerprint, noteKeys } from "../src/vault/known-keys.ts";
 import { type CliFixture, useProfile } from "./cli-fixture.ts";
 import { CHEAP, goesTo, siteOnTwoHosts, type TwoHosts } from "./two-hosts.ts";
@@ -104,18 +106,78 @@ describe("rolltop setup with the new host, on a computer that is paired with the
     expect(pairings()).toEqual([]);
   });
 
-  it("goes on there also when the old host is no more, whatever answers in its place", async () => {
-    const was = t.config();
-    const texts = [{ status: 421, text: "This deployment answers on rolltop.example.com." }, "hang up"] as const;
-    for (const gone of texts) {
-      writeFileSync(join(before.profile, "config.json"), JSON.stringify(was));
-      t.first = { before: () => gone };
+  describe("when the old host is no more", () => {
+    let asked: string[];
+    /** What a person answers in a terminal. */
+    const answers = (yes: boolean) => async (question: string) => {
+      asked.push(question);
+      return yes;
+    };
+    beforeEach(() => {
+      asked = [];
+      t.first = { before: () => "hang up" };
+      mock.method(console, "error", () => undefined);
+    });
+    afterEach(() => mock.restoreAll());
+
+    it("goes on there once a person has said that it is the same site, whatever answers in the old place", async () => {
+      const was = t.config();
+      const texts = [
+        { status: 421, text: "This deployment answers on rolltop.example.com." },
+        { status: 404, text: "<h1>No such site</h1>" },
+        { text: "<h1>This name is for sale</h1>" },
+        "hang up",
+      ] as const;
+      for (const [i, gone] of texts.entries()) {
+        writeFileSync(join(before.profile, "config.json"), JSON.stringify(was));
+        // The new one names the hosts that it has, or has been at one alone since the old name was given up.
+        t.named = i % 2 ? {} : { now: t.hosts.now };
+        t.first = { before: () => gone };
+        expect(await workingPairing(t.hosts.now, answers(true))).toMatchObject({
+          host: t.hosts.now,
+          device_id: "dev1",
+        });
+        expect(t.config()).toMatchObject({ ...was, host: t.hosts.now });
+      }
+      expect(asked).toHaveLength(4);
+      expect(asked[0]).toBe(
+        `${before.origin} is no site any more, or does not answer. Has it moved to ${now.origin}? Then this computer goes on there with the same key.`,
+      );
+      expect(pairings()).toEqual([]);
+    });
+
+    it("sends nothing there and changes nothing when they say no, or nobody can be asked", async () => {
+      const [was, pem] = [t.config(), t.key()];
+      await expect(workingPairing(t.hosts.now, answers(false))).rejects.toThrow(
+        `Nothing was changed: this computer is paired with ${before.origin}.`,
+      );
       const r = await setup(t.hosts.now);
-      expect(r).toMatchObject({ code: 0, stderr: goesTo(now) });
-      expect(r.stdout).toContain(paired(now));
-      expect(t.config()).toEqual({ ...was, host: t.hosts.now, other_hosts: [t.hosts.before] });
-    }
-    expect(pairings()).toEqual([]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain(`run \`rolltop setup --host ${t.hosts.now}\` in a terminal`);
+      expect([now.requests, t.config(), t.key()]).toEqual([[], was, pem]);
+    });
+
+    it("does not go to what is no such site, though they said yes", async () => {
+      const was = t.config();
+      const wrong = [
+        { text: "<h1>Parked</h1>" },
+        { json: { ok: true } },
+        { json: { artifacts: [] }, headers: { [HOSTS_HEADER]: "elsewhere.example.com" } },
+      ];
+      for (const answer of wrong) {
+        t.first["now"] = () => answer;
+        await expect(workingPairing(t.hosts.now, answers(true))).rejects.toThrow(
+          `${now.origin} does not answer as your site does. Nothing was changed.`,
+        );
+        expect(t.config()).toEqual(was);
+      }
+    });
+
+    it("does not take a host for gone that has trouble for a moment", async () => {
+      t.first = { before: () => ({ status: 503, text: "<h1>Back in a moment</h1>" }) };
+      await expect(workingPairing(t.hosts.now, answers(true))).rejects.toThrow("The server answered 503");
+      expect([asked, now.requests]).toEqual([[], []]);
+    });
   });
 
   it("stays with the old one, and says so, while the new one does not answer this computer", async () => {
@@ -144,8 +206,7 @@ describe("rolltop setup with the new host, on a computer that is paired with the
       before: () => "hang up",
       now: () => (asked++ === 0 ? { status: 401, json: refused } : undefined),
     };
-    expect(await setup(t.hosts.now)).toMatchObject({ code: 0 });
-    expect(t.config()).toMatchObject({ host: t.hosts.now, device_id: "dev2" });
-    expect(existsSync(join(before.profile, "key.pem"))).toBe(true);
+    // Then setup pairs it anew.
+    expect(await workingPairing(t.hosts.now, async () => true)).toBeUndefined();
   });
 });

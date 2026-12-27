@@ -155,13 +155,20 @@ export async function uploadMissing(s: Session, files: { sha256: string; bytes: 
 }
 
 /**
- * Whether an address is one of the site. Its host may be where the site is since today: when this computer has not heard of
- * that yet, it asks the site.
+ * The address `url`, when it is one of the site. Its host may be where the site is since today: when this computer has not
+ * heard of that yet, it asks the site. Any other is refused: `not` says what it is not.
  */
-export async function isOurs(s: Session, { host }: URL): Promise<boolean> {
-  const isKnown = () => s.origins.some((origin) => new URL(origin).host === host);
-  if (!isKnown()) await expectOk(await signedFetch(s, "GET", STILL_PAIRED));
-  return isKnown();
+export async function ourAddress(s: Session, url: URL, not: string, written = url.href): Promise<URL> {
+  const isKnown = () => s.origins.some((origin) => new URL(origin).host === url.host);
+  const refused = (why = "") => new CommandError(`${not} ${s.origin}: ${written}${why}`, "bad_url");
+  if (!isKnown()) {
+    const answer = await signedFetch(s, "GET", STILL_PAIRED).catch((e: Error) => {
+      throw refused(`\nWhether that is another address of the site could not be asked. ${e.message}`);
+    });
+    await expectOk(answer);
+  }
+  if (!isKnown()) throw refused();
+  return url;
 }
 
 /** The id of the page at an address (…/a/<id>), which has to be on this profile's site. */
@@ -173,9 +180,9 @@ export async function pageIdFrom(s: Session, url: string): Promise<string> {
     if (/^[0-9a-z]{16}$/.test(url)) return url;
     throw new CommandError(`Not the address of a page: ${url}`, "bad_url");
   }
+  const not = "Not the address of a page of";
   const id = pageIdAt(parsed.pathname);
-  if (!id || !(await isOurs(s, parsed))) {
-    throw new CommandError(`Not the address of a page of ${s.origin}: ${url}`, "bad_url");
-  }
+  if (!id) throw new CommandError(`${not} ${s.origin}: ${url}`, "bad_url");
+  await ourAddress(s, parsed, not, url);
   return id;
 }

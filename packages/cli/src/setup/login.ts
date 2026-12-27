@@ -1,7 +1,14 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@rolltop/shared";
+import { createInterface } from "node:readline/promises";
+import {
+  type ApiError,
+  HOSTS_HEADER,
+  type PairPollResponse,
+  type PairStart,
+  type PairStartResponse,
+} from "@rolltop/shared";
 import { asksForItself, expectOk, type Session, session, signedFetch } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { goOnAt, hostsNamed, STILL_PAIRED, siteOf, tryAgain } from "../moved.ts";
@@ -23,16 +30,46 @@ export const hostOf = (host: string) =>
 /** The errors when this computer's key does not work. Pairing again mends nothing else, such as a wrong clock. */
 const KEY_REFUSED = ["unknown_device", "bad_signature", "damaged_key"];
 
-/** No site answers there any more: nobody does, or something that is not one, such as what a name leads to that was given up. */
-const isGone = (e: unknown) => e instanceof CommandError && (e.code === "network" || e.code.startsWith("http_"));
+/** Something answers that is not the site, such as what a name leads to that was given up. */
+const NO_SITE = "no_site";
+/** No site answers there any more. One that has trouble for a moment, or too much to do, is not gone. */
+const isGone = (e: unknown) =>
+  e instanceof CommandError && (e.code === "network" || e.code === NO_SITE || /^http_4(?!29)/.test(e.code));
+
+/** An answer to STILL_PAIRED that only the site gives: whatever else has the name may say yes to everything. */
+async function expectSite(res: Response, origin: string): Promise<Response> {
+  const { artifacts } = ((await (await expectOk(res)).json().catch(() => undefined)) ?? {}) as { artifacts?: unknown };
+  if (Array.isArray(artifacts)) return res;
+  throw notSite(origin);
+}
+const notSite = (origin: string) =>
+  new CommandError(`${origin} does not answer as your site does. Nothing was changed.`, NO_SITE);
+
+/** Asks a person something that only they know, with "no" for whoever just presses Enter. */
+export type Agrees = (question: string) => Promise<boolean>;
+const inTerminal =
+  (host: string): Agrees =>
+  async (question) => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY)
+      throw new CommandError(
+        `${question} Only a person can say that: run \`rolltop setup --host ${host}\` in a terminal.`,
+        "ask_user",
+      );
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return /^y(es)?$/i.test((await terminal.question(`${question} (yes/no) [no]: `)).trim());
+    } finally {
+      terminal.close();
+    }
+  };
 
 /**
  * This computer's pairing with a site (the one it has, when none is named) if that still accepts its key.
  * Pairing again would make it a new device, which can open nothing in the vault. So a host at which the same site is now, or
- * was, is not another one. The host that this computer is paired with says that; the named one gets a request with the key
- * only when that one is gone, as another site could use it there.
+ * was, is not another one. The host that this computer is paired with says that. When it is gone, nobody but a person can: the
+ * named one gets a request with the key only after their yes, as another site could use it at the present one.
  */
-export async function workingPairing(asked?: string): Promise<ProfileConfig | undefined> {
+export async function workingPairing(asked?: string, agrees?: Agrees): Promise<ProfileConfig | undefined> {
   const config = loadConfig();
   if (!config?.device_id || !existsSync(paths.key())) return undefined;
   const host = asked ? hostOf(asked) : config.host.toLowerCase();
@@ -40,10 +77,11 @@ export async function workingPairing(asked?: string): Promise<ProfileConfig | un
     const s = session();
     tryAgain();
     try {
-      await expectOk(await signedFetch(s, "GET", STILL_PAIRED));
+      const { origin } = s;
+      await expectSite(await signedFetch(s, "GET", STILL_PAIRED), origin);
     } catch (e) {
       if (!isGone(e) || host === config.host.toLowerCase()) throw e;
-      await moveBy(s, host);
+      await moveBy(s, host, agrees ?? inTerminal(host));
     }
     const { host: present, other_hosts: others = [] } = s.config;
     return [present, ...others].some((one) => one.toLowerCase() === host) ? s.config : undefined;
@@ -53,11 +91,22 @@ export async function workingPairing(asked?: string): Promise<ProfileConfig | un
   }
 }
 
-/** Somebody names the host where the site is now, and the one from before is gone: it is the same site if it takes the key. */
-async function moveBy(s: Session, host: string): Promise<void> {
+/** Somebody names the host where the site is now, and the one from before is gone. */
+async function moveBy(s: Session, host: string, agrees: Agrees): Promise<void> {
   const there = { ...s, ...siteOf({ ...s.config, host }) };
-  const answer = await expectOk(await asksForItself(there));
+  if (
+    !(await agrees(
+      `${s.origin} is no site any more, or does not answer. Has it moved to ${there.origin}? Then this computer goes on there with the same key.`,
+    ))
+  )
+    throw new CommandError(
+      `Nothing was changed: this computer is paired with ${s.origin}. To pair it with another site: \`rolltop login --host ${host}\`, where it is a new device and opens nothing in the vault.`,
+      "not_moved",
+    );
+  const answer = await expectSite(await asksForItself(there), there.origin);
   const named = hostsNamed(answer, there.origin);
+  // It says nothing of hosts when it has been at one alone since the old one was given up.
+  if (answer.headers.has(HOSTS_HEADER) && !named.includes(host)) throw notSite(there.origin);
   await goOnAt(s, host, named.length ? named : [s.config.host]);
 }
 

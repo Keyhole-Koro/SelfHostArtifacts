@@ -1,5 +1,4 @@
-import { isOurs, session, signedJson } from "../client.ts";
-import { CommandError } from "../error.ts";
+import { ourAddress, session, signedJson } from "../client.ts";
 import { command } from "../operation.ts";
 import { BROWSER_OPTIONS, openBrowser } from "./browser.ts";
 
@@ -11,8 +10,7 @@ async function loginLink(url?: string): Promise<string> {
   const s = session();
   let next = "/";
   if (url) {
-    const target = new URL(url, s.origin);
-    if (!(await isOurs(s, target))) throw new CommandError(`Not a page of ${s.origin}: ${url}`, "bad_url");
+    const target = await ourAddress(s, new URL(url, s.origin), "Not a page of", url);
     next = target.pathname + target.search;
   }
   const { url: link } = await signedJson<{ url: string }>(s, "POST", "/api/v1/login-links", { next });

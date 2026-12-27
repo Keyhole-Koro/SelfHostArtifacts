@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HookSummary } from "@rolltop/shared";
+import { HOSTS_HEADER, type HookSummary } from "@rolltop/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
@@ -8,6 +8,8 @@ import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 /** A stand-in for the site, and one for gh: what gh is given stays in the folder `bin`. */
 let f: CliFixture;
 let hooks: HookSummary[];
+/** The other hosts of the site, as its answers name them. */
+let others: string[];
 /** How often the site is asked about its hooks before the owner says yes; "no": the owner says no. */
 let yesAfter: number | "no";
 let bin = "";
@@ -52,6 +54,7 @@ esac
 
 beforeEach(async () => {
   hooks = [];
+  others = [];
   yesAfter = 2;
   let looks = 0;
   f = await cliFixture((method, url, body) => {
@@ -74,7 +77,8 @@ beforeEach(async () => {
     // GitHub says hello once it has the webhook.
     if (asked && existsSync(join(bin, "hook")))
       Object.assign(asked, { last_at: "2026-12-24T01:00:00.000Z", last_result: "connected" });
-    return { json: { hooks } };
+    const names = [new URL(f.origin).host, ...others];
+    return { json: { hooks }, ...(others.length && { headers: { [HOSTS_HEADER]: names.join(", ") } }) };
   });
   useProfile(f);
   process.env["ROLLTOP_PROJECT"] = "Deck";
@@ -159,6 +163,7 @@ describe("rolltop issue connect", () => {
   });
 
   it("knows a webhook and a link at an address where the site was before, and leaves them there", async () => {
+    others = ["pages.example.com"];
     const config = join(f.profile, "config.json");
     const settings = JSON.parse(readFileSync(config, "utf8")) as object;
     writeFileSync(config, JSON.stringify({ ...settings, other_hosts: ["pages.example.com"] }));
@@ -176,6 +181,26 @@ describe("rolltop issue connect", () => {
       ],
     });
     expect([sentTo("hook"), sentTo("autolink")]).toEqual([undefined, undefined]);
+  });
+
+  it("takes no webhook for its own whose address the site has given up: another may have that name by now", async () => {
+    const config = join(f.profile, "config.json");
+    const settings = JSON.parse(readFileSync(config, "utf8")) as object;
+    writeFileSync(config, JSON.stringify({ ...settings, other_hosts: ["pages.example.com"] }));
+    hooks = [hook({ approve_url: null, secret: "s3cret" })];
+    gh({
+      hooks: [{ id: 7, active: true, config: { url: "https://pages.example.com/hooks/github/h1" } }],
+      autolinks: [{ key_prefix: "DEC-", url_template: "https://pages.example.com/issues/DEC-<num>" }],
+    });
+    const { made, notes } = await connect({ autolink: true });
+    expect(made).toBe(true);
+    expect(sentTo("hook")).toMatchObject({ config: { url: `${f.origin}/hooks/github/h1` } });
+    expect(notes).toContain(
+      "GitHub also sends to https://pages.example.com, which is no address of this site any more. Whoever has that name gets it: delete that webhook, https://github.com/o/deck/settings/hooks/7",
+    );
+    expect(notes).toContain(
+      "On GitHub DEC-12 leads to https://pages.example.com/issues/DEC-<num>; change that here: https://github.com/o/deck/settings/key_links",
+    );
   });
 
   it("makes the keys links on GitHub when asked to, unless they lead somewhere already", async () => {

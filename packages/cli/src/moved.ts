@@ -42,8 +42,12 @@ export function siteOf<C extends ProfileConfig>(config: C) {
   return { config, origin: origins[0]!, origins };
 }
 
-/** The hosts that an answer from `origin` names, the present one first. None when anything else stands there. */
-export function hostsNamed({ headers }: Response, origin: string): string[] {
+/**
+ * The hosts that an answer from `origin` names, the present one first. None when anything else stands there, or when it led
+ * to another site, which answered in its place: only the site itself says where it is.
+ */
+export function hostsNamed({ headers, url }: Response, origin: string): string[] {
+  if (url && new URL(url).origin !== origin) return [];
   const hosts = (headers.get(HOSTS_HEADER) ?? "").split(",").map((host) => lower(host.trim()));
   // Nobody is led from a site on the internet to a program on this computer.
   const mayBe = (host: string) =>

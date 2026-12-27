@@ -116,6 +116,15 @@ describe("a site that has moved", () => {
     expect(now.requests).toEqual([]);
   });
 
+  it("is said by the site itself, and not by what it has led the command to", async () => {
+    const was = t.config();
+    t.named = { now: `${t.hosts.now}, ${t.hosts.before}` };
+    t.first = { before: () => ({ location: `${now.origin}/elsewhere` }) };
+    await before.run(["list"]);
+    expect(t.config()).toEqual(was);
+    expect(now.requests).toEqual(["GET /elsewhere"]);
+  });
+
   it("does not lead from the internet to a program on this computer", () => {
     const says = (hosts: string) => new Response(null, { headers: { [HOSTS_HEADER]: hosts } });
     const [site, named] = ["https://pages.example.com", "rolltop.example.com, pages.example.com"];
@@ -172,6 +181,19 @@ describe("the addresses of a site that has moved", () => {
   it("are its own when a page is opened that this computer has not heard of", async () => {
     t.moveTo("now");
     expect(await before.run(["open", page(now)])).toMatchObject({ code: 0, stderr: goesTo(now) });
+  });
+
+  it("are refused in the same words as ever when the site cannot be asked about one", async () => {
+    t.first = { before: () => "hang up" };
+    for (const [command, words] of [
+      ["read", "Not the address of a page of"],
+      ["open", "Not a page of"],
+    ] as const) {
+      const { code, stderr } = await before.run([command, page(now)]);
+      expect(code).toBe(1);
+      expect(stderr).toContain(`${words} ${before.origin}: ${page(now)}\n`);
+      expect(stderr).toContain(`Could not reach ${before.origin}`);
+    }
   });
 
   it("do not make those of others its own", async () => {
