@@ -7,6 +7,7 @@
  */
 import { pdfFileOf, pdfPage } from "../../render/links.ts";
 import { type Arrived, arrived, type ToFrame } from "../../render/messages.ts";
+import { giveKeys } from "../../ui/dom.browser.ts";
 import { readerActs } from "../script/stage.browser.ts";
 import { close, open, touch } from "./actions.browser.ts";
 import { endCarry, moveCarry, startCarry } from "./carry.browser.ts";
@@ -42,6 +43,9 @@ export function hearFrames(desk: Desk): void {
 let hadCard = false;
 function hear(desk: Desk, message: Arrived, from: Sheet): void {
   switch (message.type) {
+    case "artifact:here":
+      if (isPaper(from)) desk.isThere(from);
+      break;
     case "artifact:ready":
       tellCarryOff(desk, from);
       break;
@@ -105,6 +109,9 @@ function hearReader(desk: Desk, message: Arrived, from: Sheet): void {
 const touches = new WeakMap<Sheet, number>();
 /** A page says of every press and key that it is touched. A few times a second are enough. */
 function hearTouch(desk: Desk, from: Sheet): void {
+  // The keys are in the frame that is touched. This document may still name another one that it has given them to.
+  const [named, frame] = [document.activeElement, desk.frameOf(from)];
+  if (named instanceof HTMLIFrameElement && named !== frame) giveKeys(frame);
   const now = Date.now();
   if (now - (touches.get(from) ?? 0) < 300) return;
   touches.set(from, now);

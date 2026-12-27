@@ -71,6 +71,61 @@ describe("the page that was asked for", () => {
   });
 });
 
+describe("a paper that a link has opened", () => {
+  /** What has the keys on the screen: the frame of a paper, a button by its name, or something else. */
+  const keysAt = (page: Page) =>
+    page.evaluate(() => {
+      const one = document.activeElement;
+      return one?.matches(".pp-frame") ? "the paper" : (one?.getAttribute("title") ?? one?.nodeName);
+    });
+
+  it("takes the keys: Page Down scrolls it, Escape closes it, and the page has them again", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await expect.poll(() => keysAt(page)).toBe("the paper");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scrolled(onPaper(page, "Boat"))).toBeGreaterThan(0);
+    expect(await scrolled(inside(page, "Map"))).toBe(0);
+    // The same link again shows the paper that is open, and the keys are in it once more.
+    await inside(page, "Map").getByText("The tide comes in.").first().click();
+    await expect.poll(() => keysAt(page)).toBe("Map");
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect.poll(() => keysAt(page)).toBe("the paper");
+    await page.keyboard.press("Escape");
+    await expect(papers(page)).toHaveCount(0);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scrolled(inside(page, "Map"))).toBeGreaterThan(0);
+  });
+
+  it("has the keys after the line about papers is put away, and when it is made to float with the pointer", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await page.getByRole("button", { name: "Got it" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Got it" })).toHaveCount(0);
+    await expect.poll(() => keysAt(page)).toBe("the paper");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scrolled(onPaper(page, "Boat"))).toBeGreaterThan(0);
+
+    await paper(page, "Boat").getByRole("button", { name: "Float" }).click();
+    await expect(paper(page, "Boat").getByRole("button", { name: "Put back" })).toBeVisible();
+    await expect.poll(() => keysAt(page)).toBe("the paper");
+  });
+
+  it("keeps the keys at the button that floats it and puts it back, for whoever presses that with a key", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await paper(page, "Boat").getByRole("button", { name: "Float" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => keysAt(page)).toBe("Put this paper back where it was");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => keysAt(page)).toBe("Float this paper over the others");
+  });
+});
+
 describe("Escape, with the keys in the text of a page or of a paper", () => {
   it("closes what stands beside the page, and then the paper that was used last", async () => {
     const page = await open(map, mika);
@@ -96,6 +151,15 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
     await onPaper(page, "Boat").getByText("The tide comes in.").first().click();
     await page.keyboard.press("Escape");
     await expect(paper(page, "Boat")).toHaveCount(0);
+  });
+
+  it("closes what is open also when the keys have come into the page from the text of a paper", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await onPaper(page, "Boat").getByText("The tide comes in.").first().click();
+    await inside(page, "Map").getByText("The tide comes in.").first().click();
+    await page.keyboard.press("Escape");
+    await expect(papers(page)).toHaveCount(0);
   });
 
   it("closes the card at a passage and nothing behind it", async () => {

@@ -35,6 +35,7 @@ async function start(): Promise<void> {
   window.addEventListener("hashchange", () => location.reload());
   tellOfTouches();
   document.addEventListener("keydown", heedKey);
+  tell({ type: "artifact:here" });
 
   let modules: Modules;
   try {

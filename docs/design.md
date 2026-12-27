@@ -1060,8 +1060,11 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
   - 閉じた後も、フォーカスはページの中に残る。そのまま読み進められ、もう一度 Escape を押せば、次のものが閉じる
   - 文をクリックした後でも、Escape は最後に使った紙を閉じる（前は、ページの文に触れると、紙は Escape では閉じなくなった）
   - ブラウザは、ページの中で押されたキーを画面に教えない。だから、ページは自分で「Escape」と言うこともできる。そのときも、フォーカスがそのページにある間だけ、1 回に 1 つ閉じるだけで、失うものは無い
+- **開いた紙が、キーを受け取る**。リンクを押して紙が開くと、Space・Page Down・矢印はその紙を送り、Escape はその紙を閉じる（前は、紙の箱にフォーカスがあって、紙もページも動かなかった）。中身が来るまでは紙の箱が持ち（Escape は効く）、中のページか PDF の画面が「来た」と言う（`artifact:here`）と、中へ渡す。もう開いている紙のリンクを押したときも同じ。閉じると、キーは親の紙か、ページへ戻る
+  - 押したボタンが消えるときは、キーを次のものへ渡す。紙の説明の「わかった」は、使っていた紙かページへ。「浮かせる」「戻す」は、キーで押したなら、同じ場所に出る反対のボタンへ（同じキーで戻せる）。ポインターで押したなら、その紙の中へ
+  - 枠にキーを渡すときは、枠の要素ではなく、枠の窓にフォーカスする（`ui/dom.browser.ts` の `giveKeys`）。枠の要素にフォーカスすると、読む人が別の枠をクリックした後も、画面の `document.activeElement` は前の枠のままになり（Chrome でも Safari でも）、「キーがどの枠にあるか」を見ている所（ページからの Escape）が外れる。Safari は、読む人がまだ触っていない枠の窓にはフォーカスさせないので、そのときだけ要素にフォーカスし、別の枠が「触られた」と言ったとき（`artifact:touch`）に直す
 - **フォーカスを求める欄は、見えないところでは受け取らない**。検索結果を下まで送って、結果を開き、戻ってきたとき、送った位置は元どおりで、欄は上の見えないところにある。そこにフォーカスがあると、「/」が欄に「/」と書き込んだ。見えていないときは、フォーカスは中央に置く。「/」を押すと、欄が見えるところまで来て、言葉が選ばれる
-- 仕組み: `pages/script/stage.browser.ts` の `takeKeys`、`render/frame/touch.browser.ts` の `passKeysOn`、`pages/papers/frames.browser.ts` の `hearKey`、`ui/frame/focus.browser.ts` の `leaveUnseen`
+- 仕組み: `pages/script/stage.browser.ts` の `takeKeys`、`render/frame/touch.browser.ts` の `passKeysOn`、`pages/papers/frames.browser.ts` の `hearKey`、`ui/frame/focus.browser.ts` の `leaveUnseen`、`pages/papers/desk.browser.ts` の `focusOn` と `isThere`
 
 ### 読んでいた所は、そのまま残る
 

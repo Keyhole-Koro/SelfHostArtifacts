@@ -6,7 +6,7 @@
  * a section of the desk from when it opens until it closes, behind those that opened before it, and never goes anywhere
  * else. Where the reader sees it, and what it covers, is done with left, top, width, height and z-index.
  */
-import { find, make } from "../../ui/dom.browser.ts";
+import { find, giveKeys, make } from "../../ui/dom.browser.ts";
 import type { Stage } from "../script/stage.browser.ts";
 import { type Arrangement, arrange, contentOf, type Drop, dropAt, nothing, type Placed, stack } from "./arrange.ts";
 import type { Rect } from "./engine.ts";
@@ -18,6 +18,8 @@ interface View {
   frame: HTMLIFrameElement;
   /** What is said while the frame has nothing to show. */
   note: HTMLElement;
+  /** What it shows is in the frame, and takes keys there. */
+  isThere: boolean;
   /** Ends when the paper closes. */
   over: AbortController;
 }
@@ -73,7 +75,7 @@ export class Desk {
     frame.name = crypto.randomUUID(); // as in stage.browser.ts
     markAs(section, paper);
     this.area.append(section);
-    return { section, frame, note: find(".pp-note", section), over: new AbortController() };
+    return { section, frame, note: find(".pp-note", section), isThere: false, over: new AbortController() };
   }
   frameOf(sheet: Sheet): HTMLIFrameElement {
     return isPaper(sheet) ? this.viewOf(sheet).frame : this.stage.open.frame;
@@ -83,9 +85,20 @@ export class Desk {
     const sheet = this.papers.get(element?.closest<HTMLElement>("[data-paper]")?.dataset["paper"] ?? "");
     return isPaper(sheet) ? sheet : undefined;
   }
-  /** The keys are for this sheet now. */
+  /**
+   * The keys are for this sheet now: Space and the arrows scroll what it shows, and Escape closes a paper. Until a paper
+   * has something to show, the paper itself has them, which hears Escape too.
+   */
   focusOn(sheet: Sheet): void {
-    (isPaper(sheet) ? this.viewOf(sheet).section : this.stage.open.frame).focus({ preventScroll: true });
+    const view = isPaper(sheet) ? this.viewOf(sheet) : undefined;
+    if (view && !view.isThere) view.section.focus({ preventScroll: true });
+    else giveKeys(view?.frame ?? this.stage.open.frame);
+  }
+  /** What a paper shows is in its frame. The keys that the paper had until then are for that. */
+  isThere(paper: Paper): void {
+    const view = this.viewOf(paper);
+    view.isThere = true;
+    if (document.activeElement === view.section) giveKeys(view.frame);
   }
 
   placeOf(sheet: Sheet): Placed | undefined {

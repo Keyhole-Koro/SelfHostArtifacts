@@ -31,13 +31,20 @@ export function dragPapers(desk: Desk): void {
     else dragCorner(desk, event, handle, paper);
   });
 
-  area.addEventListener("click", ({ target }) => {
+  area.addEventListener("click", ({ target, detail }) => {
     const clicked = elementOf(target);
     const paper = desk.paperOf(clicked);
     if (!clicked || !paper) return;
     if (clicked.closest(".pp-close")) close(desk, paper);
     else if (clicked.closest(".pp-tab")) reveal(desk, paper);
-    else if (clicked.closest(".pp-float")) (papers.isFloating(paper) ? putBack : float)(desk, paper);
+    else if (clicked.closest(".pp-float")) {
+      (papers.isFloating(paper) ? putBack : float)(desk, paper);
+      // The button is gone, and the other one is in its place. Whoever pressed it with a key is at that one now, and
+      // takes it back with the same key. After a press with the pointer, the keys are for the paper.
+      const other = papers.isFloating(paper) ? ".pp-back" : ".pp-float:not(.pp-back)";
+      if (detail === 0) desk.viewOf(paper).section.querySelector<HTMLElement>(other)?.focus({ preventScroll: true });
+      else desk.focusOn(paper);
+    }
   });
 }
 

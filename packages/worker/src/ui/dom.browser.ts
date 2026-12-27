@@ -73,3 +73,16 @@ export function remember(cookie: string, value: string): void {
   // biome-ignore lint/suspicious/noDocumentCookie: Safari has no cookieStore before 18.4, and nothing in it needs escaping.
   document.cookie = `${cookie}=${value}; path=/; max-age=34560000; samesite=lax`;
 }
+
+/**
+ * Gives the keys to what a frame shows: to its window, and not to the frame as an element of this document. A document
+ * that has focused one of its frames goes on naming that one as what has the keys (`activeElement`), also after the
+ * reader has clicked into another frame. Safari lets the keys be given to the window of a frame only when the reader has
+ * pressed something in it before: there the frame is focused until then.
+ */
+export function giveKeys(frame: HTMLIFrameElement): void {
+  const had = document.activeElement;
+  if (had instanceof HTMLElement && had !== frame) had.blur();
+  frame.contentWindow?.focus();
+  if (document.activeElement !== frame) frame.focus({ preventScroll: true });
+}

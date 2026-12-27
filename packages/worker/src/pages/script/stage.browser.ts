@@ -5,7 +5,7 @@
  */
 import { tokenIn } from "../../render/frame/line.browser.ts";
 import { type Arrived, arrived, type FromFrame, type ToFrame } from "../../render/messages.ts";
-import { make } from "../../ui/dom.browser.ts";
+import { giveKeys, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { isSignedOut, reach, sayWhy } from "../../ui/reach.browser.ts";
 import type { Source } from "../papers/items.ts";
@@ -164,7 +164,6 @@ const leadsHere = (one: Element | null): boolean =>
 export function takeKeys(stage: Stage): void {
   stage.when("ready", () => {
     const focused = document.activeElement;
-    if (focused === document.body || focused?.matches("main") || leadsHere(focused))
-      stage.open.frame.focus({ preventScroll: true });
+    if (focused === document.body || focused?.matches("main") || leadsHere(focused)) giveKeys(stage.open.frame);
   });
 }
