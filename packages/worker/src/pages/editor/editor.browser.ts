@@ -310,15 +310,22 @@ export class Editor {
     this.say("saving");
     const late = setTimeout(() => this.say("saving", { words: t.saving, isUrgent: true }), SHORT);
     const title = this.#newTitle;
-    const about = { base_version: this.#sheet.base, merge: true, ...(title !== undefined && { title }) };
-    let answer = await this.#sheet.save(about);
-    for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await this.#sheet.save(about);
+    const answer = await this.#send(title);
     clearTimeout(late);
     this.#isSaving = false;
     this.#saves.ariaBusy = null;
     this.say("saving");
     if (answer?.ok && !isSignedOut(answer)) this.#saved(JSON.parse(answer.text) as Saved, stays, title);
     else this.#refused(answer, stays);
+  }
+
+  /** Saves what stands in the sheet now. The version that it goes back to can be another one at each try. */
+  async #send(title: string | undefined): Promise<Answer | undefined> {
+    const save = () =>
+      this.#sheet.save({ base_version: this.#sheet.base, merge: true, ...(title !== undefined && { title }) });
+    let answer = await save();
+    for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await save();
+    return answer;
   }
 
   /** `title` is the one that went to the site, if it was another one. */

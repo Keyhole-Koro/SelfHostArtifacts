@@ -437,6 +437,46 @@ describe("changing the files together with others", () => {
   });
 });
 
+describe("a save of the files that is tried again", () => {
+  it("names for each file the version that its text is from by then, so that no other change is lost", async () => {
+    mayLog(/409/);
+    const css = (colour: string, margin: string) =>
+      `h1 { color: ${colour} }\n\nbody {}\n\nhr {}\n\np { margin: ${margin} }\n`;
+    const boat = await published("Boat", "<h1>Boat</h1>\n", { files: { "boat.css": css("red", "0") } });
+    const page = await edit(boat);
+    const theirs = { over: boat, base_version: 1, files: { "boat.css": css("green", "0") } };
+    await published("Boat", "<h1>Boat</h1>\n", theirs);
+    // Her first save is put together with theirs: index.html goes back to version 3 now, boat.css still to the first.
+    await rewrite(page, "<h1>My boat</h1>\n");
+    const landed = answered(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await landed;
+    await expect(strip(page)).toHaveText(/^Saved at .*, together with what others have changed\.$/);
+    // The next one is overtaken by another save in the same instant, and she writes in the other file meanwhile.
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("<p>Mast</p>");
+    let overtake = () => {};
+    let isFirst = true;
+    await page.route(/\/edit$/, async (route) => {
+      if (route.request().method() !== "POST" || !isFirst) return route.continue();
+      isFirst = false;
+      await new Promise<void>((done) => (overtake = done));
+      const body = JSON.stringify({ error: "Somebody else saved in the same moment.", current_version: 3 });
+      await route.fulfill({ status: 409, contentType: "application/json", body });
+    });
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await goTo(page, "boat.css");
+    await rewrite(page, css("red", "1em"), "boat.css");
+    const again = answered(page, /\/edit$/, 2);
+    overtake();
+    await again;
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    expect(await stored(boat, "boat.css")).toBe(css("green", "1em"));
+  });
+});
+
 describe("changing the files by finger", () => {
   for (const [size, screen] of Object.entries({ "a phone": PHONE, "a tablet": TABLET }))
     it(`works on ${size}, where every tool and card can be hit and read`, async () => {
