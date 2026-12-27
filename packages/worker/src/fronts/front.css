@@ -398,6 +398,8 @@ td .cell {
   mask-image: linear-gradient(#000 5.1em, transparent);
 }
 .rest > summary {
+  position: relative; /* above the text that it is cut from, which it reaches into */
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 4px;

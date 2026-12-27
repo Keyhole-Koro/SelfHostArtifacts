@@ -46,6 +46,7 @@
 
 /* ---- A value that can be changed: a button that looks like what it says ---- */
 .stands > summary {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -95,6 +96,17 @@
   width: fit-content;
   max-width: calc(100% + 8px);
   margin-block: 0;
+}
+/* For a finger each is 40 px high: the rows among names, and around a value that stands in a line. */
+@media (pointer: coarse) {
+  .props > div:has(.stands, .btn) {
+    min-height: 40px;
+  }
+  .stands > summary::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
 }
 .props .stands > summary > span {
   overflow: hidden;

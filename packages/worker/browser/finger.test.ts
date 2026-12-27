@@ -1,10 +1,12 @@
 /** What a finger meets on a phone and a tablet, on every kind of screen: where things are for it, and how large. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
-import { expect, open, PHONE, TABLET } from "./browser.ts";
+import { signedJson } from "../test/support/helpers.ts";
+import { BROWSER, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { problems } from "./checks.ts";
 import { textOf } from "./page.ts";
-import { dock, left, project, UPRIGHT } from "./project.ts";
-import { type Person, person, published } from "./seed.ts";
+import { dock, finger, left, project, UPRIGHT } from "./project.ts";
+import { agent, issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -196,4 +198,129 @@ describe("the keyboard of a tablet or a phone, in the text of a page", () => {
       expect((await written.textContent())?.replace("X", "")).toBe(low);
       expect(await room(page)).toBeGreaterThan(0);
     });
+});
+
+describe("what a finger presses", () => {
+  /** Says something on a page, as an agent. Returns the comment's id. */
+  const say = async (address: string, body: string, more: { quote?: string; reply_to?: string } = {}) => {
+    const path = `/api/v1/artifacts/${address.slice(3)}/comments`;
+    const answer = (await (await signedJson(await agent(), "POST", path, { body, ...more })).json()) as {
+      comment?: { id: string };
+      id?: string;
+    };
+    return (answer.comment?.id ?? answer.id)!;
+  };
+
+  for (const [size, screen] of [
+    ["a phone", PHONE],
+    ["an upright tablet", UPRIGHT],
+    ["a tablet", TABLET],
+  ] as const)
+    it(`is 40 px wide and high at least, also in what a press has opened: on ${size}`, {
+      timeout: 200_000,
+    }, async () => {
+      mayLog(/40\d/);
+      await project("Wharf", "WHA");
+      const text = "# Boat\n\nThe boat is red. Take the lamp.\n\n- [ ] rope\n- [x] lamp\n";
+      const boat = await published("Boat", text, { project: "Wharf", labels: ["plan"] });
+      const first = await say(boat, "Which red?", { quote: "red" });
+      for (let i = 0; i < 4; i++) await say(boat, `Answer ${i} about the red of the boat.`, { reply_to: first });
+      await say(boat, "A word on the whole page.");
+      const key = await issue("Paint the boat", {
+        project: "Wharf",
+        key: "WHA",
+        body: "- [ ] rope\n",
+        labels: ["Boat"],
+      });
+      await signedJson(await agent(), "POST", `/api/v1/issues/${key}/comments`, { body: "Red is good." });
+      const mark = (page: Page) => inside(page, "Boat").locator("mark.artifact-comment").first();
+      /** Opens the card at the passage, and waits until the site has filled it and it stands in its place. */
+      const openCard = async (page: Page) => {
+        await mark(page).tap();
+        await expect(page.locator(".remark:not([data-coming]) textarea")).toBeInViewport({ ratio: 1 });
+      };
+      const menu = (page: Page) => page.locator(".stands > summary").filter({ visible: true });
+      const missed: string[] = [];
+      for (const [name, path, act] of [
+        ["the card", boat, openCard],
+        [
+          "a menu in the card",
+          boat,
+          (page) => openCard(page).then(() => page.locator(".remark summary").first().tap()),
+        ],
+        [
+          "a menu in the comments",
+          `${boat}?comments=1`,
+          (page) => page.locator(".panel article header summary").first().tap(),
+        ],
+        [
+          "a reply in the comments",
+          `${boat}?comments=1`,
+          (page) => page.locator(".panel .reply > summary").first().tap(),
+        ],
+        ["the labels of a page", `${boat}?about=1`, (page) => page.locator(".panel .stands > summary").first().tap()],
+        ["the state of an issue", `/issues/${key}`, (page) => menu(page).first().tap()],
+        ["the labels of an issue", `/issues/${key}`, (page) => menu(page).last().tap()],
+        [
+          "a menu of a comment on an issue",
+          `/issues/${key}`,
+          (page) => page.locator("article.comment header summary").first().tap(),
+        ],
+        [
+          "a reply on an issue",
+          `/issues/${key}`,
+          (page) => page.locator("article.comment .reply > summary").first().tap(),
+        ],
+        ["an issue beside its list", `/p/Wharf/issues?open=${key}`, (page) => menu(page).first().tap()],
+        ["a menu of the editor", `${boat}/edit`, (page) => page.locator(".tools summary").first().tap()],
+      ] as [string, string, (page: Page) => Promise<void>][]) {
+        const page = await open(path, mika, screen);
+        await act(page);
+        const found = (await problems(page, { byFinger: true })).filter((one) => one.includes("a finger"));
+        missed.push(...found.map((one) => `${name}: ${one}`));
+        await page.context().close();
+      }
+      expect(missed).toEqual([]);
+    });
+});
+
+describe("a sheet on a phone", () => {
+  it("is pulled by a finger that comes down just above it, on what is shaded, as by its upper edge", async () => {
+    const boat = await published("Boat", "# Boat\n\nIt is red.");
+    const page = await open(`${boat}?about=1`, mika, PHONE);
+    const sheet = page.locator(".panel.sheet");
+    await expect(sheet).toBeInViewport();
+    const top = async () => (await sheet.boundingBox())!.y;
+    /** Comes down so far above the sheet, in its middle, and goes down by so much. */
+    const pull = async (above: number, down: number) => {
+      const from = { x: 195, y: (await top()) - above };
+      const to = { x: 195, y: from.y + down };
+      if (BROWSER === "chromium") {
+        const hand = await finger(page);
+        await hand.put(from);
+        await hand.move(from, to);
+        await hand.lift();
+      } else {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 8 });
+        await page.mouse.up();
+      }
+    };
+    const at = await top();
+    // A little: it comes back, and is not closed by what the finger was on.
+    await pull(8, 40);
+    await page.waitForTimeout(300);
+    await expect(sheet).toBeInViewport();
+    expect(await top()).toBe(at);
+    await expect(page).toHaveURL(/about=1/);
+    // Far above it the shade is only what closes: nothing follows the finger there.
+    await pull(60, 5);
+    await expect(sheet).toBeHidden();
+    await page.goto(`${boat}?about=1`);
+    await expect(sheet).toBeInViewport();
+    await pull(8, 220);
+    await expect(sheet).toBeHidden();
+    await expect(page).not.toHaveURL(/about=1/);
+  });
 });

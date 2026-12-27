@@ -282,6 +282,12 @@
   .remark.sheet > header {
     touch-action: none;
   }
+  /* Nothing is shaded above this sheet: its grip itself reaches a little over the page, 40 px for a finger. */
+  .remark.sheet > .grab::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 0;
+  }
   .remark[data-coming] {
     min-height: 199px;
   }
@@ -543,6 +549,17 @@
   content: "";
   position: absolute;
   inset: -5px 0 -6px;
+}
+/* A finger has 40 px of it, also where it is one short word. It stands a little lower for that: what the line above it
+   has around its time ends where this begins. */
+@media (pointer: coarse) {
+  .passage {
+    margin-top: 17px;
+  }
+  .passage::after {
+    inset: -9px 0;
+    min-width: 40px;
+  }
 }
 .quoting:not(:empty) {
   display: flex;

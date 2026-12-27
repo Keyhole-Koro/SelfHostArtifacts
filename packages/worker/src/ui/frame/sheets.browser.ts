@@ -139,10 +139,30 @@ function cover(): void {
   if (isLost() && !document.querySelector("[autofocus]")) focusOn(document.querySelector("main"));
 }
 
+/** So far above a sheet, a finger that comes down on what is shaded has the sheet by its upper edge too. */
+const ABOVE = 16;
+
+/**
+ * The grip of a sheet that a press has taken: the grip itself, or the shade just above it. A finger that aims at the
+ * upper edge of a sheet comes down a little above it as often as on it, and the grip is no 40 px high. A press there
+ * closes the sheet anyway, which is what the shade is for.
+ */
+function gripAt(event: PointerEvent): HTMLAnchorElement | undefined {
+  const pressed = elementOf(event.target);
+  const grip = pressed?.closest<HTMLAnchorElement>(".grab");
+  if (grip || !pressed?.matches(".shade")) return grip ?? undefined;
+  return all<HTMLAnchorElement>(".sheet > .grab").find((one) => {
+    const { top } = one.parentElement!.getBoundingClientRect();
+    const { left, right, width } = one.getBoundingClientRect();
+    const above = top - event.clientY;
+    return width > 0 && above > 0 && above <= ABOVE && event.clientX >= left && event.clientX <= right;
+  });
+}
+
 /** A sheet that is pulled at its upper edge: down, and where it has two heights, up (pulled.browser.ts). */
 let pull: { sheet: HTMLElement; grab: HTMLAnchorElement; finger: number; from: number; down: number } | undefined;
 document.addEventListener("pointerdown", (event) => {
-  const grab = elementOf(event.target)?.closest<HTMLAnchorElement>(".grab");
+  const grab = gripAt(event);
   if (!grab || pull) return;
   grab.setPointerCapture(event.pointerId);
   pull = { sheet: grab.closest<HTMLElement>(".sheet")!, grab, finger: event.pointerId, from: event.clientY, down: 0 };

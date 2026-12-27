@@ -112,6 +112,11 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   and the last one was cut at the edge.
 - The board of a phone is at the column that you were looking at after the phone was turned on its side and back. It
   came back one column off.
+- Everything a finger presses is at least 40 px high and wide on a phone and a tablet, on every screen. Smaller were:
+  the quoted passage in the comments (22 px, the only way from there to its place in the page), the time of a
+  comment, the project's name and the steps beside it in the header of a tablet, the menus of state, priority and
+  labels, "Read on" and other folds, the boxes of a task list, and the grip of a sheet. A sheet can now be pulled by
+  a finger that comes down just above it.
 - The arrow keys go from row to row in the tree of pages and in the lists of issues and pages, Home and End to the
   first and the last row. Enter opens the row and the keys stay in the list, so the next arrow goes on.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and

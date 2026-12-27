@@ -54,8 +54,8 @@
 .comment > header > a {
   position: relative; /* above the text, for a finger, also where that is cut (.rest) */
   z-index: 1;
-  margin: -8px -6px;
-  padding: 8px 6px;
+  margin: -10px -8px;
+  padding: 10px 8px;
 }
 /* What can be done with it stands at the end of the line with its name. */
 .comment > header > .menu {
@@ -73,6 +73,10 @@
 }
 .comment > header:has(> .menu) ~ .reply > summary {
   right: 30px;
+}
+/* The menu begins where it ends: what it has around it for a finger is not on that side. */
+.comment > header:has(> .menu) ~ .reply > summary::after {
+  right: 0;
 }
 .comment > .reply[open] > summary {
   color: var(--ink);
