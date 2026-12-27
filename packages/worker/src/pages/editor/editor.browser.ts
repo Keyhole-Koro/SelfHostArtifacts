@@ -20,7 +20,7 @@ import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
 import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
 import { type Line, Strip } from "../script/strip.browser.ts";
-import { type Begun, begunAt, forgetBegun, sayGone, sayStays, takeAway } from "./begun.browser.ts";
+import { type Begun, begunAt, forgetBegun, sayGone, sayStays, stillBegun, takeAway } from "./begun.browser.ts";
 import { type Draft, draftAt, dropDraft, keepDraft, tellDrafts } from "./drafts.browser.ts";
 import { EDIT_WORDS } from "./words.ts";
 
@@ -269,6 +269,7 @@ export class Editor {
 
   async #beat(): Promise<void> {
     clearTimeout(this.#beating);
+    if (this.#begun) stillBegun(this.#begun);
     const answer = await post(this.#presence, (token) => ({ headers: { "x-csrf": token } }));
     if (this.over.aborted) return;
     let every = BEAT;
@@ -487,6 +488,7 @@ export class Editor {
   #left(): void {
     this.#keep();
     clearTimeout(this.#beating);
+    if (this.#begun) stillBegun(this.#begun);
     void reach(this.#presence, {
       method: "delete",
       headers: { "x-csrf": find<HTMLInputElement>('[name="csrf"]', this.#form).value },

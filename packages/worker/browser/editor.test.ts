@@ -602,9 +602,13 @@ describe("what somebody has written and not saved", () => {
 
 describe("a page that was just begun", () => {
   /** Begins it from the list of the project's pages, as far as its editor. */
-  async function beginPage(called: string): Promise<Page> {
+  async function beginPage(called: string, withClock = false): Promise<Page> {
     await published("Guide", "Start here.\n", { project: "Harbor" });
-    const page = await open("/new?project=Harbor", mika);
+    const page = await open(withClock ? "about:blank" : "/new?project=Harbor", mika);
+    if (withClock) {
+      await page.clock.install();
+      await page.goto("/new?project=Harbor");
+    }
     await page.getByLabel("Title").fill(called);
     await page.keyboard.press("Enter");
     await expect(textOf(page)).toBeVisible();
@@ -647,6 +651,60 @@ describe("a page that was just begun", () => {
     await said(page).getByRole("button", { name: "Move it to the trash" }).click();
     await expect(said(page)).toContainText("“Later” was never saved: it is in the trash.");
     await expect(list(page)).not.toContainText("Later");
+  });
+
+  /** Time passes, for the site, which runs in this process, and for the window. */
+  async function later(page: Page, ms = 2 * 3_600_000): Promise<void> {
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + ms });
+    await page.clock.fastForward(ms);
+  }
+
+  it("is a page like any other for whoever comes back to it hours later in the same window: Cancel leaves it", async () => {
+    const page = await beginPage("Specs", true);
+    const specs = new URL(page.url()).pathname.replace(/\/edit$/, "");
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(said(page)).toContainText("“Specs” stays as it was begun.");
+    await later(page);
+    await list(page).getByRole("link", { name: "Specs" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Edit" }).click();
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(specs);
+    await expect(inside(page, "Specs").getByRole("heading", { name: "Specs" })).toBeVisible();
+    await expect(page.getByText("was never saved: it is in the trash")).toHaveCount(0);
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(list(page)).toContainText("Specs");
+  });
+
+  it("is one for whoever comes back hours later to what they wrote in it, too: Cancel drops only that", async () => {
+    const page = await beginPage("Specs", true);
+    const specs = new URL(page.url()).pathname.replace(/\/edit$/, "");
+    await page.keyboard.type("Bread.");
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(said(page)).toContainText("What you wrote in “Specs” is kept on this device.");
+    await later(page);
+    await page.goto(`${specs}/edit`);
+    await expect(textOf(page)).toHaveText("SpecsBread.");
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(specs);
+    await expect(said(page)).toContainText("Dropped");
+    await expect(page.getByText("was never saved: it is in the trash")).toHaveCount(0);
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(list(page)).toContainText("Specs");
+  });
+
+  it("is still known as begun when its editor is loaded anew, however long one has been in it", async () => {
+    const page = await beginPage("Nets");
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 300_000 }); // the site does not say so any more
+    // What the window knows of it is from the minutes before, too. (Its clock would jump once more when it loads.)
+    await page.evaluate(() => {
+      for (const [name, value] of Object.entries(sessionStorage))
+        if (name.startsWith("begun:")) sessionStorage.setItem(name, JSON.stringify({ ...JSON.parse(value), until: 1 }));
+    });
+    await page.reload();
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(said(page)).toContainText("“Nets” was never saved: it is in the trash.");
   });
 
   it("is a page like any other once it is saved", async () => {

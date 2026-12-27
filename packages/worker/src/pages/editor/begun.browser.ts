@@ -28,22 +28,45 @@ export interface Begun {
 const nameOf = (page: string): string => `begun:${page}`;
 
 /**
+ * So long after its editor was open last, this window still knows a page as just begun: long enough to load the screen
+ * anew, or to come back from a look elsewhere. Whoever opens it hours later, to look at it, gives up nothing with Cancel.
+ */
+const JUST = 60_000;
+
+type Known = Pick<Begun, "list" | "mayRemove">;
+
+function note(page: string, { list, mayRemove }: Known): void {
+  keep(nameOf(page), JSON.stringify({ list, mayRemove, until: Date.now() + JUST }), "sessionStorage");
+}
+function known(page: string): Known | undefined {
+  const name = nameOf(page);
+  try {
+    const { list, mayRemove, until } = JSON.parse(kept(name, "sessionStorage") ?? "{}");
+    if (until > Date.now()) return { list: String(list), mayRemove: mayRemove === true };
+  } catch {
+    // It is not ours.
+  }
+  keep(name, null, "sessionStorage");
+  return undefined;
+}
+
+/**
  * What the server has said at the link that gives up (screens/edit.ts), or what this window knows from before: the address
  * says it only once, and the screen may be loaded anew.
  */
 export function begunAt(page: string, link: HTMLElement | null): Omit<Begun, "title"> | undefined {
   const { fresh, mayRemove } = link?.dataset ?? {};
-  if (fresh !== undefined)
-    keep(nameOf(page), JSON.stringify({ list: fresh, mayRemove: mayRemove !== undefined }), "sessionStorage");
-  try {
-    const known = JSON.parse(kept(nameOf(page), "sessionStorage") ?? "null") as Omit<Begun, "page" | "title"> | null;
-    return known ? { page, list: String(known.list), mayRemove: known.mayRemove === true } : undefined;
-  } catch {
-    return undefined;
-  }
+  if (fresh !== undefined) note(page, { list: fresh, mayRemove: mayRemove !== undefined });
+  const now = known(page);
+  return now && { page, ...now };
 }
 
-/** It is saved, and a page like any other from now on. */
+/** Its editor is still open, or was until now, however long ago it was begun. */
+export function stillBegun({ page, ...now }: Omit<Begun, "title">): void {
+  note(page, now);
+}
+
+/** It is saved, or they were told that it stays: a page like any other from now on. */
 export function forgetBegun(page: string): void {
   keep(nameOf(page), null, "sessionStorage");
 }
@@ -70,8 +93,12 @@ export function sayGone(begun: Begun, before: () => void = () => {}): void {
   say(t.neverSaved(begun.title), make("button", { type: "button", onclick: undo }, t.undo));
 }
 
-/** Says, on the screen that one has gone to, that it is still there, with the way to take it away. */
+/**
+ * Says, on the screen that one has gone to, that it is still there, with the way to take it away. From here on it stays:
+ * Cancel in its editor only leaves that.
+ */
 export function sayStays(begun: Begun): void {
+  forgetBegun(begun.page);
   const remove = async () => {
     if (!(await takeAway(begun))) return;
     // The screen may list it. It says that it is gone once it shows that.

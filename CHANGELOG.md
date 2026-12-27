@@ -101,7 +101,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     saved."), and nothing claims afterwards that there is something unsaved to go on with. If it could not be saved, what
     was written is kept, with a button to go on writing.
   - Cancel in a page that was begun a moment ago and never saved moves it to the trash again, and says so, with Undo.
-    Whoever only goes elsewhere is told that the page stays, with a button to move it to the trash.
+    Whoever only goes elsewhere is told that the page stays, with a button to move it to the trash. From then on, and
+    for whoever comes back to it later, Cancel is the plain Cancel: the page stays.
   - Edit opens the text at the line that you were reading, and the page comes back at the line where you wrote, after
     Save, Cancel and Back. "Go on writing" goes on behind the last letter.
   - With Japanese input on, the wide signs begin what the narrow ones do (`ー`, `１。`, `［　］`, `＃`, `＞`), once the
