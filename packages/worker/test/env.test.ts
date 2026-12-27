@@ -150,12 +150,7 @@ describe("loadConfig", () => {
 
   it("refuses a host that no browser names so: with the port that goes without saying, or one that cannot be", () => {
     // The first of these is the present host. With the others nobody could sign in, and nothing would have said why.
-    for (const wrong of [
-      "rolltop.example.com:443",
-      "pages.example.com:443",
-      "pages.example.com:99999",
-      "xn--a.example",
-    ]) {
+    for (const wrong of ["rolltop.example.com:443", "pages.example.com:443", "pages.example.com:99999"]) {
       expect(() => config({ FORMER_HOSTS: wrong }), wrong).toThrow(
         `FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`,
       );

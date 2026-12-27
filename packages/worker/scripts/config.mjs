@@ -4,6 +4,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { domainToUnicode } from "node:url";
 
 export const LOCAL = "wrangler.local.toml";
 /** The Vectorize index for search by meaning: bge-m3 vectors, compared by cosine. */
@@ -11,8 +12,10 @@ export const VECTOR_INDEX = "artifacts-pages";
 export const VECTOR_DIMENSIONS = 1024;
 
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
-/** Whether it is a hostname, as it can be a custom domain, and one that a browser takes: not every xn--… is a name. */
-export const isHost = (name) => HOST.test(name) && URL.canParse(`https://${name}`);
+// Not every xn--… is a name. Node 22 and 24 have nothing for one that is none, and Node 26 gives it back as it is.
+const readable = (label) => !label.startsWith("xn--") || !["", label].includes(domainToUnicode(label));
+/** Whether it is a hostname, as it can be a custom domain, and one that a browser takes. */
+export const isHost = (name) => HOST.test(name) && URL.canParse(`https://${name}`) && name.split(".").every(readable);
 
 /** The hostnames in a text that has commas between them, as FORMER_HOSTS and the Worker have it. */
 export const hostsIn = (text = "") => [
