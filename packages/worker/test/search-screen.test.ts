@@ -52,15 +52,20 @@ describe("the screen of the search", () => {
   it("shows what a text says there, and not how that is written", async () => {
     const chart = await page("Harbor", "Chart");
     const list = "- [ ] Ask **the keeper**\n\n| Light | Height |\n|---|--:|\n| North | 40 m |";
+    // The address of the link has what is looked for, too: "40", and "keeper" in another way of writing.
     await page("Harbor", "Lights", {
-      text: `See [the chart](/a/${chart}) of the shoals.\n\n${"The tide is high. ".repeat(2)}\n${list}`,
+      text: `See [the chart](/a/${chart}#40-KEEPER) of the shoals.\n\n${"The tide is high. ".repeat(2)}\n${list}`,
     });
     await issue("Harbor", "Mend the lamp", { body: `# Goal\n\n${list}` });
     const says = wordsOf(await find("keeper"));
     expect(says).toContain("Mend the lamp Harbor HAR-2 Not begun Goal Ask the keeper Light Height North 40 m");
     // Both ways of looking: with the index, and for a word that is too short for it.
-    for (const words of ["keeper", "40"])
-      expect(wordsOf(await find(words))).toMatch(/Lights Harbor …[^-[|]*Ask the keeper Light Height North 4/);
+    for (const words of ["keeper", "40"]) {
+      const found = await find(words);
+      expect(wordsOf(found)).toMatch(/Lights Harbor [^-[|]*Ask the keeper Light Height Nor/);
+      // The excerpt is of where the text says the word, and has it marked: not of where an address has it.
+      expect(marked(found.slice(found.indexOf("Lights")))).toEqual([words]);
+    }
     expect(wordsOf(await find("shoals"))).not.toContain(chart.slice(-4));
     expect(wordsOf(await find("of"))).not.toContain(chart.slice(-4));
   });

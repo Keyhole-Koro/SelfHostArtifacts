@@ -249,13 +249,37 @@ export function offerPages(
   return all(db, toShow ? near : sql`${near} union all ${elsewhere} limit ${OFFERED}`);
 }
 
+const inPattern = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** `text` with these words marked, in capitals or not. One that is a part of another one is marked in it once more. */
 export const markAll = (text: string, words: readonly string[]): string =>
   words.reduce(
-    (marked, word) =>
-      marked.replace(
-        new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
-        (match) => `${MARK_START}${match}${MARK_END}`,
-      ),
+    (marked, word) => marked.replace(new RegExp(inPattern(word), "gi"), (match) => `${MARK_START}${match}${MARK_END}`),
     text,
   );
+
+/** So often a text is looked at for a place that shows. */
+const PLACES = 200;
+
+/**
+ * An excerpt of `text` around the first of these words that `shows` in it, with the words marked. A text has its words
+ * as they were written, and what is written is not all read: the address of a link is not. None if no place shows.
+ */
+export function excerptAt(
+  text: string,
+  words: readonly string[],
+  shows: (excerpt: string) => boolean,
+): string | undefined {
+  if (words.length === 0) return undefined;
+  let places = 0;
+  for (const { index } of text.matchAll(new RegExp(words.map(inPattern).join("|"), "gi"))) {
+    if (places++ === PLACES) break;
+    const before = Math.max(0, index - 60);
+    // Not from the middle of a sign that takes two places. And 160 signs, as the index cuts them.
+    const from = /[\udc00-\udfff]/.test(text.charAt(before)) ? before + 1 : before;
+    const cut = [...text.slice(from, from + 320)].slice(0, 160).join("");
+    const excerpt = markAll(`${from > 0 ? "…" : ""}${cut}`, words);
+    if (shows(excerpt)) return excerpt;
+  }
+  return undefined;
+}

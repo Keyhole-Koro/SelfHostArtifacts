@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import type { Env } from "../../core/env.ts";
+import { all, among, sql } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { type IssueHit, searchIssues } from "../../issues/search.ts";
 import { plainText } from "../../render/markdown.ts";
@@ -12,7 +13,7 @@ import { projectSign } from "../../ui/looks.ts";
 import { findField, more, row, time, title } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
-import { type HybridHit, MARK_END, MARK_START, search, splitLabels } from "../search.ts";
+import { excerptAt, type HybridHit, MARK_END, MARK_START, search, splitLabels, wordsOf } from "../search.ts";
 import { SEARCH_WORDS } from "../search-words.ts";
 import { type OpenedPage, openedQuery } from "../visits.ts";
 
@@ -52,10 +53,33 @@ async function find(work: Work, env: Env, words: string): Promise<Found> {
   // Issues have labels of their own: one looks for those in their list.
   const isForPages = splitLabels(words).labels.length > 0;
   const [pages, issues] = await Promise.all([
-    search(env, work.actor, words, PAGES),
+    search(env, work.actor, words, PAGES).then((hits) => cutWhereRead(work, hits, words)),
     isForPages ? [] : searchIssues(work, words, ISSUES + 1),
   ]);
   return { pages, issues };
+}
+
+/** So many excerpts are cut anew for one screen. */
+const CUT_ANEW = 20;
+
+/** Whether an excerpt shows one of the words that were looked for, to whoever reads it. */
+const shows = (snippet: string): boolean => plainText(snippet).includes(MARK_START);
+
+/**
+ * An excerpt is cut where the words are written, and that may be in the address of a link, which nobody reads: such an
+ * excerpt says something else, and none of the words. It is cut anew where the text says them, if it does.
+ */
+async function cutWhereRead(work: Work, hits: HybridHit[], query: string): Promise<HybridHit[]> {
+  const unseen = hits.filter(({ snippet }) => snippet.includes(MARK_START) && !shows(snippet)).slice(0, CUT_ANEW);
+  if (unseen.length === 0) return hits;
+  const ids = unseen.map(({ id }) => id);
+  const texts = await all(
+    work.db,
+    sql<{ id: string; body: string }>`select id, body from page_text where id in ${among(ids)}`,
+  );
+  const words = wordsOf(splitLabels(query).rest);
+  const anew = new Map(texts.map(({ id, body }) => [id, excerptAt(body, words, shows)]));
+  return hits.map((hit) => ({ ...hit, snippet: (ids.includes(hit.id) && anew.get(hit.id)) || hit.snippet }));
 }
 
 function drawFound({ pages, issues }: Found, words: string, screen: Screen, projects: readonly RailProject[]): Piece {
