@@ -51,6 +51,20 @@ describe("an issue", () => {
     await expect(page.getByRole("strong")).toHaveText("blue");
   });
 
+  it("takes the keys on from its title before the script of issues is there", async () => {
+    await issue("Grease the lock");
+    const page = await open("/p/Harbor/issues", mika);
+    const arrive = await hold(page, /\/assets\/issue/);
+    await page.getByRole("link", { name: "New issue" }).press("Enter");
+    const title = page.getByRole("textbox", { name: "Title" });
+    await expect(title).toBeFocused();
+    await page.keyboard.type("Oil the hinges");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Description" })).toBeFocused();
+    await expect(title).toHaveValue("Oil the hinges");
+    arrive();
+  });
+
   it("is followed by the next one with the same key, from its own screen", async () => {
     const page = await see("Scrub the hull");
     await page.keyboard.press("c");

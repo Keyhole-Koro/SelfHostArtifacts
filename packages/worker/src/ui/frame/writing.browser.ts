@@ -2,7 +2,7 @@
  * What one writes. It is kept on this device until it has arrived (drafts.browser.ts), for one may look at something else
  * meanwhile, the network may be gone or the session over.
  */
-import { all, type Field, isConverting, on } from "../dom.browser.ts";
+import { all, type Field, find, isConverting, on } from "../dom.browser.ts";
 import { followDrafts, forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
 import { keepTicks } from "./menus.browser.ts";
@@ -118,3 +118,13 @@ export function writeOn(): void {
   restoreDrafts(document);
   fitAll(document);
 }
+
+/**
+ * The title of an issue is one line, however many it takes on a phone: Enter goes on to the text. This is here and not
+ * with the issues, whose script may still be on its way when somebody writes in the first screen that needs it.
+ */
+on("keydown", "textarea.title", (title: HTMLTextAreaElement, event) => {
+  if (event.key !== "Enter" || isConverting(event) || event.metaKey || event.ctrlKey) return;
+  event.preventDefault();
+  find("textarea[name=body]", title.form!).focus();
+});

@@ -178,13 +178,6 @@ on("focusin", "[data-options]", async (field: HTMLInputElement) => {
   list.replaceChildren(...others.map(({ key, title }) => new Option("", `${key} ${title}`)));
 });
 
-/** A title is one line, however many it takes on a phone. */
-on("keydown", "textarea.title", (title: HTMLTextAreaElement, event) => {
-  if (event.key !== "Enter" || isConverting(event) || event.metaKey || event.ctrlKey) return;
-  event.preventDefault();
-  find("textarea[name=body]", title.form!).focus();
-});
-
 /** The labels of a new issue: the button that opens them says which are picked. */
 on("input", ".choose .labels", (labels: HTMLElement) => {
   const picked = all<HTMLInputElement>("input", labels).filter(({ type, checked, value }) =>
