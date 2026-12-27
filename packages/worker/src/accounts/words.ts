@@ -284,6 +284,8 @@ export const COMPUTER_WORDS = inLanguages({
     knows: (sources: string) => `It knows the secret of ${sources}: connect GitHub again afterwards.`,
     deck: "Agent Deck",
     takeOff: "Take off",
+    /** Which one, for whoever hears the button and does not see what it stands beside. */
+    theDeckOf: (name: string) => `the Deck of ${name}`,
     takesOff: (name: string) =>
       `“Start in Agent Deck” on an issue will not offer ${name} any more, until its Deck tells its address again, as it does when it starts.`,
     did: {
@@ -308,6 +310,7 @@ export const COMPUTER_WORDS = inLanguages({
     knows: (sources: string) => `GitHubの${sources}のSecretを知っているので、外したあとでつなぎ直してください。`,
     deck: "Agent Deck",
     takeOff: "Deckを外す",
+    theDeckOf: (name) => `（${name}）`,
     takesOff: (name: string) =>
       `課題の「Agent Deck で始める」に、${name}が出なくなります。${name}のDeckが次に起動してアドレスを知らせると、また出ます。`,
     did: {

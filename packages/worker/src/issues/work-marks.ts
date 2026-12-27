@@ -33,7 +33,8 @@ export function workMark(work: readonly IssueWork[], { lang, clock }: Words): Pi
     others.length > 0 &&
     work.map((one) => (one.stale ? t.saysSilent(one.computer) : t.says[one.state](one.computer))).join("\n");
   return html`<span class="at-work ${standing(first)}"${attributes({ title: all })}><i aria-hidden="true"></i>${says}${
-    others.length > 0 && html` <span class="n">${t.more(others.length)}</span>`
+    // The number stays with the last word of the mark: alone on a line it would say nothing.
+    others.length > 0 && html`\u00a0<span class="n">${t.more(others.length)}</span>`
   }</span>`;
 }
 
@@ -67,7 +68,7 @@ export const workPlace = (key: string, inner: Piece): Html =>
 
 /**
  * One conversation: what it is called, where it runs, and how it stands since when. With the address of its Deck it is the
- * way into it. Whoever is not told what it is called (work.ts) reads the computer in its place.
+ * way into it, as long as it is heard of. Whoever is not told what it is called (work.ts) reads the computer in its place.
  */
 function conversation(one: IssueWork, { lang, clock }: Words): Html {
   const t = WORK_WORDS[lang];
@@ -80,7 +81,8 @@ function conversation(one: IssueWork, { lang, clock }: Words): Html {
   const says = html`<span class="t">${title(called)}${
     where.length > 0 && html`<small>${where.map((word) => html`<span>${word}</span>`)}</small>`
   }<small><span class="at-work ${standing(one)}"><i aria-hidden="true"></i>${stands}</span></small></span>`;
-  return one.url
+  // Of one that has gone silent, the computer sleeps or the Deck does not run: the way into it would lead nowhere.
+  return one.url && !one.stale
     ? html`<a class="row" href="${one.url}"${OUT} title="${t.opens}"><span class="ic">${icon("out", 18)}</span>${says}</a>`
     : html`<div class="row"><span class="ic">${icon("chat", 18)}</span>${says}</div>`;
 }

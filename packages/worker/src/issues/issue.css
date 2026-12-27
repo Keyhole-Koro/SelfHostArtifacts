@@ -383,7 +383,10 @@ small:has(> .marks:empty:only-child) {
   display: none;
 }
 /* Who asks is loud, who waits is plain, who works is as quiet as what stands beside it, and the rest has no light on. */
+/* What only a screen reader says of it stays in it: by itself it would stand outside a board that is scrolled sideways,
+   and make the whole screen that wide. */
 .at-work {
+  position: relative;
   color: var(--ink-2);
 }
 .at-work > i {
@@ -431,9 +434,28 @@ td .cell > .marks {
   color: var(--ink-3);
 }
 .work-all .start {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .work-all .part > .more,
 .work-all .part > .menu {
   margin-top: 2px;
+}
+/* The question of a menu in it is one of a menu, wherever that stands. */
+.work-all .pop h3 {
+  display: block;
+  font-weight: 600;
+}
+/* A branch is one long word. */
+.work-all .row small {
+  overflow-wrap: anywhere;
+}
+/* The menu of the computers opens under its button, which stands at the left, and is no wider than what holds it. */
+.work-all .menu {
+  width: fit-content;
+  max-width: 100%;
+}
+.work-all .pop {
+  left: 0;
+  right: auto;
+  max-width: calc(100vw - 40px);
 }

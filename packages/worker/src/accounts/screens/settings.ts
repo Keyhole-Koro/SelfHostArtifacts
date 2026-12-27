@@ -131,7 +131,7 @@ function computer(
     deck &&
     html`<div class="deck-of"><span>${t.deck}</span><span class="its"><code>${deck}</code>${sure(screen, {
       does: t.takeOff,
-      to: name,
+      to: t.theDeckOf(name),
       says: t.takesOff(name),
       action: `/settings/devices/${id}/deck/remove`,
     })}</span></div>`;

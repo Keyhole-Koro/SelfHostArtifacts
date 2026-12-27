@@ -74,6 +74,14 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 
   await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
   await issue("Count whales", { state: "backlog", parent: key });
+  // Conversations with agents work on them: one asks, with a long name on a long branch, and one lies idle elsewhere.
+  const sail = await issue(`Splice the ropes of ${long}`, { state: "todo" });
+  const deck = "https://deck.example.com";
+  const told = { name: `What ${long} said of it`, agent: "claude", branch: `fix/${long.replaceAll(" ", "-")}`, deck };
+  await send("POST", `/issues/${key}/work`, { session: "claude:boat", state: "asking", ...told });
+  await send("POST", `/issues/${sail}/work`, { session: "claude:sail", state: "waiting", ...told });
+  await send("POST", `/issues/${sail}/work`, { session: "codex:sail", state: "idle", agent: "codex" });
+  await send("POST", "/issues/deck", { url: deck });
   for (const body of [`Red is ${long}.\n\n`.repeat(12), `Blue is ${long}.`])
     await send("POST", `/issues/${key}/comments`, { body });
   await issue("Light the lamp", { project: "Lantern", key: "LAN" });

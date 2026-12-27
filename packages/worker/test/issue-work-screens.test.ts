@@ -213,6 +213,11 @@ describe("an issue", () => {
     expect(rope.match(/<a [^>]*>/g)).toHaveLength(1);
     expect(rope).toContain(`href="${DECK}/#s=claude%3Arope"`);
     expect(await onIssue("Count the boats")).not.toContain("<a ");
+    // Nor does one of which nothing was heard for long: its computer sleeps, or its Deck does not run.
+    await decks({ none: agent });
+    const nets = await onIssue("Mend the nets");
+    expect(wordsOf(` >${nets}`)).toMatch(/^Conversations at work Nets tower No word since/);
+    expect(nets).not.toContain("<a ");
   });
 
   it("names them when it is done too, though no list does", async () => {
@@ -302,9 +307,11 @@ describe("the computers in the settings", () => {
     expect(wordsOf(` >${before["laptop"]}`)).toMatch(
       /^laptop Connected \S+ Last used \S+ Agent Deck https:\/\/deck.example.com Take off/,
     );
-    expect(wordsOf(` >${before["lost"]}`)).toContain("Agent Deck http://desk.example:7844 Take off");
+    expect(wordsOf(` >${before["lost"]}`)).toContain("Agent Deck http://desk.example:7844 Take off the Deck of lost");
     expect(wordsOf(` >${before["desk"]}`)).not.toContain("Agent Deck");
-    expect(wordsOf(` >${(await computers("ja"))["lost"]}`)).toContain("Agent Deck http://desk.example:7844 Deckを外す");
+    expect(wordsOf(` >${(await computers("ja"))["lost"]}`)).toContain(
+      "Agent Deck http://desk.example:7844 Deckを外す （lost）",
+    );
     // It is asked about first: no button here brings the address back, only the Deck itself.
     expect(wordsOf(` >${before["lost"]}`)).toContain("will not offer lost any more");
 
