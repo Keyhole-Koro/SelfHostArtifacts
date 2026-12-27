@@ -1,5 +1,16 @@
 import { describe, expect, it } from "@rolltop/testing";
-import { inAddress, pathOfPage, pdfFileOf, pdfOfLink, pdfPageOf, targetOf } from "../src/render/links.ts";
+import {
+  inAddress,
+  pathOfPage,
+  pdfFileOf,
+  pdfHash,
+  pdfOfLink,
+  pdfPageOf,
+  pdfPlaceIn,
+  pdfScreen,
+  pdfZoom,
+  targetOf,
+} from "../src/render/links.ts";
 
 describe("which PDF a link or a #file= names", () => {
   it("takes a relative path to a .pdf of the page", () => {
@@ -62,6 +73,47 @@ describe("which PDF a link or a #file= names", () => {
       "a.pdf#12",
     ])
       expect(page(none), none).toBeUndefined();
+  });
+});
+
+describe("where a PDF is read", () => {
+  it("is said in the address of its screen, as the addresses of PDFs say it", () => {
+    const place = { page: 12, zoom: "150,0,640" };
+    expect(pdfHash("plans/main sail.pdf", place)).toBe("#file=plans%2Fmain%20sail.pdf&page=12&zoom=150,0,640");
+    expect(pdfScreen("/c/tok/", { pdf: "a.pdf", ...place })).toBe(
+      "/c/tok/!artifact/pdf.html#file=a.pdf&page=12&zoom=150,0,640",
+    );
+    expect(pdfScreen("/c/tok/", { pdf: "a.pdf", page: 3 })).toBe("/c/tok/!artifact/pdf.html#file=a.pdf&page=3");
+    expect(pdfScreen("/c/tok/", { pdf: "a.pdf" })).toBe("/c/tok/!artifact/pdf.html#file=a.pdf");
+    expect(pdfPlaceIn(pdfHash("a.pdf", place))).toEqual(place);
+    expect(pdfPlaceIn("#page=2&zoom=page-width,-18,792")).toEqual({ page: 2, zoom: "page-width,-18,792" });
+    expect(pdfPlaceIn("#file=a.pdf")).toEqual({ page: undefined, zoom: undefined });
+  });
+
+  it("takes a size and a point of the page, and nothing else", () => {
+    for (const ok of ["page-width,0,0", "page-width,-18,792", "10,0,0", "75.5,3,-4", "133.33,120,999999", "2500,0,0"])
+      expect(pdfZoom(ok), ok).toBe(ok);
+    const refused: unknown[] = [
+      "",
+      "150",
+      "150,0",
+      "150,0,640,1",
+      "auto,0,0",
+      "page-fit,0,0",
+      "0,0,0",
+      "9.99,0,0",
+      "2501,0,0",
+      "1e3,0,0",
+      "150,0.5,640",
+      "150,0,1000000",
+      "150, 0, 640",
+      "150,0,640&file=b.pdf",
+      150,
+      null,
+      undefined,
+      ["150", "0", "640"],
+    ];
+    for (const bad of refused) expect(pdfZoom(bad), JSON.stringify(bad)).toBeUndefined();
   });
 });
 

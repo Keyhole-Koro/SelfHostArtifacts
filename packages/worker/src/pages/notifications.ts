@@ -38,14 +38,40 @@ export const UNREAD = sql`(select count(*) from
     join activity v on v.id = n.activity_id join artifacts a on a.id = v.artifact_id
     where a.deleted_at is null and ${seesIt})`;
 
-/** Marks one of them read, or all. */
-export async function markRead(reader: Reader, id?: string): Promise<void> {
+/** Marks one of them read. */
+export async function markRead(reader: Reader, id: string): Promise<void> {
   await run(
     reader.db,
     sql`update notifications as n set read_at = ${new Date().toISOString()}
-      where ${theirs(reader)} and n.read_at is null and ${id ? sql`n.id = ${id}` : sql`true`}`,
+      where ${theirs(reader)} and n.read_at is null and n.id = ${id}`,
   );
 }
+
+/**
+ * Marks all of them read. Says at which moment, which is what tells these from all that were read before and after, and
+ * how many of them were in their list.
+ */
+export async function markAllRead(reader: Reader): Promise<{ at: number; count: number }> {
+  const at = Date.now();
+  const stamp = new Date(at).toISOString();
+  await run(
+    reader.db,
+    sql`update notifications as n set read_at = ${stamp} where ${theirs(reader)} and n.read_at is null`,
+  );
+  const marked = await first(
+    reader.db,
+    sql<{ count: number }>`select count(*) as count from (${inTheList(reader)} and n.read_at = ${stamp})`,
+  );
+  return { at, count: marked?.count ?? 0 };
+}
+
+/** Takes that back, for whoever did not mean it: those that were marked read at that moment are unread again. */
+export const markUnread = (reader: Reader, at: number): Promise<number> =>
+  run(
+    reader.db,
+    sql`update notifications as n set read_at = null
+      where ${theirs(reader)} and n.read_at = ${new Date(at).toISOString()}`,
+  );
 
 /**
  * Marks read what they have now seen of a page: its changes, with the comments of the `thread` whose card is open at its

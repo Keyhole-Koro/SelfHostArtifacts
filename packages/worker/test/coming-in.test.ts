@@ -63,20 +63,74 @@ describe("the screen for signing in", () => {
       const headers = { ...JAPANESE, "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
       const screen = await look("/auth/login?next=/p/Harbor", undefined, headers);
       expect(screen).toMatchObject({ status: 200, sheet: "開いています… 続ける", ways: ["/p/Harbor"] });
-      expect(screen.html).toContain('<meta http-equiv="refresh" content="0;url=/p/Harbor">');
+      // A script leads on, which takes along what stands after "#" in the address. Without scripts the browser does.
+      expect(screen.html).toMatch(
+        /<script src="(\/assets\/going-on\.js\?\w{8})" data-to="\/p\/Harbor"><\/script><noscript><meta http-equiv="refresh" content="0;url=\/p\/Harbor"><\/noscript>/,
+      );
+      const script = await browserGet(/<script src="(.*?)" data-to/.exec(screen.html)?.[1] ?? "");
+      expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+      expect(await script.text()).toContain("location.replace(");
       const back = { ...headers, "sec-fetch-site": "same-origin" }; // as nobody is, and what comes now is from here
       expect((await look("/auth/login?next=/p/Harbor", undefined, back)).sheet).toBe("ログイン パスキーでログイン");
     });
 
-    it("tells whoever came in by a computer's link why they are asked", async () => {
+    it("leads whoever is signed in with a passkey on, and tells who came in by a computer's link why they are asked", async () => {
       const { cookie, userId } = await sessionCookie("root");
-      expect((await look("/auth/login?next=/settings", cookie)).sheet).toBe("ログイン パスキーでログイン");
+      for (const [asked, leadsTo] of [
+        ["/auth/login?next=/settings", "/settings"],
+        ["/auth/login", "/"],
+        ["/auth/login?next=//elsewhere.example/", "/"],
+        [`/auth/login?next=${encodeURIComponent("/auth/login?next=/settings")}`, "/auth/login?next=/settings"],
+      ] as const) {
+        const answer = await browserGet(asked, cookie);
+        expect([answer.status, answer.headers.get("location")], asked).toEqual([302, leadsTo]);
+      }
       await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(userId).run();
       const screen = await look("/auth/login?next=/settings", cookie);
       expect(screen.sheet).toBe(
         "ログイン パソコンからのリンクで入っているので、いまは見ることしかできません。続けるには、パスキーでログインしてください。 パスキーでログイン",
       );
     });
+  });
+});
+
+describe("a reader of a public page who follows a link into the site", () => {
+  const asked = (page: string) => `/auth/login?next=${encodeURIComponent(page)}&from=public`;
+  const there = "/a/0123456789abcdef";
+
+  it("is told that this is not public and whom to ask, the same whatever is at the address", async () => {
+    await createTestUser("root");
+    const screen = await look(asked(there));
+    expect(screen).toMatchObject({ status: 200, language: "ja", buttons: ["パスキーでログイン"] });
+    expect(screen.sheet).toBe(
+      "このリンクの先は、公開されていません 読んでいたページは公開されています。このリンクの先はサイトの中で、ログインした人だけが見られます。見る必要があるときは、ページを送ってくれた人に頼んでください。 アカウントのある人は、ここからログインできます。 パスキーでログイン",
+    );
+    expect((await look(asked(there), undefined, {})).sheet).toBe(
+      "This link is not public The page that you were reading is public. This link leads on into the site, and the site is only for people who are signed in. If you need to see more, ask the person who sent you the page. If you have an account here, sign in. Sign in with a passkey",
+    );
+    // After the passkey the address is the page's own.
+    expect(screen.html).toContain(`data-verify="/auth/passkey/login/verify?next=${encodeURIComponent(there)}"`);
+    const other = await look(asked("/a/fedcba9876543210"));
+    expect(other.html.replaceAll("fedcba9876543210", "0123456789abcdef")).toBe(screen.html);
+  });
+
+  it("is asked who they are only after the browser has said whether they are signed in, and then led on", async () => {
+    // The script of the public page sends them here, from its sandbox.
+    const leaving = (page: string) => `/auth/from-public?next=${encodeURIComponent(page)}`;
+    const { cookie, userId } = await sessionCookie("viewer");
+    for (const known of [undefined, cookie]) {
+      const first = await look(leaving(there), known);
+      expect(first).toMatchObject({ status: 200, sheet: "開いています… 続ける" });
+      expect(first.html).toContain(` data-to="/auth/login?next=%2Fa%2F0123456789abcdef&amp;from=public"></script>`);
+    }
+    expect((await look(leaving("//elsewhere.example/"))).ways).toEqual(["/auth/login?next=%2F&amp;from=public"]);
+    for (const kind of ["full", "device"]) {
+      await env.DB.prepare("update sessions set session_kind = ? where user_id = ?").bind(kind, userId).run();
+      const answer = await browserGet(asked(there), cookie);
+      expect([answer.status, answer.headers.get("location")], kind).toEqual([302, there]);
+    }
+    expect((await browserGet(asked("//elsewhere.example/"), cookie)).headers.get("location")).toBe("/");
+    expect((await look(asked("//elsewhere.example/"))).html).not.toContain("elsewhere.example");
   });
 });
 
@@ -102,7 +156,8 @@ describe("a link that signs in", () => {
     expect(screen).toMatchObject({ status: 200, sheet: "ログインしました 続ける" });
     const next = "/a/0123456789abcdef?comments=1&amp;at=2";
     expect(screen.ways).toEqual([next]);
-    expect(screen.html).toContain(`<meta http-equiv="refresh" content="0;url=${next}">`);
+    expect(screen.html).toContain(` data-to="${next}"></script>`);
+    expect(screen.html).toContain(`<noscript><meta http-equiv="refresh" content="0;url=${next}"></noscript>`);
 
     expect(await look(path)).toMatchObject({
       status: 403,
@@ -223,6 +278,39 @@ describe("signing out", () => {
     const { results } = await env.DB.prepare("select * from audit_events where action = 'auth.logout'").all();
     expect(results).toHaveLength(1);
     expect(JSON.stringify(results)).not.toContain(cookie.split("=")[1]!);
+  });
+
+  it("says the same to whoever loads the screen anew, or comes back to it in a tab that the browser kept", async () => {
+    const said = { status: 200, sheet: "ログアウトしました もう一度ログイン", ways: ["/auth/login"] };
+    const { cookie, csrf } = await sessionCookie("viewer");
+    await browserPost("/auth/logout", cookie, { csrf });
+    // The browser sends the form once more, with the cookie that it has no more, or asks for the address.
+    expect(await read(await browserPost("/auth/logout", "", { csrf }, ORIGIN, JAPANESE))).toMatchObject(said);
+    expect(await read(await browserPost("/auth/logout", cookie, { csrf }, ORIGIN, JAPANESE))).toMatchObject(said);
+    expect(await look("/auth/logout")).toMatchObject(said);
+    expect(await look("/auth/logout", cookie)).toMatchObject(said);
+  });
+
+  it("is said to nobody whom another site led here: the browser keeps back there whether they are signed in", async () => {
+    const { cookie, csrf } = await sessionCookie("viewer");
+    const fromElsewhere = { ...JAPANESE, "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
+    for (const known of [undefined, cookie])
+      expect(await look("/auth/logout", known, fromElsewhere)).toMatchObject({
+        sheet: "開いています… 続ける",
+        ways: ["/"],
+      });
+    const sent = await browserPost("/auth/logout", "", { csrf }, "https://elsewhere.example", JAPANESE);
+    expect([sent.status, sent.headers.get("location")]).toEqual([302, "/auth/login?next=%2F"]);
+    expect((await browserGet("/", cookie)).status).toBe(200);
+  });
+
+  it("is done by the form on our screen only: an address signs nobody out, and leads whoever is signed in home", async () => {
+    const { cookie, csrf } = await sessionCookie("viewer");
+    const asked = await browserGet("/auth/logout", cookie);
+    expect([asked.status, asked.headers.get("location")]).toEqual([302, "/"]);
+    expect((await browserPost("/auth/logout", cookie, { csrf: "wrong" })).status).toBe(403);
+    expect((await browserPost("/auth/logout", cookie, { csrf }, "https://elsewhere.example")).status).toBe(403);
+    expect((await browserGet("/", cookie)).status).toBe(200);
   });
 });
 

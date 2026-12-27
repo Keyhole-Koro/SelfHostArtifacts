@@ -89,9 +89,13 @@ export const radios = (
       html`<label><input${attributes({ type: "radio", name, value: one.value, checked: one.value === value })}><span>${one.says}<small>${title(one.means)}</small></span></label>`,
   )}</div>`;
 
-/** Something that somebody takes along: a link, or a part of one. `hidden`: what stands there in place of a secret. */
-export const copyLine = (text: string, words: { copy: string; copied: string }, hidden?: string): Html =>
-  html`<div class="copy">${hidden ? html`<span>${title(hidden)}</span>` : html`<code>${text}</code>`}<button type="button" class="btn" data-copy="${text}" data-copied="${words.copied}">${words.copy}</button></div>`;
+/**
+ * Something that somebody takes along: a link, or a part of one. `hidden`: what stands there in place of a secret.
+ * `isNew`: it was just made, and taking it along is what comes next, so its button has the keys and Enter copies. The
+ * next one that is made is another line, with a button that nobody has pressed.
+ */
+export const copyLine = (text: string, words: { copy: string; copied: string }, hidden?: string, isNew = false): Html =>
+  html`<div${attributes({ class: "copy", "data-key": isNew && text })}>${hidden ? html`<span>${title(hidden)}</span>` : html`<code>${text}</code>`}<button${attributes({ type: "button", class: "btn", "data-copy": text, "data-copied": words.copied, autofocus: isNew })}>${words.copy}</button></div>`;
 
 export interface Item {
   /** What kind of thing it is, as an icon of 18 px. */

@@ -7,6 +7,7 @@ import "./comment.browser.ts";
 import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
+import "./frame/folds.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { spendPress } from "./frame/hand.browser.ts";
 import "./frame/keys.browser.ts";

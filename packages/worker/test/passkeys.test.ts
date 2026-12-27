@@ -62,7 +62,8 @@ const signInWith = async (key: SoftPasskey): Promise<Response> => (await askPass
 describe("invites", () => {
   it("lets the owner create a viewer invite that works once", async () => {
     const root = await sessionCookie("root");
-    const page = await (await browserPost("/settings/invites", root.cookie, { csrf: root.csrf })).text();
+    const made = await browserPost("/settings/invites", root.cookie, { csrf: root.csrf });
+    const page = await (await browserGet(made.headers.get("location")!, root.cookie)).text();
     const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(page)![1]!;
     expect((await browserGet(`/invite/${token}`)).status).toBe(200);
 
@@ -291,7 +292,8 @@ describe("signing in with a passkey", () => {
 describe("signing in on a phone from the account page", () => {
   it("shows a QR code for a one-time link that signs in as the same user", async () => {
     const viewer = await sessionCookie("viewer");
-    const page = await (await browserPost("/account/phone-link", viewer.cookie, { csrf: viewer.csrf })).text();
+    const made = await browserPost("/account/phone-link", viewer.cookie, { csrf: viewer.csrf });
+    const page = await (await browserGet(made.headers.get("location")!, viewer.cookie)).text();
     expect(page).toContain("<svg");
     const url = new RegExp(`${ORIGIN}/auth/link/[A-Za-z0-9_-]+`).exec(page)![0];
     const res = await followLink(url);

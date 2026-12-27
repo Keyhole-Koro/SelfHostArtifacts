@@ -153,6 +153,12 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - Mistakes are refused with what to do next. MCP tools no longer pass over an argument that they do not know.
 - Publishing a folder names the files that it leaves out.
 - Lists, search and feeds read far fewer rows of the database.
+- A reader of a public page who follows a link to another page of the site is told that this is not public, and whom to
+  ask, in place of a bare screen for signing in. Whether there is a page behind the link, they do not learn.
+- In a PDF, Ctrl (Cmd on a Mac) with the wheel, with plus, minus and 0, and two fingers on a trackpad make the PDF
+  larger and smaller, not the whole site. The wheel zooms around the place that the pointer is on.
+- Before you are in, the first key does the one thing that the screen is for: Enter signs in or shows a secret, and the
+  name on an invite is typed at once.
 
 ### Put right
 
@@ -167,7 +173,29 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.
-- Links from other sites open the page, not the screen for signing in.
+- Links from other sites open the page, not the screen for signing in. A link to a heading of a page or to a comment
+  ends there, also when you have to sign in on the way.
+- After signing in, Back leads to where you were before, not to the screen for signing in again. That screen leads on by
+  itself when you are signed in already.
+- The screen "Signed out" stays what it is when the browser loads it anew. Signing in from there no longer ends at
+  "Nothing here".
+- After adding a milestone or a member in a project's settings, or a person to those who see a page, the form is empty
+  and the keys are in its first field again: the next one is typed at once.
+- "To a new project", under Move in a page's details, opens in sight with the keys in its field. It opened below the
+  edge of the window, and one had to look for the field.
+- A new invite link, and the QR code that signs a phone in, are still there when the browser loads the screen anew or
+  comes back to it, as a phone does by itself when you return from the app where you paste the link. Only the browser
+  that made it sees it, and only until it is used, cancelled or over; then the screen says so and makes a new one.
+  Before, the screen became "Nothing here" and the invite link could not be seen again.
+- After making a public link, a new one, or an invite link, the keys are on Copy: Enter copies it. The line in a page's
+  details in which you changed something (who sees it, the public link, moving) is still open when the screen is
+  loaded anew.
+- "Mark all as read" says how many notifications it marked, and Undo in that line makes them unread again.
+- A PDF is read with the keys as soon as it is open: Page Down, Space, the arrows, Home and End scroll it, also after a
+  press on its bar. Before, they did nothing until one had clicked on a sheet.
+- A PDF is at the same lines, and as large, when the screen is loaded anew and on the way back from another screen:
+  in a paper beside a page, on a phone, and in a tab of its own. Before, it was at the page of its link again, fitted
+  to the width. A paper that was closed opens at the page of its link.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - **Filling in a page together**: two people who fill in different rows of a table, or boxes next to each other, both keep

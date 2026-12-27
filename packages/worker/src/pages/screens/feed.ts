@@ -14,21 +14,31 @@ import type { RailProject } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { projectSign } from "../../ui/looks.ts";
-import { byDay, form, hour, more, row, saysDone, title } from "../../ui/parts.ts";
-import { addressAfter, addressWith, type Screen } from "../../ui/screen.ts";
+import { byDay, form, hour, more, row, saysDone, title, toast } from "../../ui/parts.ts";
+import { addressAfter, addressWith, justDone, type Screen } from "../../ui/screen.ts";
 import { dayName } from "../../ui/when.ts";
 import { whoDid } from "../../ui/who.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { type ActivityRow, activityQuery } from "../activity.ts";
 import { threadAddress } from "../comments.ts";
 import { FEED_WORDS } from "../feed-words.ts";
-import { findNotification, markRead, markSeen, type NotificationRow, notificationsQuery } from "../notifications.ts";
+import {
+  findNotification,
+  markAllRead,
+  markRead,
+  markSeen,
+  markUnread,
+  type NotificationRow,
+  notificationsQuery,
+} from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
 import { pageTarget, projectTarget, setWatch, watchingQuery } from "../watches.ts";
 import { backTo } from "./manage.ts";
 
 /** What happened on the pages: all of it, and what somebody is told of. */
 export const feedScreens = new Hono<AppEnv>();
+/** Where somebody reads what they are told of. */
+const HERE = "/notifications";
 
 const ROWS = 100;
 
@@ -199,6 +209,7 @@ feedScreens.get("/notifications", signedIn, (c) =>
       heading: FRAME_WORDS[screen.lang].notifications,
       tools: mayRead && form(screen, "/notifications/read", {}, readAll(t.readAll)),
       keepTools: true,
+      toast: done(screen),
       centre: html`<section class="block is-list">${
         rows.length
           ? drawDays(
@@ -224,10 +235,33 @@ feedScreens.get("/notifications/:nid/open", signedIn, async (c) => {
   return c.redirect(addressOf(row), 303);
 });
 
+/** Marks all as read, and says how many: one press in the header takes away every sign of what still waits. */
 feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
-  await markRead(c.var.work);
-  return c.redirect("/notifications", 303);
+  const { work, viewer, config } = c.var;
+  const { at, count } = await markAllRead(work);
+  const url = new URL(HERE, config.origin);
+  return c.redirect(count ? addressAfter({ url, viewer }, "read", `${count}.${at}`) : HERE, 303);
 });
+
+/** Takes that back: what was marked at that moment is unread again. */
+feedScreens.post("/notifications/unread", passkeyed, fromForm, async (c) => {
+  const { work, viewer, config } = c.var;
+  const at = (await formFields(c)).one("at") ?? "";
+  const back = /^\d{1,15}$/.test(at) ? await markUnread(work, Number(at)) : 0;
+  const url = new URL(HERE, config.origin);
+  return c.redirect(back ? addressAfter({ url, viewer }, "unread") : HERE, 303);
+});
+
+/** The line that says what was just done with all of them: "read.<how many>.<when>", and "unread". */
+function done(screen: Screen): Piece {
+  const { what, about = "" } = justDone(screen) ?? {};
+  const t = FEED_WORDS[screen.lang];
+  if (what === "unread") return toast(t.unreadAgain);
+  const [, count, at] = /^(\d+)\.(\d+)$/.exec(about) ?? [];
+  if (what !== "read" || !count || !at) return null;
+  const undo = html`<button>${FRAME_WORDS[screen.lang].undo}</button>`;
+  return toast(t.markedRead(Number(count)), form(screen, "/notifications/unread", { at }, undo));
+}
 
 /** Starts or stops watching a page or a project, of those that they see. */
 feedScreens.post("/watch", passkeyed, fromForm, async (c) => {

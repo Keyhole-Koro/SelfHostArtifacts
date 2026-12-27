@@ -139,6 +139,30 @@ describe("what is known of a page", () => {
     await expect((await openLine(low, "Move")).locator("summary").first()).toBeInViewport({ ratio: 1 });
   });
 
+  it("opens the field for a new project in sight, with the keys in it", async () => {
+    await published("Guide", "Start here.", { project: "Harbor" });
+    const boat = await published("Boat", "Red.", { project: "Harbor" });
+    const page = await open(boat, mika, { viewport: { width: 1440, height: 600 } });
+    const move = await openLine(page, "Move");
+    const opens = move.locator("summary", { hasText: "To a new project" });
+    const name = page.getByRole("textbox", { name: "To a new project" });
+    // The line is the last that is in sight: what it unfolds would be below the edge.
+    await opens.evaluate((line) => line.scrollIntoView({ block: "end" }));
+    await opens.click();
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(move.getByRole("button", { name: "Move to that project" }).last()).toBeInViewport({ ratio: 1 });
+    // The line closes it again with the keys, and opens it with them.
+    await opens.press("Enter");
+    await expect(name).toBeHidden();
+    await expect(opens).toBeFocused();
+    await opens.press("Enter");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Pier");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveTitle(/^Boat – Pier/);
+  });
+
   it("changes the order of the pages in a project", async () => {
     await published("Bow", "The front.", { project: "Ship" });
     const page = await open(await published("Stern", "The back.", { project: "Ship" }), mika);
@@ -171,6 +195,22 @@ describe("what is known of a page", () => {
     await press(access, "Take Noa off");
     await expect(access.getByRole("button", { name: "Take Noa off" })).toHaveCount(0);
     expect((await hers.reload())!.status()).toBe(404);
+  });
+
+  it("lets one person after the other in, the keys in the list of people each time", async () => {
+    await Promise.all([person("Rin"), person("Mio")]);
+    const page = await open(await published("Diary", "Not for everybody."), mika);
+    const access = await openLine(page, "Who sees it");
+    await page.getByRole("radio", { name: /^Limit who sees it/ }).check();
+    await press(access, "Save");
+    const who = page.getByRole("combobox", { name: "Person" });
+    await who.selectOption("Rin");
+    await press(access, "Add");
+    await expect(access.getByRole("button", { name: "Take Rin off" })).toBeVisible();
+    await expect(who).toBeFocused();
+    for (const key of ["Tab", "Enter"]) await page.keyboard.press(key);
+    await expect(access.getByRole("button", { name: /^Take \w+ off$/ })).toHaveCount(2);
+    await expect(who).toBeFocused();
   });
 
   it("makes a public link, which works without signing in", async () => {
@@ -221,6 +261,34 @@ describe("what is known of a page", () => {
     await expect(share.getByRole("button", { name: "Make the link" })).toBeVisible();
     await guest.reload();
     await expect(guest.getByText("This link has expired or was turned off.")).toBeVisible();
+  });
+
+  it("has the keys on Copy when a public link is made, and the line open when the screen is loaded anew", async () => {
+    const page = await open(await published("Regatta", "Sunday at nine."), mika);
+    const share = await openLine(page, "Public link");
+    const [link, copy] = [share.getByRole("code"), share.getByRole("button", { name: "Copy" })];
+    await press(share, "Make the link");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(share.getByRole("button", { name: "Copied" })).toBeFocused();
+    // Each new link is one that nobody has copied yet.
+    for (let times = 0; times < 2; times++) {
+      const before = (await link.textContent())!;
+      await share.getByText("New link").first().click();
+      await press(share, "New link");
+      await expect(link).not.toHaveText(before);
+      await expect(copy).toBeFocused();
+    }
+    const made = (await link.textContent())!;
+    await page.reload();
+    await expect(link).toHaveText(made);
+    await expect(copy).not.toBeFocused();
+    // What does not make a link leaves the keys where they are.
+    await press(share, "30 more days");
+    await expect(said(page)).toHaveText("The link is open for longer");
+    await expect(copy).not.toBeFocused();
+    await page.reload();
+    await expect(link).toHaveText(made);
   });
 
   it("copies the link to the page", async () => {

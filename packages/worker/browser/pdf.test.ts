@@ -2,7 +2,8 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
-import { expect, inside, kept, mayLog, onPaper, open, paper } from "./browser.ts";
+import { expect, inside, kept, mayLog, onPaper, open, PHONE, paper } from "./browser.ts";
+import { openBeside } from "./page.ts";
 import { type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
@@ -130,6 +131,216 @@ describe("a PDF", () => {
     await tab.getByRole("button", { name: "Download" }).click();
     expect((await saved).suggestedFilename()).toBe("sails.pdf");
     expect(await readFile(await (await saved).path(), "utf8")).toBe(files["plans/sails.pdf"]);
+  });
+
+  /** So many pages, with "Sheet 1", "Sheet 2" and so on written on them. */
+  const sheets = (count: number): string => pdf(Array.from({ length: count }, (_, i) => `Sheet ${i + 1}`));
+
+  it("is read with the keys as soon as it is open, and after a press on anything in it", async () => {
+    const page = await opened(sheets(12));
+    const sails = onPaper(page, "sails.pdf");
+    await expect(sails.getByText("1 / 12")).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(sails.getByText("12 / 12")).toBeVisible();
+    await sails.getByRole("button", { name: "Zoom out" }).click(); // the keys are on a button of the bar now,
+    await page.keyboard.press("Home");
+    await expect(sails.getByText("1 / 12")).toBeVisible();
+    await sails.getByText("1 / 12").click(); // and now on nothing
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await expect(sails.getByText("1 / 12")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "sails.pdf")).toHaveCount(0);
+  });
+
+  it("is read with the keys in a tab of its own, too", async () => {
+    const address = await published("Plans", "The [sails](sails.pdf).", { files: { "sails.pdf": sheets(12) } });
+    const page = await open(await shared(address, mika));
+    const link = inside(page, "Plans").getByRole("link", { name: "sails" });
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+    await expect(tab.getByText("1 / 12")).toBeVisible();
+    await tab.keyboard.press("End");
+    await expect(tab.getByText("12 / 12")).toBeVisible();
+    await tab.keyboard.press("Home");
+    await expect(tab.getByText("Sheet 1", { exact: true })).toBeInViewport();
+    await tab.keyboard.press("Space");
+    await expect(tab.getByText("Sheet 1", { exact: true })).not.toBeInViewport();
+  });
+
+  it("is made bigger and smaller with Ctrl and the wheel, and with Ctrl and plus, minus and 0", async () => {
+    const page = await opened(sheets(3));
+    const sails = onPaper(page, "sails.pdf");
+    const words = sails.getByText("Sheet 1", { exact: true });
+    const fit = sails.getByRole("button", { name: "Fit" });
+    await expect(sails.getByText("1 / 3")).toBeVisible();
+    const box = async () =>
+      (await words.boundingBox()) ?? { x: Number.NaN, y: Number.NaN, width: Number.NaN, height: 0 };
+    const width = async () => (await box()).width;
+    const first = await box();
+    const pointer = { x: first.x + first.width / 2, y: first.y + first.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.keyboard.down("ControlOrMeta");
+    for (let turn = 0; turn < 4; turn++) await page.mouse.wheel(0, -100);
+    await page.keyboard.up("ControlOrMeta");
+    await expect.poll(width).toBeGreaterThan(first.width * 1.5);
+    await expect(fit).toHaveAttribute("aria-pressed", "false");
+    const now = await box(); // what the pointer is on stays under it
+    expect(Math.abs(now.x + now.width / 2 - pointer.x)).toBeLessThan(now.width / 2);
+    expect(Math.abs(now.y + now.height / 2 - pointer.y)).toBeLessThan(now.height / 2);
+
+    await page.keyboard.press("ControlOrMeta+0");
+    await expect.poll(width).toBeCloseTo(first.width, 0);
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("ControlOrMeta+Minus");
+    await expect.poll(width).toBeLessThan(first.width);
+    await page.keyboard.press("ControlOrMeta+Equal");
+    await page.keyboard.press("ControlOrMeta+Shift+Equal"); // "+" on most keyboards
+    await expect.poll(width).toBeGreaterThan(first.width);
+    await page.keyboard.press("ControlOrMeta+0");
+    await page.mouse.wheel(0, 900); // and without Ctrl the wheel scrolls, as ever
+    await expect(words).not.toBeInViewport();
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("is made bigger by two fingers on a trackpad as Safari says them", async () => {
+    const page = await opened(sheets(3));
+    const sails = onPaper(page, "sails.pdf");
+    const words = sails.getByText("Sheet 1", { exact: true });
+    await expect(sails.getByText("1 / 3")).toBeVisible();
+    const width = async () => (await words.boundingBox())?.width ?? Number.NaN;
+    const first = await width();
+    // No browser of the tests has fingers: the three things that Safari says of them, as it says them.
+    await sails.locator("#container").evaluate((pages) => {
+      const say = (type: string, scale: number) => {
+        const said = new Event(type, { bubbles: true, cancelable: true });
+        pages.dispatchEvent(Object.assign(said, { scale, clientX: 100, clientY: 100 }));
+      };
+      say("gesturestart", 1);
+      say("gesturechange", 1.2);
+      say("gesturechange", 1.6);
+    });
+    await expect.poll(width).toBeGreaterThan(first * 1.5);
+    await expect.poll(width).toBeLessThan(first * 1.7);
+    await expect(sails.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /** What this step in the history of the browser has with it, such as the place in a PDF. */
+  const keptWithStep = (page: Page): Promise<string> => page.evaluate(() => JSON.stringify(history.state));
+
+  /**
+   * A PDF says where the reader is a moment after it rests. Resolves when what `read` gives is like this, and has been
+   * the same for longer than that moment.
+   */
+  async function hasSaid(read: () => string | Promise<string>, like: RegExp): Promise<void> {
+    let last = "";
+    const isSaid = async () => {
+      const [before, now] = [last, await read()];
+      last = now;
+      return now === before && like.test(now);
+    };
+    await expect.poll(isSaid, { intervals: [400] }).toBe(true);
+  }
+
+  it("is at the same lines and as large after a reload, and on the way back from another screen", async () => {
+    const files = { "sails.pdf": sheets(12) };
+    const text = "The [sails](sails.pdf#page=3), and the [ropes](#ropes) below.\n\n## Ropes\n\nHemp.";
+    const page = await open(await published("Plans", text, { files }), mika);
+    const link = inside(page, "Plans").getByRole("link", { name: "sails" });
+    await link.click();
+    const sails = onPaper(page, "sails.pdf");
+    const fit = sails.getByRole("button", { name: "Fit" });
+    const last = sails.locator(".page").last();
+    const top = async () => Math.round((await last.boundingBox())?.y ?? Number.NaN);
+    const width = async () => Math.round((await last.boundingBox())?.width ?? Number.NaN);
+    await expect(sails.getByText("3 / 12")).toBeVisible();
+    await sails.getByRole("button", { name: "Zoom in" }).click();
+    await page.keyboard.press("End");
+    for (let line = 0; line < 4; line++) await page.keyboard.press("ArrowUp");
+    await expect(sails.getByText("12 / 12")).toBeVisible();
+    await hasSaid(() => keptWithStep(page), /"page":1[12]/); // the page that is at the upper edge
+    let before = await top();
+    const wide = await width();
+    const isThereAgain = async () => {
+      await expect(fit).toHaveAttribute("aria-pressed", "false");
+      await expect.poll(top).toBeCloseTo(before, -0.5); // to a few pixels
+      expect(await width()).toBe(wide);
+    };
+
+    await page.reload();
+    await isThereAgain();
+    await page.getByRole("link", { name: "Search", exact: true }).first().click();
+    await expect(page).toHaveTitle(/^Search/);
+    await page.goBack();
+    await isThereAgain();
+    // What opens beside the page is another step for the browser, and the place goes along.
+    await openBeside(page, "Details");
+    await isThereAgain();
+    await page.reload();
+    await isThereAgain();
+    // So is another place in the page. The step before it knows an older place in the PDF, and learns the new one.
+    await inside(page, "Plans").getByRole("link", { name: "ropes" }).click();
+    await expect(page).toHaveURL(/#ropes$/);
+    await page.reload();
+    await isThereAgain();
+    await sails.locator("#container").press("Home");
+    await sails.locator("#container").press("PageDown");
+    await hasSaid(() => keptWithStep(page), /"page":[12],/);
+    before = await top();
+    await page.goBack();
+    await expect(page).not.toHaveURL(/#ropes$/);
+    await page.reload();
+    await isThereAgain();
+
+    // Whoever closes the paper and presses the link once more gets what the link says.
+    await paper(page, "sails.pdf").getByRole("button", { name: "Close" }).click();
+    await link.click();
+    await expect(sails.getByText("3 / 12")).toBeVisible();
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("is at the same lines again on a phone, where it covers the page", async () => {
+    const files = { "sails.pdf": sheets(12) };
+    const page = await open(await published("Plans", "The [sails](sails.pdf#page=3).", { files }), mika, PHONE);
+    await inside(page, "Plans").getByRole("link", { name: "sails" }).tap();
+    const sails = onPaper(page, "sails.pdf");
+    await expect(sails.getByText("3 / 12")).toBeVisible();
+    // A finger pushes the pages up to the last but one.
+    await sails.locator("#container").tap();
+    await sails
+      .locator("#container")
+      .evaluate((pages) => pages.scrollTo(0, pages.scrollHeight - 2 * pages.clientHeight));
+    await hasSaid(() => keptWithStep(page), /"page":1[01]/);
+    const last = sails.locator(".page").last();
+    const top = async () => Math.round((await last.boundingBox())?.y ?? Number.NaN);
+    const before = await top();
+    await page.reload();
+    await expect.poll(top).toBeCloseTo(before, -0.5);
+    await page.goBack();
+    await expect(paper(page, "sails.pdf")).toHaveCount(0);
+  });
+
+  it("is at the same lines again when its own tab is loaded anew", async () => {
+    const address = await published("Plans", "The [sails](sails.pdf#page=3).", { files: { "sails.pdf": sheets(12) } });
+    const page = await open(await shared(address, mika));
+    const link = inside(page, "Plans").getByRole("link", { name: "sails" });
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+    const last = tab.locator(".page").last();
+    const top = async () => Math.round((await last.boundingBox())?.y ?? Number.NaN);
+    await expect(tab.getByText("3 / 12")).toBeVisible();
+    await tab.keyboard.press("ControlOrMeta+Minus");
+    await tab.keyboard.press("End");
+    await tab.keyboard.press("ArrowUp");
+    await hasSaid(() => tab.url(), /#file=sails\.pdf&page=1[12]&zoom=\d/); // the address goes along
+    const before = await top();
+    await tab.reload();
+    await expect(tab.getByText("12 / 12")).toBeVisible();
+    await expect(tab.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(top).toBeCloseTo(before, -0.5);
+
+    // Whoever writes another page into the address goes there, in the PDF as it is open.
+    await tab.evaluate(() => location.replace(location.hash.replace(/&page=.*/, "&page=7")));
+    await expect(tab.getByText("7 / 12")).toBeVisible();
+    await expect(tab.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("goes through the places with the words, forward and back, and says when there are none", async () => {

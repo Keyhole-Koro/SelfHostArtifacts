@@ -225,6 +225,10 @@
 }
 
 /* ---- More about a thing, for whoever wants it ---- */
+/* What comes into sight when it unfolds does not end at the very edge (ui/frame/folds.browser.ts). */
+.fold {
+  scroll-margin-block: 16px;
+}
 .fold > summary {
   display: inline-flex;
   align-items: center;

@@ -1,22 +1,17 @@
 /**
  * Shows a PDF file of a page (pdf.html, which ../pdf.ts makes). The address says which one, and at which page to open
  * it: pdf.html#file=plans/sails.pdf&page=3. PDF.js draws it; here are the bar above it and all that is said about it.
+ * How large it is drawn is in zoom.browser.ts, and where the reader is in it in place.browser.ts.
  */
 import { find } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { hear, tell } from "../frame/line.browser.ts";
 import { tellOfTouches } from "../frame/touch.browser.ts";
-import { inAddress, pdfFileOf, pdfPage } from "../links.ts";
-import {
-  type EventBus,
-  type Pages,
-  PDFJS_FOLDER,
-  PDFJS_MODULES,
-  type PdfDocument,
-  type PdfJs,
-  type PdfJsViewer,
-} from "./pdfjs.ts";
+import { inAddress, type PdfPlace, pdfFileOf, pdfPlaceIn } from "../links.ts";
+import { type EventBus, PDFJS_FOLDER, PDFJS_MODULES, type PdfDocument, type PdfJs, type PdfJsViewer } from "./pdfjs.ts";
+import { arriveAt, goTo, keepPlace } from "./place.browser.ts";
 import { PDF_WORDS } from "./words.ts";
+import { letZoom } from "./zoom.browser.ts";
 
 const t = PDF_WORDS[document.documentElement.lang as Lang];
 const container = find("#container");
@@ -24,29 +19,34 @@ const query = find<HTMLInputElement>("#query");
 const passwordForm = find<HTMLFormElement>("#password");
 const password = find<HTMLInputElement>("#secret");
 
-/** The page that the reader is to see first: the one that the address names, or one that the screen has named since. */
-let wanted = 1;
-/** Shows a page of the file, as soon as there are pages. */
-let turnTo = (page: number): void => {
-  wanted = page;
-};
-
 void start();
 
+/** The file that the address names behind its "#". */
+function fileIn(hash: string): string | undefined {
+  return pdfFileOf(new URLSearchParams(hash.slice(1)).get("file"));
+}
+
 async function start(): Promise<void> {
-  const asked = new URLSearchParams(location.hash.slice(1));
-  const file = pdfFileOf(asked.get("file"));
+  const file = fileIn(location.hash);
   if (!file) return say(t.notOfPage);
   document.title = file.slice(file.lastIndexOf("/") + 1);
-  // The paper shows another PDF by changing only what comes after the "#".
-  window.addEventListener("hashchange", () => location.reload());
+  /** The place at which it opens: the one that the address names, or one that the screen has named since. */
+  let asked = pdfPlaceIn(location.hash);
+  /** Shows a place in the PDF, as soon as there is something that shows it. */
+  let show: ((place: PdfPlace) => void) | undefined;
+  // Whoever changes what comes after the "#" asks for another place in the PDF, or for another PDF.
+  window.addEventListener("hashchange", () => {
+    if (show && fileIn(location.hash) === file) show(pdfPlaceIn(location.hash));
+    else location.reload();
+  });
   tellOfTouches();
   document.addEventListener("keydown", heedKey);
-  wanted = pdfPage(asked.get("page")) ?? 1;
   // A link to another page of the file that this paper shows.
   hear("artifact:hash", ({ hash }) => {
-    const page = typeof hash === "string" ? pdfPage(new URLSearchParams(hash.slice(1)).get("page")) : undefined;
-    if (page) turnTo(page);
+    const place = typeof hash === "string" ? pdfPlaceIn(hash) : {};
+    if (!place.page) return;
+    if (show) show(place);
+    else asked = place;
   });
   tell({ type: "artifact:here" });
 
@@ -57,10 +57,11 @@ async function start(): Promise<void> {
     console.error(error);
     return say(t.noViewer);
   }
-  const show = prepare(modules);
+  const shown = prepare(modules, file, asked);
+  show = shown.goTo;
   try {
     const pdf = await load(modules.lib, `../${inAddress(file)}`);
-    show(pdf);
+    shown.open(pdf);
     say("");
     // A paper has a button for this in its own bar.
     if (window.parent === window) letSave(pdf);
@@ -78,10 +79,21 @@ function say(words: string): void {
   status.hidden = !words;
 }
 
-/** Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. */
+/** The keys that scroll. On a button the space bar presses that. */
+const SCROLLS = ["PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", " "];
+
+/**
+ * Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. A key that
+ * scrolls is for the pages wherever the reader has pressed last, as long as nothing is typed: only what has the keys
+ * is scrolled by them, and when the PDF has just opened that is nothing at all.
+ */
 function heedKey(e: KeyboardEvent): void {
-  const typing = document.activeElement === query || document.activeElement === password;
+  const { activeElement: has } = document;
+  const typing = has === query || has === password;
   if (e.key === "Escape" && !e.defaultPrevented && !typing) tell({ type: "artifact:key", key: "Escape" });
+  const alone = !e.ctrlKey && !e.metaKey && !e.altKey;
+  const scrolls = alone && !typing && SCROLLS.includes(e.key) && !(e.key === " " && has?.matches("button"));
+  if (scrolls && !container.contains(has)) container.focus({ preventScroll: true });
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
     e.preventDefault();
     query.focus();
@@ -101,8 +113,18 @@ async function loadPdfJs(): Promise<Modules> {
   return { lib, viewer: await import(PDFJS_MODULES.viewer.url) };
 }
 
-/** Makes the place for the pages, and the bar for them. Gives the function that shows a document there. */
-function prepare({ lib, viewer }: Modules): (pdf: PdfDocument) => void {
+/** What shows the PDF. */
+interface Shown {
+  open(pdf: PdfDocument): void;
+  goTo(place: PdfPlace): void;
+}
+
+/**
+ * Makes the place for the pages of `file`, and the bar for them. They open at `first`, or at the place that was asked for
+ * last before there were pages.
+ */
+function prepare({ lib, viewer }: Modules, file: string, first: PdfPlace): Shown {
+  let isThere = false;
   const eventBus = new viewer.EventBus();
   const linkService = new viewer.PDFLinkService({
     eventBus,
@@ -119,8 +141,9 @@ function prepare({ lib, viewer }: Modules): (pdf: PdfDocument) => void {
     annotationMode: lib.AnnotationMode.ENABLE,
   });
   linkService.setViewer(pages);
-  const fitWidth = letZoom(pages);
+  const fitWidth = letZoom(pages, eventBus);
   letSearch(eventBus);
+  keepPlace(file, eventBus);
 
   const number = find("#pages");
   const showNumber = (page: number) => {
@@ -130,44 +153,20 @@ function prepare({ lib, viewer }: Modules): (pdf: PdfDocument) => void {
   // Only from here on are there pages: setDocument() makes them a moment later.
   eventBus.on("pagesinit", () => {
     fitWidth();
-    turnTo = (page) => {
-      if (page <= pages.pagesCount) pages.currentPageNumber = page;
-    };
-    if (wanted > 1) turnTo(wanted);
+    isThere = true;
+    arriveAt(first, pages, linkService);
     showNumber(pages.currentPageNumber);
   });
-  return (pdf) => {
-    pages.setDocument(pdf);
-    linkService.setDocument(pdf, null);
+  return {
+    open(pdf) {
+      pages.setDocument(pdf);
+      linkService.setDocument(pdf, null);
+    },
+    goTo(place) {
+      if (isThere) goTo(place, pages, linkService);
+      else first = place;
+    },
   };
-}
-
-/** The pages are as wide as the paper until the reader zooms, also when the paper gets wider or narrower. */
-function letZoom(pages: Pages): () => void {
-  let fits = true;
-  const button = find("#fit");
-  function fitWidth(): void {
-    fits = true;
-    button.setAttribute("aria-pressed", "true");
-    if (pages.pagesCount) pages.currentScaleValue = "page-width";
-  }
-  function stopFitting(): void {
-    fits = false;
-    button.setAttribute("aria-pressed", "false");
-  }
-  new ResizeObserver(() => {
-    if (fits) fitWidth();
-  }).observe(container);
-  button.addEventListener("click", fitWidth);
-  find("#zoom-in").addEventListener("click", () => {
-    stopFitting();
-    pages.increaseScale();
-  });
-  find("#zoom-out").addEventListener("click", () => {
-    stopFitting();
-    pages.decreaseScale();
-  });
-  return fitWidth;
 }
 
 /** Finds words as they are typed. Enter goes to the next place that has them, Shift+Enter to the one before. */

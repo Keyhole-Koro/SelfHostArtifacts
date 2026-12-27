@@ -76,8 +76,13 @@ const FORMS: Record<string, string[]> = {
     "POST /issues/preview",
     "POST /new",
   ],
-  "login login 200 403 403": ["DELETE /a/:id/presence", "POST /account/passkeys/options", "POST /account/phone-link"],
-  "login login 303 403 403": ["POST /account/sessions/revoke-others", "POST /notifications/read"],
+  "login login 200 403 403": ["DELETE /a/:id/presence", "POST /account/passkeys/options"],
+  "login login 303 403 403": [
+    "POST /account/phone-link",
+    "POST /account/sessions/revoke-others",
+    "POST /notifications/read",
+    "POST /notifications/unread",
+  ],
   // A session that only looks may do this too.
   "login 400 400 403 403": ["POST /a/:id/lease"],
   // Whoever comes to sign in, with an invite or for a secret.

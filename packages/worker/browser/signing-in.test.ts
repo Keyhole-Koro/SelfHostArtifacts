@@ -2,9 +2,10 @@
 import { describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
+import { signedJson } from "../test/support/helpers.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";
-import { BROWSER, expect, inside, mayLog, open, PHONE } from "./browser.ts";
-import { issue, person, published } from "./seed.ts";
+import { BROWSER, DESK, expect, inside, mayLog, open, PHONE, signIn } from "./browser.ts";
+import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 /** The link that the deployment prints for whoever becomes the owner. */
 async function ownerInvite(): Promise<string> {
@@ -44,6 +45,32 @@ async function join(invite: string, name: string): Promise<Page> {
 
 /** Only Chromium can pretend to have a place for passkeys. */
 const inChromium = { skip: BROWSER !== "chromium" };
+
+/**
+ * For the other browsers, where the screen and its script are the same: the device answers with a passkey that is none,
+ * and the site's answer to it is stood in for. It signs `who` in and leads on to where the screen asked, as the site does.
+ */
+async function passkeyOf(page: Page, who: Person): Promise<void> {
+  await page.addInitScript(() => {
+    const bytes = new ArrayBuffer(4);
+    const passkey = {
+      id: "AAAA",
+      rawId: bytes,
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      getClientExtensionResults: () => ({}),
+      response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes, userHandle: bytes },
+    };
+    Object.defineProperty(window, "PublicKeyCredential", { value: class {}, configurable: true });
+    Object.defineProperty(navigator, "credentials", { value: { get: async () => passkey }, configurable: true });
+  });
+  await page.route("**/auth/passkey/login/verify**", async (route) => {
+    await signIn(page.context(), who);
+    await route.fulfill({ json: { next: new URL(route.request().url()).searchParams.get("next") } });
+  });
+}
+
+const LONG = Array.from({ length: 60 }, (_, line) => `A line about the tide, number ${line + 1}.`).join("\n\n");
 
 describe("a passkey", () => {
   it("is made with an invite, and signs its owner in again", inChromium, async () => {
@@ -211,6 +238,177 @@ describe("a link on another site", () => {
       await page.goBack(); // to the other site, and not to what lies between
       await expect(page).toHaveURL("about:blank");
     }
+  });
+
+  it("ends at the heading or the comment that it names", async () => {
+    const mika = await person("Mika", "root");
+    const boat = await published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.\n\n${LONG}`);
+    const key = await issue("Repair the pier", { body: LONG });
+    const laptop = await agent();
+    const says = (body: string) => signedJson(laptop, "POST", `/api/v1/issues/${key}/comments`, { body });
+    for (let remark = 1; remark <= 12; remark++) await says(`Remark ${remark} about the pier.\n\nIt is long.`);
+    // What the site tells an agent, who hands it on in a chat.
+    const { url } = (await (await says("The crane is back.")).json()) as { url: string };
+    expect(url).toMatch(/\/issues\/HAR-\d+#c-\w+$/);
+    const page = await open("about:blank", mika);
+    const follows = async (link: string) => {
+      await page.goto("about:blank");
+      await page.setContent(`<a href="${link}">Look at this</a>`);
+      await page.getByRole("link").click();
+    };
+    await follows(`${ORIGIN}${boat}#sails`);
+    await expect(page).toHaveURL(`${boat}#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
+    await follows(url);
+    await expect(page).toHaveURL(url);
+    await expect(page.getByText("The crane is back.")).toBeInViewport();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  it("leads on in a browser that runs no scripts, to the top of the screen", async () => {
+    const key = await issue("Repair the pier");
+    const page = await open("about:blank", await person("Mika", "root"), { ...DESK, javaScriptEnabled: false });
+    await page.setContent(`<a href="${ORIGIN}/issues/${key}#activity">Closes ${key}</a>`);
+    await page.getByRole("link").click();
+    await expect(page).toHaveTitle(/Repair the pier/);
+    await expect(page).toHaveURL(`/issues/${key}`);
+  });
+});
+
+describe("the screen for signing in", () => {
+  it("is no step of the way: Back from where a passkey led goes to what was before it", inChromium, async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await open("about:blank");
+    await passkeysOn(page);
+    await page.goto(await ownerInvite());
+    await page.getByRole("textbox", { name: "Your name" }).fill("Mika");
+    await page.getByRole("button", { name: "Create a passkey" }).click();
+    await expect(page).toHaveURL("/");
+    await page.goBack(); // not to the invite, which is used up
+    await expect(page).toHaveURL("about:blank");
+    await page.context().clearCookies();
+    await page.goto(boat);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  it("is no step of the way in any browser, and leads on whoever is signed in already", async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await open("about:blank");
+    await passkeyOf(page, await person("Mika", "root"));
+    await page.goto(boat);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goto(`/auth/login?next=${encodeURIComponent("/pages")}`); // as from a bookmark, or a tab that was left open
+    await expect(page).toHaveURL("/pages");
+    await page.goBack();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+});
+
+describe("before the site, the first key", () => {
+  it("is for the one thing on the screen: Enter signs in, and the name of an invite is typed at once", async () => {
+    const mika = await person("Mika", "root");
+    const boat = await published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.`);
+    const page = await open("about:blank");
+    await passkeyOf(page, mika);
+    const button = page.getByRole("button", { name: "Sign in with a passkey" });
+    await page.goto("/auth/login");
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/");
+    // Also when the address names a part of the screen that was asked for: a browser gives the keys to nothing then.
+    await page.context().clearCookies();
+    await page.goto(`${boat}#sails`);
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${boat}#sails`);
+
+    const invite = await open(await ownerInvite());
+    await expect(invite.getByRole("textbox", { name: "Your name" })).toBeFocused();
+    await invite.keyboard.type("Noa");
+    await expect(invite.getByRole("textbox", { name: "Your name" })).toHaveValue("Noa");
+  });
+
+  it("leads on from a screen that has one way on: back in after signing out, and from a link that has ended", async () => {
+    mayLog(/403|404/);
+    await person("Noa", "root");
+    const mika = await person("Mika");
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Sign in again" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeFocused();
+    for (const ended of ["/auth/link/none", "/invite/none"]) {
+      await page.goto(ended);
+      await expect(page.getByRole("link", { name: "Sign in" })).toBeFocused();
+    }
+  });
+
+  it("is not for a screen that asks: nothing there is answered by a key that was pressed for another screen", async () => {
+    const mika = await person("Mika", "root");
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText("/auth/link/").innerText();
+    const other = await open("about:blank");
+    await other.setContent(`<a href="${link}">Look at this</a>`);
+    await other.getByRole("link").click();
+    await expect(other.getByRole("heading", { name: "Sign in as Mika?" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "Sign in" })).not.toBeFocused();
+    const asks = await open(await asksToPublish("studio"), mika);
+    await expect(asks.getByRole("button", { name: "Connect" })).toBeVisible();
+    await expect(asks.getByRole("button", { name: "Connect" })).not.toBeFocused();
+  });
+});
+
+describe("signing out", () => {
+  it("leaves a screen that says so when it is loaded anew, and from which one signs in to home", async () => {
+    await published("Boat", "Red.");
+    const mika = await person("Mika", "root");
+    const page = await open("/account", mika);
+    await passkeyOf(page, await elsewhere(mika)); // the session that the passkey will open
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.reload(); // as a browser does that brings its tabs back
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.goto("/auth/logout"); // as from the address bar, which remembers it
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.getByRole("link", { name: "Sign in again" }).click();
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("link", { name: "Boat" }).first()).toBeVisible();
+    await page.goto("/auth/logout"); // signs nobody out
+    await expect(page).toHaveURL("/");
+  });
+});
+
+describe("an address with a heading after its #", () => {
+  const boatWithSails = () => published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.\n\n${LONG}`);
+
+  it("is where a passkey leads whoever was asked to sign in on the way", inChromium, async () => {
+    const boat = await boatWithSails();
+    const page = await join(await ownerInvite(), "Mika");
+    await page.context().clearCookies();
+    await page.goto(`${boat}?panel=comments#sails`);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(`${boat}?panel=comments#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
+  });
+
+  it("is where the script of the screen goes on to, in every browser", async () => {
+    const boat = await boatWithSails();
+    const page = await open("about:blank");
+    await passkeyOf(page, await person("Mika", "root"));
+    await page.goto(`${boat}?panel=comments#sails`);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(`${boat}?panel=comments#sails`);
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Sails" })).toBeInViewport();
   });
 });
 

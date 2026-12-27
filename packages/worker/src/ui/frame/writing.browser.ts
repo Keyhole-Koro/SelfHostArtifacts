@@ -35,6 +35,7 @@ let writeAgain = nothing;
  * If the form took back what was sent before it, those words stand in their field again.
  */
 export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
+  if (form.matches(AGAIN)) again(form, sent);
   if (form.closest(".toast")) writeAgain();
   writeAgain = nothing;
   const fields = all<Field>("[data-draft]", form);
@@ -68,6 +69,31 @@ function wroteOn(field: Field, sent: URLSearchParams): (() => void) | undefined 
     const fold = field.closest<HTMLDetailsElement>("details.edit, details.other");
     if (fold && words) fold.open = true;
   };
+}
+
+/** A form that adds one thing after the other to a list (`form()` in ui/parts.ts). */
+const AGAIN = "form[data-again]";
+/** What one writes or picks in a form. */
+const FIELDS = "input:not([type=hidden]), select, textarea";
+
+/**
+ * One thing has arrived from such a form. On the screen with that thing in its list the form is as it was before one wrote
+ * in it, and its first field has the keys, so that the next thing is written at once: whether the form is still the same
+ * one or was drawn anew, and whether a key sent it or a press on its button. Whoever has gone on writing meanwhile, there or
+ * in another field, is left alone.
+ */
+function again(form: HTMLFormElement, sent: URLSearchParams): void {
+  const action = form.getAttribute("action");
+  const fieldsOf = (one: HTMLFormElement) => all<Field | HTMLSelectElement>(FIELDS, one);
+  const hasGoneOn = fieldsOf(form).some(({ name, value }) => value !== (sent.get(name) ?? ""));
+  const next = () => {
+    const one = all<HTMLFormElement>(AGAIN).find((other) => other.getAttribute("action") === action);
+    const elsewhere = document.activeElement?.closest(FIELDS);
+    if (!one || (one === form && hasGoneOn) || (elsewhere && !one.contains(elsewhere))) return;
+    one.reset();
+    fieldsOf(one)[0]?.focus();
+  };
+  document.addEventListener("turned", next, { once: true });
 }
 
 /** The fields that have come with a screen hold what was written in them the last time. */

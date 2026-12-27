@@ -81,12 +81,12 @@ describe("the settings", () => {
     expect(toast((await see(`/account?${did("constructor")}`)).html)).toBe("");
   });
 
-  it("show a new invite once, and cancel all that nobody has taken up", async () => {
+  it("show a new invite on a screen of its own, and cancel all that nobody has taken up", async () => {
     const invites = async () => read((await see("/settings/people")).html, "centre");
     expect(await invites()).not.toContain("invite link Not used yet");
     const made = await browserPost("/settings/invites", owner.cookie, { csrf: owner.csrf });
-    const html = await made.text();
-    expect([made.status, heading(html)]).toEqual([200, "Invite link"]);
+    const { html } = await see(made.headers.get("location")!);
+    expect([made.status, heading(html)]).toEqual([303, "Invite link"]);
     expect(html).toMatch(new RegExp(`data-copy="${ORIGIN}/invite/[A-Za-z0-9_-]{40,}"`));
     await send("/settings/invites");
     expect(await invites()).toContain("2 invite links Not used yet");
@@ -231,8 +231,8 @@ describe("the log", () => {
 
   it("keeps an invite to itself", async () => {
     await run(env.DB, sql`delete from audit_events`);
-    const { text } = await send("/settings/invites");
-    const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(text)![1]!;
+    const shown = await see((await send("/settings/invites")).to);
+    const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(shown.html)![1]!;
     const { html } = await see("/settings/log");
     expect(lines(html)).toEqual(["Made an invite link Mika"]);
     expect(html).not.toContain(token);

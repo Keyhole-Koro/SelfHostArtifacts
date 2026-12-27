@@ -85,7 +85,11 @@ async function signInWith(key: SoftPasskey): Promise<number> {
 }
 
 describe("signing out the other browsers", () => {
-  const askForLink = (who: Session) => browserPost("/account/phone-link", who.cookie, { csrf: who.csrf });
+  /** Asks for the link that signs a phone in, and reads the screen that shows it. */
+  async function askForLink(who: Session): Promise<Response> {
+    const made = await browserPost("/account/phone-link", who.cookie, { csrf: who.csrf });
+    return browserGet(made.headers.get("location")!, who.cookie);
+  }
 
   it("ends the links that they asked for, and what they still hold open", async () => {
     const mine = await sessionCookie("root");
@@ -114,7 +118,8 @@ describe("signing out the other browsers", () => {
     expect((await followLink(link)).status).toBe(403);
     expect((await lateKey()).ok).toBe(false);
     expect(await signInWith(key)).toBe(403);
-    expect(linkIn(await (await lateLink()).text())).toBe("");
+    // No link is made for them any more: the form would lead to the screen that shows it.
+    expect((await lateLink()).status).toBe(403);
   });
 
   it("happens with a passkey that is removed too", async () => {

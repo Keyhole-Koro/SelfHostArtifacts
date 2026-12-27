@@ -51,24 +51,46 @@ describe("a public page", () => {
     await expect(heading("Tides")).toBeInViewport();
   });
 
-  it("opens what else the site has in a tab, where it asks who somebody is", async () => {
-    const other = await published("Ropes", "# Ropes");
-    const markdown = await published("Harbor plan", `The [ropes](${other}).`);
-    const html = await published("Harbor map", `<!doctype html><a href="${other}">ropes</a>`);
-    for (const [title, address] of [
-      ["Harbor plan", markdown],
-      ["Harbor map", html],
+  it("opens what else the site has in a tab, which tells a reader that this is not public, and what to do", async () => {
+    const other = await published("Ropes", `# Ropes\n\n${LINES}## Knots\n\n${LINES}`);
+    const nothing = "/a/0000000000000000";
+    const markdown = await published("Harbor plan", `The [ropes](${other}) and the [sails](${nothing}).`);
+    const html = await published("Harbor map", `<!doctype html><a href="${other}?panel=comments#knots">ropes</a>`);
+    const said: string[] = [];
+    for (const [title, address, name, leadsTo] of [
+      ["Harbor plan", markdown, "ropes", other],
+      ["Harbor plan", markdown, "sails", nothing],
+      ["Harbor map", html, "ropes", `${other}?panel=comments`],
     ] as const) {
       const page = await open(await shared(address, mika));
-      const tab = await inTab(page, title, "ropes");
-      await expect(tab).toHaveURL(`/auth/login?next=${encodeURIComponent(other)}`);
-      await expect(tab.getByRole("heading", { name: "Sign in" })).toBeVisible();
-      await expect(inside(page, title).getByRole("link")).toBeVisible();
+      const tab = await inTab(page, title, name);
+      await expect(tab).toHaveURL(new RegExp(`/auth/login\\?next=${encodeURIComponent(leadsTo)}&from=public`));
+      await expect(tab).toHaveTitle(/^This link is not public/);
+      await expect(tab.getByRole("heading", { name: "This link is not public" })).toBeVisible();
+      await expect(tab.getByText("ask the person who sent you the page")).toBeVisible();
+      // Whoever belongs to the site goes on from here.
+      await expect(tab.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+      said.push(await tab.getByRole("main").innerText());
+      await expect(inside(page, title).getByRole("link", { name })).toBeVisible();
     }
-    // Whoever is signed in is there.
+    // Whether there is a page behind the link, nobody learns here.
+    expect(said[1]).toBe(said[0]);
+    // Whoever is signed in is there, at the heading that the link names.
     const tab = await inTab(await open(await shared(html, mika), mika), "Harbor map", "ropes");
-    await expect(tab).toHaveURL(other);
-    await expect(inside(tab, "Ropes").getByRole("heading", { name: "Ropes" })).toBeVisible();
+    await expect(tab).toHaveURL(`${other}?panel=comments#knots`);
+    await expect(inside(tab, "Ropes").getByRole("heading", { name: "Knots" })).toBeInViewport();
+  });
+
+  it("says the same in a tab of its own, and in Japanese", async () => {
+    const other = await published("Ropes", "# Ropes");
+    const link = await shared(await published("Harbor plan", `The [ropes](${other}).`), mika);
+    const page = await open(`${link}/open`, undefined, { ...PHONE, locale: "ja" });
+    await page.getByRole("link", { name: "ropes" }).click();
+    await expect(page.getByRole("heading", { name: "このリンクの先は、公開されていません" })).toBeVisible();
+    await expect(page.getByText("ページを送ってくれた人に頼んでください")).toBeVisible();
+    await expect(page.getByRole("button", { name: "パスキーでログイン" })).toBeInViewport();
+    await page.goBack(); // to the page, and not to what lies between
+    await expect(page.getByRole("link", { name: "ropes" })).toBeVisible();
   });
 
   it("goes on after an hour in which nobody looked at it", async () => {

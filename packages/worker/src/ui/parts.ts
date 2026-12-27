@@ -199,17 +199,19 @@ export function findField({
 /**
  * A form that sends something to `action`: what is in it, and `values` that nobody sees, with the token of the session.
  * Our script sends it and changes the screen where the answer differs, without loading it anew (ui/frame/turn.browser.ts).
- * One that `loads` has a screen for its answer that no other address has, as when a link is shown only once.
+ * One that `loads` has a screen for its answer that no other address has, as when a link is shown only once. One that is
+ * used `again` adds a thing to a list, and stands there for the next one: when one has arrived it is empty, and whoever
+ * sent it is in its first field (ui/frame/writing.browser.ts).
  */
 export function form(
   { viewer }: Pick<Screen, "viewer">,
   action: string,
   values: Readonly<Record<string, string | number | null | undefined>>,
   inner: Piece,
-  { loads = false }: { loads?: boolean } = {},
+  { loads = false, again = false }: { loads?: boolean; again?: boolean } = {},
 ): Html {
   const hidden = Object.entries({ csrf: viewer.csrf, ...values }).map(([name, value]) =>
     value === null || value === undefined ? null : html`<input type="hidden" name="${name}" value="${value}">`,
   );
-  return html`<form method="post" action="${action}"${attributes({ "data-soft": !loads })}>${hidden}${inner}</form>`;
+  return html`<form method="post" action="${action}"${attributes({ "data-soft": !loads, "data-again": again })}>${hidden}${inner}</form>`;
 }

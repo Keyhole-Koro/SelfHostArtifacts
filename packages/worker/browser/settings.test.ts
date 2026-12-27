@@ -55,12 +55,42 @@ describe("the settings of the site", () => {
     await page.getByRole("button", { name: "Create an invite link" }).click();
     await expect(page.getByRole("heading", { name: "Invite link" })).toBeVisible();
     const link = await page.getByText(/\/invite\//).textContent();
+    // The one thing to do with it is to take it along: Enter copies.
+    await expect(page.getByRole("button", { name: "Copy" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();
     await page.getByRole("link", { name: "Back to the people" }).click();
     await expect(line(page, "1 invite link")).toContainText("Not used yet");
     const robin = await open(new URL(link!).pathname);
     await expect(robin.getByRole("textbox", { name: "Your name" })).toBeVisible();
     await sure(page, "Cancel", "");
     await expect(line(page, "1 invite link")).toHaveCount(0);
+  });
+
+  it("show a new invite link again when its screen is loaded anew, or come back to", async () => {
+    const page = await open("/settings/people", mika);
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    const shown = page.getByText(/\/invite\//);
+    const link = await shown.textContent();
+    // A phone does this by itself when one comes back from another app.
+    await page.reload();
+    await expect(shown).toHaveText(link!);
+    await page.goBack();
+    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await page.goForward();
+    await expect(shown).toHaveText(link!);
+    // Another browser of the owner has the address, and not the link.
+    const other = await open(new URL(page.url()).pathname, await elsewhere(mika));
+    await expect(other.getByText(/^This link cannot be shown any more/)).toBeVisible();
+    await expect(other.getByText(/\/invite\//)).toHaveCount(0);
+    // When it is cancelled, its screen says so, and makes the next one.
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await sure(page, "Cancel", "");
+    await expect(said(page)).toHaveText("The links do not work any more");
+    await page.goBack();
+    await expect(page.getByText(/^This link cannot be shown any more/)).toBeVisible();
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    await expect(shown).not.toHaveText(link!);
   });
 
   it("bring a deleted page back", async () => {
@@ -177,6 +207,43 @@ describe("the settings of a project", () => {
     await expect(trip).toHaveCount(0);
   });
 
+  it("add one milestone after the other, the caret in the name each time", async () => {
+    await issue("Mend the sail");
+    const page = await open("/projects/Harbor", mika);
+    const milestones = page.locator("#milestones");
+    const name = milestones.getByRole("textbox", { name: "Name" });
+    await name.click();
+    for (const trip of ["Summer trip", "Winter trip", "Spring trip"]) {
+      await page.keyboard.type(trip);
+      await page.keyboard.press("Enter");
+      await expect(line(page, new RegExp(`^${trip}`))).toBeVisible();
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue("");
+    }
+    // Whoever presses the button goes on in the name as well, and the day of the one before is not that of the next.
+    await name.fill("Autumn trip");
+    await milestones.getByRole("textbox", { name: "Due" }).last().fill("2031-10-01");
+    await milestones.getByRole("button", { name: "Add" }).click();
+    await expect(line(page, /^Autumn trip/)).toBeVisible();
+    await expect(name).toBeFocused();
+    await expect(milestones.getByRole("textbox", { name: "Due" }).last()).toHaveValue("");
+  });
+
+  it("add one member after the other without looking for the form again", async () => {
+    await Promise.all([person("Noa"), person("Rin"), person("Mio")]);
+    await published("Plan", "Sail on Monday.", { project: "Harbor" });
+    const page = await open("/projects/Harbor", mika);
+    const who = page.getByRole("combobox", { name: "Who" });
+    await who.selectOption("Rin");
+    await page.locator("#members").getByRole("button", { name: "Add" }).click();
+    await expect(line(page, /^Rin/)).toBeVisible();
+    await expect(who).toBeFocused();
+    // The next one with the keys alone: the role, the button.
+    for (const key of ["Tab", "Tab", "Enter"]) await page.keyboard.press(key);
+    await expect(page.locator("#members").getByRole("listitem")).toHaveCount(2);
+    await expect(who).toBeFocused();
+  });
+
   it("connect a repository on GitHub, also when an agent asks for it", async () => {
     await issue("Mend the sail");
     const page = await open("/projects/Harbor", mika);
@@ -196,6 +263,33 @@ describe("the settings of a project", () => {
 });
 
 describe("one's own account", () => {
+  it("shows the code for a phone again when its screen is loaded anew, and another one when that is over", async () => {
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    const code = page.getByRole("img", { name: "QR code with a link that signs in once" });
+    await expect(code).toBeVisible();
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText(/\/auth\/link\//).textContent();
+    await page.reload();
+    await expect(code).toBeVisible();
+    await page.getByText("Show the link instead").click();
+    await expect(page.getByText(/\/auth\/link\//)).toHaveText(link!);
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "Show the QR code" })).toBeVisible();
+    await page.goForward();
+    await expect(code).toBeVisible();
+    // A phone reads it, and is signed in.
+    const phone = await open(new URL(link!).pathname, undefined, PHONE);
+    await expect(phone.getByRole("heading", { name: "Passkeys" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "This code does not work any more" })).toBeVisible();
+    await expect(code).toHaveCount(0);
+    await page.getByRole("button", { name: "Show a new QR code" }).click();
+    await expect(code).toBeVisible();
+    await page.getByRole("link", { name: "Back to the account" }).click();
+    await expect(page.getByRole("button", { name: "Show the QR code" })).toBeVisible();
+  });
+
   it("changes the name, and signs other browsers out", async () => {
     const ria = await person("Ria");
     const page = await open("/account", ria);

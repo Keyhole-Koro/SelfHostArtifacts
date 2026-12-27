@@ -26,7 +26,7 @@ if (isInFrame && !IS_PUBLIC) {
   markPassages();
   showFound();
 } else {
-  leadLinks(isInFrame);
+  leadLinks(isInFrame, IS_PUBLIC);
 }
 if (isInFrame) {
   tell({ type: "artifact:here", at: location.pathname + location.search });

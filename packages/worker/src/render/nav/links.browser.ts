@@ -1,4 +1,5 @@
 /** The links in the page: what they lead to, and a click on one. */
+import { leavingPublic } from "../../accounts/sign-in-address.ts";
 import { tell, tokenIn } from "../frame/line.browser.ts";
 import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, pdfScreen, type Target, targetOf } from "../links.ts";
@@ -51,17 +52,28 @@ export function openLinks(): void {
 }
 
 /**
+ * A link to a page of the site by its address, for whoever reads this page by its public link: they may have no account,
+ * and are told that what the link leads to is not public. A file that this page has too is open to them as it is.
+ */
+function sayNotPublic(link: Element): void {
+  const url = urlOf(link);
+  if (!url || url.pathname.startsWith(base)) return;
+  link.setAttribute("href", url.origin + leavingPublic(url.pathname + url.search) + url.hash);
+}
+
+/**
  * Where nothing opens papers beside the page, the browser follows a link. But one to a PDF leads to our screen for it, as
  * not every browser shows one in this sandbox; and out of a frame what the site has opens in a tab, for no screen of the
  * site lets itself be put into one.
  */
-export function leadLinks(isInFrame: boolean): void {
+export function leadLinks(isInFrame: boolean, isPublic: boolean): void {
   const lead = (e: MouseEvent) => {
     const link = linkAt(e);
     if (!link || e.defaultPrevented || link.hasAttribute("download")) return;
     const target = targetOfLink(link);
     if (target) {
       if ("pdf" in target) link.setAttribute("href", pdfScreen(base, target));
+      else if (isPublic) sayNotPublic(link);
       if (isInFrame) link.setAttribute("target", "_blank");
     } else if (isPlain(e) && isForHere(link) && stepTo(link)) {
       e.preventDefault();
