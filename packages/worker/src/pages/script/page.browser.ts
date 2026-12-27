@@ -7,6 +7,7 @@ import type { How } from "../../ui/frame/turn.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { DRAFTS, draftAt } from "../editor/drafts.browser.ts";
 import { layPapers } from "../papers/papers.browser.ts";
+import { isHeldBack, watchBusy } from "./busy.browser.ts";
 import { fillIn } from "./filling.browser.ts";
 import { leadToFound } from "./found.browser.ts";
 import "./mentions.browser.ts";
@@ -29,7 +30,7 @@ function offerNewer(stage: Stage): void {
   });
 }
 
-const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys, leadToFound];
+const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys, leadToFound, watchBusy];
 
 /** Whoever has begun to write in the page, and not saved that, goes on there. Else the link says what the server wrote. */
 function sayBegun(): void {
@@ -73,7 +74,7 @@ function look(): void {
   // A screen that has come back waits for what the server says of it now: its address may have run out.
   if (!box || "kept" in box.dataset) return;
   if (stage) stage.happened("told");
-  else {
+  else if (!isHeldBack(box, look)) {
     stage = new Stage(box);
     if (handed?.page === stage.about.page) [stage.spot, stage.file] = [handed.spot, handed.file];
     handed = undefined;

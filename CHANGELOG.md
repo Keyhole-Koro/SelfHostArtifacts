@@ -96,6 +96,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   by a key (a new table, `sends`, with a row for each such send, kept for a day). What was not sent stays in its form,
   with a line under it that says so and a button "Try again", until it is sent. The settings, which keep nothing on the
   device, no longer lead away to sign in: the line says to sign in in another tab, and the words stay where they are.
+- A page whose own script kept the screen busy until its window was closed, two times in a row, is not run the next time
+  that it is opened on that device: its place says so, with a button "Run it anyway", and the screen around it works, so that the page can
+  be moved to the trash or taken back to an older version. Before, such a page could only be removed by an agent.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
   - Ctrl+S (⌘S) saves and you go on writing, with the caret where it was. The button Save is for when you are done: it

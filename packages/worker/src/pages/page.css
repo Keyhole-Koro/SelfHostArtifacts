@@ -312,6 +312,22 @@
   animation: late 0.2s 0.3s backwards;
 }
 
+/* A page that kept the screen busy the last time is not run: its place says so (script/busy.browser.ts). */
+.stage > .unrun {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  color: var(--ink-2);
+  text-align: center;
+}
+.unrun > p {
+  max-width: 32em;
+  text-wrap: balance;
+}
+
 /* ---- What there is to say of it, below it ---- */
 .strip:empty {
   display: none;

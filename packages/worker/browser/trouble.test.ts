@@ -2,7 +2,8 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page, Route } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { BROWSER, comeBack, expect, mayLog, open, PHONE, signIn as signInAs } from "./browser.ts";
+import { BROWSER, comeBack, expect, inside, mayLog, open, PHONE, signIn as signInAs } from "./browser.ts";
+import { openBeside } from "./page.ts";
 import { centre, left, press } from "./project.ts";
 import { agent, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
@@ -253,5 +254,75 @@ describe("on a phone", () => {
     await press(lineAt(page), "Try again");
     await expect(lineAt(page)).toHaveCount(0);
     expect(await commentsOn(tides)).toEqual(["How fast?", "In six hours."]);
+  });
+});
+
+describe("a page whose own script keeps the screen busy", () => {
+  const busyFor = (ms: number, title: string) =>
+    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1><script>setTimeout(() => { const t = Date.now(); while (Date.now() - t < ${ms}); }, 200)</script></body></html>`;
+  const heldBack = (page: Page) => page.locator(".stage .unrun");
+
+  /** Opens the page, and closes its window while nothing on the screen answers: two times, as somebody who tries again. */
+  async function closedBusy(address: string): Promise<Page> {
+    let page = await open(address, mika);
+    for (const _ of [1, 2]) {
+      await page.waitForTimeout(600);
+      await page.close();
+      page = await page.context().newPage();
+      await page.goto(address);
+    }
+    return page;
+  }
+
+  it("is not run once it has done so two times in a row, so that it can be moved to the trash", async () => {
+    mayLog(/./);
+    await published("Quay", "The quay is open from six to ten.", { project: "Harbor" });
+    const table = await published("Tide table", busyFor(9000, "Tide table"), { project: "Harbor" });
+    const page = await closedBusy(table);
+    await expect(heldBack(page)).toHaveText(
+      "This page kept the screen busy the last two times it was opened here, so it is not run now. You can move it to the trash under Details, or go back to an older version under Versions.Run it anyway",
+    );
+    await expect(page.locator(".stage iframe")).toHaveCount(0);
+    // The screen around it is at hand: also after a step beside the page.
+    await press(await openBeside(page, "Details"), "Move to the trash");
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages/);
+    await expect(toast(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  });
+
+  it("is run again when the reader says so, and is held back no more once the screen has gone on for a while", async () => {
+    mayLog(/./);
+    const table = await published("Slow table", busyFor(6000, "Slow table"), { project: "Harbor" });
+    const page = await closedBusy(table);
+    await heldBack(page).getByRole("button", { name: "Run it anyway" }).click();
+    await expect(inside(page, "Slow table").getByRole("heading", { name: "Slow table" })).toBeVisible();
+    await expect(heldBack(page)).toHaveCount(0);
+    const marks = () => page.evaluate(() => Object.keys(localStorage).filter((name) => name.startsWith("busy:")));
+    await expect.poll(marks, { timeout: 15_000 }).toEqual([]);
+    await page.reload();
+    await expect(inside(page, "Slow table").getByRole("heading", { name: "Slow table" })).toBeVisible();
+    await expect(heldBack(page)).toHaveCount(0);
+  });
+
+  it("holds back no page that somebody leaves or loads anew before it has had its time, however often", async () => {
+    const quay = await published("Quay rules", "<h1>Quay rules</h1><p>No fires on the quay.</p>", {
+      project: "Harbor",
+    });
+    let page = await open(quay, mika);
+    const rules = (page: Page) => inside(page, "Quay rules").getByRole("heading");
+    for (const _ of [1, 2, 3]) {
+      await expect(rules(page)).toBeVisible();
+      await page.reload();
+      await expect(rules(page)).toBeVisible();
+      await page.goto("/activity");
+      await page.goto(quay);
+    }
+    for (const _ of [1, 2, 3]) {
+      await expect(rules(page)).toBeVisible();
+      await page.close();
+      page = await page.context().newPage();
+      await page.goto(quay);
+    }
+    await expect(rules(page)).toBeVisible();
+    await expect(heldBack(page)).toHaveCount(0);
   });
 });

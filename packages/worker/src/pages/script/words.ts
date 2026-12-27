@@ -59,6 +59,11 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
       `What you filled in on “${title}” is not saved yet. It is sent when the site can be reached.`,
     lost: (title: string) => `What you filled in on “${title}” could not be saved.`,
     copy: "Copy the text",
+
+    // A page whose own script kept the screen busy
+    heldBack:
+      "This page kept the screen busy the last two times it was opened here, so it is not run now. You can move it to the trash under Details, or go back to an older version under Versions.",
+    runAnyway: "Run it anyway",
     copied: "Copied",
   },
   ja: {
@@ -101,6 +106,9 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     left: (title) => `「${title}」に書き込んだものは、まだ保存できていません。サイトにつながったら送ります。`,
     lost: (title) => `「${title}」に書き込んだものを、保存できませんでした。`,
     copy: "文章をコピー",
+    heldBack:
+      "ここで開いたとき、2 回続けてこのページが画面を止めたので、今は動かしていません。「情報」からゴミ箱に入れたり、「版」から前の版に戻したりできます。",
+    runAnyway: "それでも動かす",
     copied: "コピーしました",
   },
 });
