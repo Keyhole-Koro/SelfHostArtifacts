@@ -6,6 +6,6 @@ import { MAX_LINKS, MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText } from "@
  */
 export function contentsOf(sources: string[], markdown: boolean, origin: string): { text: string; links: string[] } {
   const text = markdown ? sources[0]! : sources.map(pageText).join("\n");
-  const links = sources.flatMap((source) => (markdown ? markdownLinks(source, origin) : pageLinks(source, origin)));
+  const links = sources.flatMap((source) => (markdown ? markdownLinks(source, [origin]) : pageLinks(source, [origin])));
   return { text: text.slice(0, MAX_TEXT_CHARS), links: [...new Set(links)].slice(0, MAX_LINKS) };
 }

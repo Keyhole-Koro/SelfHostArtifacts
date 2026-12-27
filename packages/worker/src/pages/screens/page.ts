@@ -82,7 +82,7 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
     page,
     title: page.title,
     scripts: [PAGE_SCRIPT],
-    queries: titleQueries(work, inPanel.texts, work.config.origin),
+    queries: titleQueries(work, inPanel.texts, work.config.origins),
     draw([issues, pages], { screen, projects }) {
       const shown = { ...look, screen, projects, beside };
       const { panel, card } = inPanel.draw(shown, issues, pages);
@@ -132,7 +132,7 @@ async function besides(
     texts: said.flatMap(({ first, replies }) => [first, ...replies]).map(({ body }) => body),
     draw(shown, issues, pages) {
       const people = look.people.map(({ name }) => name);
-      const options = { origin: work.config.origin, ...titlesFrom(issues, pages), people };
+      const options = { origins: work.config.origins, ...titlesFrom(issues, pages), people };
       const talk = { ...shown, actor: work.actor, render: (text: string) => raw(renderMarkdown(text, options)) };
       return {
         panel: details

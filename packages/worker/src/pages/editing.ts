@@ -37,7 +37,7 @@ type Said = Pick<NewVersion, "text" | "links">;
 
 const saidInMarkdown = ({ config }: Work, markdown: string): Said => ({
   text: markdown.slice(0, MAX_TEXT_CHARS),
-  links: markdownLinks(markdown, config.origin),
+  links: markdownLinks(markdown, config.origins),
 });
 
 /**
@@ -58,7 +58,7 @@ async function saidInHtml(
   );
   return {
     text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
-    links: [...new Set(htmls.flatMap((html) => pageLinks(html, config.origin)))].slice(0, 1000),
+    links: [...new Set(htmls.flatMap((html) => pageLinks(html, config.origins)))].slice(0, 1000),
   };
 }
 

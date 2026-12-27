@@ -46,7 +46,7 @@ export interface CommentBy extends CommentRow, AgentOf {
 export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue> {
   const { db, actor, config } = work;
   const { id } = row;
-  const [[summary], [near, refs, comments, history, [maker]]] = await Promise.all([
+  const [[summary], [near, kept, comments, history, [maker]]] = await Promise.all([
     summaries(work, [row]),
     allOf(db, [
       neighbours(work, row),
@@ -63,6 +63,8 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
         left join devices d on d.id = ${row.author_device} left join users u on u.id = d.user_id`,
     ]),
   ]);
+  // A page is where the site is now, whatever address of it was written down.
+  const refs = kept.map((ref) => (ref.page_id ? { ...ref, url: `${config.origin}/a/${ref.page_id}` } : ref));
   const issue: IssueDetail = {
     ...summary!,
     body: row.body,

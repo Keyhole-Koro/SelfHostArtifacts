@@ -5,7 +5,7 @@ const ORIGIN = "https://pages.example.com";
 const PAGE = "0123456789abcdef";
 const PICTURE = `/issues/files/${"a".repeat(64)}.png`;
 const options: MarkdownOptions = {
-  origin: ORIGIN,
+  origins: [ORIGIN],
   issue: (key) =>
     key === "HAR-1"
       ? { title: 'Log "in"', closed: false }
@@ -134,6 +134,18 @@ describe("markdown of issues", () => {
     expect(html(`![shot](${PICTURE})`)).toBe(
       `<p><a class="picture" href="${PICTURE}" target="_blank" rel="noopener"><img src="${PICTURE}" alt="shot" loading="lazy"></a></p>`,
     );
+  });
+
+  it("leads an address from before the site has moved to where that is now", () => {
+    const before = "https://before.example.com";
+    const moved = (md: string) => html(md, { origins: [ORIGIN, before] });
+    expect(moved(`${before}/a/${PAGE}?v=2#goal`)).toBe(html(`${ORIGIN}/a/${PAGE}?v=2#goal`));
+    expect(moved(`[tables](${before}/a/${PAGE})`)).toBe(html(`[tables](${ORIGIN}/a/${PAGE})`));
+    expect(moved(`${before}/issues/HAR-1`)).toBe(html("HAR-1"));
+    expect(moved(`![shot](${before}${PICTURE})`)).toBe(html(`![shot](${PICTURE})`));
+    // It stays on this site, whatever comes after the host.
+    expect(moved(`[x](${before}//evil.example/a)`)).toContain(`href="${ORIGIN}//evil.example/a"`);
+    expect(moved("[x](https://before.example.com.evil.example/a)")).toContain('target="_blank"');
   });
 
   it("shows no picture from elsewhere, only a link to it", () => {

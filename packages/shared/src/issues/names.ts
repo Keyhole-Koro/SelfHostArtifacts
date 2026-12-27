@@ -25,10 +25,10 @@ export function issueRef(text: string): IssueRef | undefined {
   return found ? { key: found[1]!.toUpperCase(), number: Number(found[2]) } : undefined;
 }
 
-/** The ids of this site's pages that a text links to. */
-export function pageIdsIn(text: string, origin: string): string[] {
-  const host = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pages = text.matchAll(new RegExp(`(?:${host}|\\]\\(<?)/a/([0-9a-z]{16})(?![0-9a-z])`, "g"));
+/** The ids of this site's pages that a text links to. `origins` are those that the site has and had. */
+export function pageIdsIn(text: string, origins: readonly string[]): string[] {
+  const sites = origins.map((origin) => origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const pages = text.matchAll(new RegExp(`(?:${sites}|\\]\\(<?)/a/([0-9a-z]{16})(?![0-9a-z])`, "g"));
   return [...new Set([...pages].map(([, id]) => id!))].slice(0, 100);
 }
 

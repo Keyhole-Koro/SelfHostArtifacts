@@ -19,6 +19,7 @@ import { type WholeIssue, wholeIssue } from "../detail.ts";
 import { labelsInUse, type UsedLabel } from "../labels.ts";
 import { type MilestoneName, milestonesToChoose } from "../milestones.ts";
 import { stands, whoWrote } from "../pieces.ts";
+import { pageNamed } from "../refs.ts";
 import { keyOf } from "../rows.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../titles.ts";
 import { type DeckRow, decksQuery } from "../work.ts";
@@ -42,7 +43,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
 
   const { screen } = it;
   const { lang } = screen;
-  const { origin } = work.config;
+  const { origins } = work.config;
   const mayWrite = viewer.sessionKind === "full";
   const isOwner = viewer.role === "root";
   const editing = c.req.query("edit");
@@ -54,7 +55,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       row: issue,
       key,
       titles,
-      render: (markdown, boxes = false) => raw(renderMarkdown(markdown, { origin, ...titles, boxes })),
+      render: (markdown, boxes = false) => raw(renderMarkdown(markdown, { origins, ...titles, boxes })),
       milestones: milestones.map(({ name }) => name),
       labels: labels.map(({ label }) => label),
       decks,
@@ -84,7 +85,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
         milestonesToChoose(issue.project, issue.milestone),
         labelsInUse(issue.project),
         decksQuery(work),
-        ...titleQueries(work, textsOf(whole), origin),
+        ...titleQueries(work, textsOf(whole), origins),
       ],
       draw,
       scripts: [ISSUE_SCRIPT],
@@ -229,7 +230,7 @@ function done(shown: Shown): Piece {
   if (what === "unref") {
     const taken = history.findLast(({ kind, detail }) => kind === "unref" && JSON.parse(detail ?? "{}").url === about);
     // The title is that of a page, perhaps, which may be closed to the reader.
-    const page = about.split(`${screen.url.origin}/a/`)[1];
+    const page = pageNamed(about, screen.origins);
     const isTold = isOwner || page === undefined || titles.page(page) !== undefined;
     const called: string = (isTold && JSON.parse(taken?.detail ?? "{}").title) || "";
     return toast(t.unref, taken && undo(`/issues/${key}`, { link: about, link_title: called }));

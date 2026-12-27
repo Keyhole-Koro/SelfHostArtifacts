@@ -18,6 +18,8 @@ export interface Visit {
 /** Who looks at a screen of ours, where, and how they want it. Whatever draws a part of one takes this. */
 export interface Screen extends Visit {
   viewer: Viewer;
+  /** Every origin that is or was the site's own, the present one first (core/env.ts). */
+  origins: readonly string[];
   /** The panes that they folded or unfolded in this browser, where this screen is. */
   folded: Partial<Record<Pane, boolean>>;
   /** They have asked for the left pane where a window shows it only then (to 999 px), and not sent it away since. */
@@ -39,6 +41,7 @@ export function visitOf(c: Context<AppEnv>): Visit {
 export const screenOf = (c: Context<AppEnv>, project = ""): Screen => ({
   ...visitOf(c),
   viewer: c.var.viewer,
+  origins: c.var.config.origins,
   ...panesIn(getCookie(c, foldedCookie(project)) ?? ""),
   onBoard: getCookie(c, issuesCookie(project)) === "board",
 });

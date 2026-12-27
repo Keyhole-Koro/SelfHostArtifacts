@@ -11,7 +11,8 @@ import { linksOf } from "./markdown/links.ts";
 import { unescaped } from "./markdown/marks.ts";
 
 export interface MarkdownOptions {
-  origin: string;
+  /** Those that the site has and had, the present one first. */
+  origins: readonly string[];
   /** An issue the text names ("HAR-12"), when there is one that the reader may see. */
   issue?: (key: string) => { title: string; closed: boolean } | undefined;
   /** The title of a page of this site that the text links to. */

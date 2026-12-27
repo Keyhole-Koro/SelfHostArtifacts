@@ -1,7 +1,7 @@
 /** The links in the page: what they lead to, and a click on one. */
 import { isOpenToAll, leavingPublic } from "../../ui/sign-in-address.ts";
 import { tell, tokenIn } from "../frame/line.browser.ts";
-import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
+import { isPlain, leadToPresent, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, pdfScreen, type Target, targetOf } from "../links.ts";
 import { step, stepToFile } from "./place.browser.ts";
 
@@ -41,6 +41,7 @@ function stepTo(link: Element): boolean {
 export function openLinks(): void {
   document.addEventListener("click", (e) => {
     const link = linkAt(e);
+    if (link) leadToPresent(link);
     if (!link || e.defaultPrevented || !isPlain(e)) return;
     const target = targetOfLink(link);
     if (target && "pdf" in target) {
@@ -80,6 +81,7 @@ function sayNotPublic(link: Element): void {
 export function leadLinks(isInFrame: boolean, isPublic: boolean): void {
   const lead = (e: MouseEvent) => {
     const link = linkAt(e);
+    if (link) leadToPresent(link);
     if (!link || e.defaultPrevented || link.hasAttribute("download")) return;
     const target = targetOfLink(link);
     if (target || leadsToScreen(link)) {

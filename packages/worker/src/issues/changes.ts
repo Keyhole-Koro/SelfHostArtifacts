@@ -35,7 +35,7 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
 /** What writes a new issue down, in a project that keeps issues, or does with the first of them. */
 async function planIssue(work: Work, id: string, project: string, input: IssueCreate): Promise<Sql[]> {
   const { db } = work;
-  const { origin } = work.config;
+  const { origins } = work.config;
   const { state = "todo", body = "", blocks = [], blocked_by = [], related = [], decision } = input;
   if (decision && isClosed(state)) throw new Refusal(400, "closed", "A closed issue waits for no decision.");
   const others = await needIssues(work, [
@@ -73,12 +73,12 @@ async function planIssue(work: Work, id: string, project: string, input: IssueCr
     ...indexIssue(id),
     event(stamp, "created", placed),
     ...labels.map((label) => addLabel(id, label)),
-    ...addRefs(origin, stamp, input.links),
+    ...addRefs(origins, stamp, input.links),
     ...blocks.flatMap((ref) => link(stamp, "blocks", others(ref).id)),
     ...blocked_by.flatMap((ref) => link(stamp, "blocked_by", others(ref).id)),
     ...related.flatMap((ref) => link(stamp, "related", others(ref).id)),
-    ...followText(origin, stamp, "", body),
-    ...(decision ? question(origin, stamp, decision, input) : []),
+    ...followText(origins, stamp, "", body),
+    ...(decision ? question(origins, stamp, decision, input) : []),
   ];
 }
 
@@ -107,7 +107,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   notes.push(...(await changeDecision(work, change, update, state)));
 
   if (fields.title !== undefined || fields.body !== undefined) statements.push(...indexIssue(issue.id));
-  if (fields.body !== undefined) statements.push(...followText(work.config.origin, change, issue.body, fields.body));
+  if (fields.body !== undefined) statements.push(...followText(work.config.origins, change, issue.body, fields.body));
   if (isClosed(issue.state) && !isClosed(state)) statements.push(waitAgain(issue.id, fields.decision_at));
   return notes;
 }
@@ -197,7 +197,7 @@ async function changeDecision(
   if (decision) {
     if (isClosed(state)) throw closedAsk(issue, state);
     fields.decision_at = issue.decision_at ?? at;
-    statements.push(...question(config.origin, change, decision, { choices, recommended }));
+    statements.push(...question(config.origins, change, decision, { choices, recommended }));
   } else if (decision === null) {
     const open = await openQuestions(db, issue.id);
     if (!open.length && !issue.decision_at) return [];

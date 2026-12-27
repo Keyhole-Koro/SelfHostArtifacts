@@ -263,7 +263,13 @@ it("finds the site's pages in a text", () => {
   expect(
     pageIdsIn(
       `See https://p.example.com/a/${id}?v=2 and [it](/a/${id}) https://other.example.com/a/${"z".repeat(16)} /a/${"y".repeat(16)}`,
-      "https://p.example.com",
+      ["https://p.example.com"],
     ),
   ).toEqual([id]);
+  // With an address that the site had before, too.
+  const before = `https://before.example.com/a/${"b".repeat(16)}`;
+  expect(
+    pageIdsIn(`${before} https://p.example.com/a/${id}`, ["https://p.example.com", "https://before.example.com"]),
+  ).toEqual(["b".repeat(16), id]);
+  expect(pageIdsIn(before, ["https://p.example.com"])).toEqual([]);
 });

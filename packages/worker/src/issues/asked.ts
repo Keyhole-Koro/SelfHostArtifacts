@@ -114,7 +114,7 @@ export function answers(
   {
     mayAnswer,
     body,
-    render = (markdown) => raw(renderMarkdown(markdown, { origin: screen.url.origin })),
+    render = (markdown) => raw(renderMarkdown(markdown, { origins: screen.origins })),
   }: { mayAnswer: boolean; body?: string; render?: (markdown: string) => Html },
 ): Piece {
   const t = WORDS[screen.lang];

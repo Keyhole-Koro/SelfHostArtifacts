@@ -21,7 +21,7 @@ import { addLabel } from "./labels.ts";
 import { insertLink, linkRow } from "./links.ts";
 import { listMilestones, sameName } from "./milestones.ts";
 import { waitAgain } from "./questions.ts";
-import { mention, namedIn, refKind } from "./refs.ts";
+import { isLinked, mention, namedIn, refKind } from "./refs.ts";
 import { ISSUES_BY_KEY, type IssueRow, keyOf, type LinkRow, type TrackerRow } from "./rows.ts";
 import { indexComments, indexIssue, unindexComments } from "./search.ts";
 import { trackerStarted } from "./trackers.ts";
@@ -211,7 +211,7 @@ function issueStatements(
   { is, old }: Fate,
   milestone: string | null,
 ): Sql[] {
-  const { origin } = work.config;
+  const { origins } = work.config;
   const { number, comments } = issue;
   const stamp: Stamp = { issueId: old?.id ?? randomId(), by: authorOf(work), at: new Date().toISOString() };
   const { issueId: id } = stamp;
@@ -232,7 +232,7 @@ function issueStatements(
       closed_at: issue.closed_at ?? null,
     }),
   };
-  const named = namedIn([issue.body, ...comments.map(({ body }) => body)], origin);
+  const named = namedIn([issue.body, ...comments.map(({ body }) => body)], origins);
   return [
     old ? setIssue(old, fields) : newIssue(id, tracker.project, sql`${number}`, fields),
     ...indexIssue(id),
@@ -243,13 +243,13 @@ function issueStatements(
     // What GitHub or somebody here has told of a pull request since is newer than what comes.
     sql`delete from issue_refs where issue_id = ${id} and imported = 1`,
     ...issue.refs.map((ref) => {
-      const { url, kind, page_id } = refKind(ref.url, origin);
+      const { url, kind, page_id } = refKind(ref.url, origins);
       const [state, relation] =
         kind === "pull" ? [ref.state ?? null, ref.closes ? "closes" : "contributes"] : [null, null];
       return sql`insert or ignore into issue_refs (issue_id, url, kind, title, state, relation, imported, page_id,
           created_at, updated_at)
-        values (${id}, ${url}, ${kind}, ${ref.title ?? null}, ${state}, ${relation}, 1, ${page_id}, ${issue.created_at},
-          ${issue.created_at})`;
+        select ${id}, ${url}, ${kind}, ${ref.title ?? null}, ${state}, ${relation}, 1, ${page_id}, ${issue.created_at},
+          ${issue.created_at} where not ${isLinked(id, sql`${page_id}`)}`;
     }),
 
     unindexComments(id),
@@ -271,7 +271,7 @@ function issueStatements(
     sql`delete from issue_refs where issue_id = ${id} and kind = 'page' and named = 1
       and page_id not in ${among(named.pages)}
       and not exists (select 1 from issue_comments c where c.issue_id = ${id} and instr(c.body, '/a/' || page_id))`,
-    ...mention(origin, stamp, named),
+    ...mention(origins, stamp, named),
 
     sql`delete from issue_events where issue_id = ${id} and kind = 'imported'`,
     event(stamp, "imported", { from, state: issue.state }),

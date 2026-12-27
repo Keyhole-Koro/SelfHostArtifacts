@@ -25,8 +25,8 @@ export interface Links {
   picture(address: string, words: string): string | undefined;
 }
 
-export function linksOf({ origin, issue, page, people = [] }: MarkdownOptions): Links {
-  const { host } = new URL(origin);
+export function linksOf({ origins, issue, page, people = [] }: MarkdownOptions): Links {
+  const [host, ...former] = origins.map((origin) => new URL(origin).host);
   let titles = MAX_TITLES; // how much they may still take
 
   function target(address: string): Target | undefined {
@@ -35,6 +35,11 @@ export function linksOf({ origin, issue, page, people = [] }: MarkdownOptions): 
       return /^(?:\/(?![/\\])|#)[^\s\\]*$/.test(href) ? { href, onThisSite: true } : undefined;
     try {
       const url = new URL(href);
+      // Where the site was before, the text still means this one: that leads to where it is now.
+      if (former.includes(url.host)) {
+        const now = new URL(origins[0] + url.pathname + url.search + url.hash);
+        return { href: now.href, url: now, onThisSite: true };
+      }
       return { href, url, onThisSite: url.host === host };
     } catch {
       return undefined;

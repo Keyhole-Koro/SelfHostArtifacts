@@ -6,7 +6,7 @@ import { all, find, make } from "../../ui/dom.browser.ts";
 import { isJapanese, type Lang } from "../../ui/lang.ts";
 import { textOf } from "../frame/file.browser.ts";
 import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
-import { urlOf } from "../frame/link.browser.ts";
+import { leadToPresent, urlOf } from "../frame/link.browser.ts";
 import { drawer } from "./draw.browser.ts";
 import { letFillIn } from "./fill.browser.ts";
 import { showMacros } from "./macros.browser.ts";
@@ -61,8 +61,10 @@ function nameSections(): void {
   }
 }
 
+/** And those with an address from before the site has moved lead to where it is now. */
 function openOtherSitesInTabs(): void {
   for (const link of all("a[href]", main)) {
+    leadToPresent(link);
     const url = urlOf(link);
     if (!url || url.host === location.host) continue;
     link.setAttribute("target", "_blank");

@@ -54,31 +54,34 @@ export function pageText(html: string): string {
   return lines.join("\n").slice(0, MAX_TEXT_CHARS);
 }
 
-/** The ids of the pages on `origin` that the HTML links to (/a/<id>, absolute or from the root). */
-export function pageLinks(html: string, origin: string): string[] {
+/**
+ * The ids of the pages that the HTML links to (/a/<id>, absolute or from the root). `origins` are those that the site has
+ * and had.
+ */
+export function pageLinks(html: string, origins: readonly string[]): string[] {
   const links = [...html.matchAll(/\bhref\s*=\s*(["'])(.*?)\1/gis)].map((link) => decode(link[2]!));
-  return pagesAt(links, origin);
+  return pagesAt(links, origins);
 }
 
-/** The ids of the pages on `origin` that Markdown links to: [text](/a/<id>), or a URL in <…>. */
-export function markdownLinks(md: string, origin: string): string[] {
+/** The same for Markdown: [text](/a/<id>), or a URL in <…>. */
+export function markdownLinks(md: string, origins: readonly string[]): string[] {
   const links = md.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<(https?:\/\/[^>\s]+)>/g);
   const addresses = [...links].map((link) => link[1] ?? link[2]!);
-  return pagesAt(addresses, origin);
+  return pagesAt(addresses, origins);
 }
 
-function pagesAt(addresses: string[], origin: string): string[] {
-  const { host } = new URL(origin);
+function pagesAt(addresses: string[], origins: readonly string[]): string[] {
+  const hosts = origins.map((origin) => new URL(origin).host);
   const ids = new Set<string>();
   for (const address of addresses) {
     let url: URL;
     try {
-      url = new URL(address, origin);
+      url = new URL(address, origins[0]);
     } catch {
       continue;
     }
     const id = pageIdAt(url.pathname);
-    if (id && url.host === host) ids.add(id);
+    if (id && hosts.includes(url.host)) ids.add(id);
   }
   return [...ids].slice(0, MAX_LINKS);
 }

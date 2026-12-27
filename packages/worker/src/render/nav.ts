@@ -15,8 +15,13 @@ interface About {
   pages: Record<string, string>;
   /** Somebody reads the page by its public link. */
   isPublic: boolean;
+  origins: readonly string[];
 }
 
+/** The hosts at which the site was before, for frame/link.browser.ts. */
+export const formerHosts = ([, ...former]: readonly string[]): string =>
+  `const FORMER = ${jsonInScript(former.map((origin) => new URL(origin).host))};`;
+
 /** What it knows of the page stays out of the page's own scope. */
-export const navJs = ({ pages, isPublic }: About): string =>
-  `(() => {\nconst PAGES = ${jsonInScript(pages)}, IS_PUBLIC = ${isPublic};\n${script}})();\n`;
+export const navJs = ({ pages, isPublic, origins }: About): string =>
+  `(() => {\nconst PAGES = ${jsonInScript(pages)}, IS_PUBLIC = ${isPublic};\n${formerHosts(origins)}\n${script}})();\n`;

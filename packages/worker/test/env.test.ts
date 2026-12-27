@@ -1,10 +1,15 @@
 import { describe, expect, it } from "@rolltop/testing";
-import { type Env, loadConfig } from "../src/core/env.ts";
+import { atOrigin, type Env, loadConfig } from "../src/core/env.ts";
 
 type Vars = {
-  [K in "APP_HOST" | "DEV_LOGIN" | "KEEP_VERSIONS" | "TRASH_DAYS" | "SESSION_SECRET" | "CONTENT_TOKEN_SECRET"]?:
-    | string
-    | undefined;
+  [K in
+    | "APP_HOST"
+    | "FORMER_HOSTS"
+    | "DEV_LOGIN"
+    | "KEEP_VERSIONS"
+    | "TRASH_DAYS"
+    | "SESSION_SECRET"
+    | "CONTENT_TOKEN_SECRET"]?: string | undefined;
 };
 
 /** loadConfig over a valid deployment's variables, with some replaced. It never reads the bindings (DB, BLOBS). */
@@ -54,6 +59,7 @@ describe("loadConfig", () => {
     expect(config({ APP_HOST: " Rolltop.Example.com " })).toEqual({
       host: "rolltop.example.com",
       origin: "https://rolltop.example.com",
+      origins: ["https://rolltop.example.com"],
       rpId: "rolltop.example.com",
       keepVersions: 0,
       trashDays: 30,
@@ -87,5 +93,49 @@ describe("loadConfig", () => {
         `TRASH_DAYS must be a non-negative integer, got "${value}"`,
       );
     }
+  });
+
+  it("knows the addresses that the site had before, the present one first", () => {
+    const origins = (FORMER_HOSTS?: string, APP_HOST = "rolltop.example.com") =>
+      config({ FORMER_HOSTS, APP_HOST }).origins;
+    for (const none of [undefined, "", "  ", " , "]) expect(origins(none)).toEqual(["https://rolltop.example.com"]);
+    expect(origins("pages.example.com")).toEqual(["https://rolltop.example.com", "https://pages.example.com"]);
+    expect(origins(" Pages.Example.com ,, old.example.com:8443,pages.example.com")).toEqual([
+      "https://rolltop.example.com",
+      "https://pages.example.com",
+      "https://old.example.com:8443",
+    ]);
+    // On this computer each is served as it is there.
+    expect(origins("127.0.0.1:8787, pages.example.com", "localhost:8787")).toEqual([
+      "http://localhost:8787",
+      "http://127.0.0.1:8787",
+      "https://pages.example.com",
+    ]);
+  });
+
+  it("refuses a former address that is no host name, or is the present one", () => {
+    for (const wrong of [
+      "https://pages.example.com",
+      "pages.example.com/",
+      "pages example.com",
+      "a@b.example",
+      "*.b.example",
+    ])
+      expect(() => config({ FORMER_HOSTS: `old.example.com, ${wrong}` }), wrong).toThrow(
+        `FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`,
+      );
+    expect(() => config({ FORMER_HOSTS: "old.example.com, Rolltop.example.com" })).toThrow(
+      'FORMER_HOSTS names the present host itself (APP_HOST): "rolltop.example.com"',
+    );
+  });
+
+  it("is that of a former address there, which it still knows for one", () => {
+    const present = config({ FORMER_HOSTS: "pages.example.com:8443", KEEP_VERSIONS: "5" });
+    expect(atOrigin(present, "https://pages.example.com:8443")).toEqual({
+      ...present,
+      host: "pages.example.com:8443",
+      origin: "https://pages.example.com:8443",
+      rpId: "pages.example.com",
+    });
   });
 });

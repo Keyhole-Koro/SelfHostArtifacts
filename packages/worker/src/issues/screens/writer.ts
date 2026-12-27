@@ -64,7 +64,7 @@ writerRequests.post("/preview", stillPasskeyed, fromScript, async (c) => {
   const { work } = c.var;
   const markdown = text.slice(0, MAX_ISSUE_BODY);
   const titles = await titlesIn(work, [markdown]);
-  return c.json({ html: renderMarkdown(markdown, { origin: work.config.origin, ...titles }) });
+  return c.json({ html: renderMarkdown(markdown, { origins: work.config.origins, ...titles }) });
 });
 
 /** The latest issues of a project by key and title, to pick one from. */

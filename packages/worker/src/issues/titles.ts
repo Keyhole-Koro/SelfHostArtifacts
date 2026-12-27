@@ -28,7 +28,7 @@ export interface NamedPage {
 export function titleQueries(
   { actor }: Reader,
   texts: readonly string[],
-  origin: string,
+  origins: readonly string[],
 ): [issues: Sql<NamedIssue>, pages: Sql<NamedPage>] {
   const text = texts.join("\n");
   const keys = [...text.matchAll(/(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]{1,9}-\d{1,7}(?![A-Za-z0-9_])/g)].map(([key]) => key);
@@ -38,7 +38,7 @@ export function titleQueries(
       where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}`,
     // The plus keeps SQLite from going through all pages that are not in the trash.
     sql`select a.id, a.title from artifacts a
-      where a.id in ${among(pageIdsIn(text, origin))} and +a.deleted_at is null and ${visibleTo(actor)}`,
+      where a.id in ${among(pageIdsIn(text, origins))} and +a.deleted_at is null and ${visibleTo(actor)}`,
   ];
 }
 
@@ -49,6 +49,6 @@ export function titlesFrom(issues: readonly NamedIssue[] = [], pages: readonly N
 }
 
 export async function titlesIn(work: Work, texts: readonly string[]): Promise<Titles> {
-  const queries = titleQueries(work, texts, work.config.origin);
+  const queries = titleQueries(work, texts, work.config.origins);
   return titlesFrom(...(await allOf(work.db, queries)));
 }

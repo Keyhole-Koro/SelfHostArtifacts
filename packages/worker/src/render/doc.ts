@@ -5,8 +5,10 @@
  */
 import { html } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
+import doc from "./doc/doc.browser.ts?script";
 import { DOC_WORDS } from "./doc/words.ts";
 import { frameDocument, type Library, scriptFrom } from "./document.ts";
+import { formerHosts } from "./nav.ts";
 
 export const DOC_PATH = "!artifact/doc.html";
 
@@ -23,6 +25,9 @@ const PURIFY: Library = {
   url: "https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js",
   integrity: "sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD",
 };
+
+/** Its script, which knows where the site was before. */
+export const docJs = (origins: readonly string[]): string => `(() => {\n${formerHosts(origins)}\n${doc}})();\n`;
 
 /** For the text in the file `entry`, to a reader who speaks `lang`. */
 export const docHtml = (entry: string, lang: Lang): string =>

@@ -7,6 +7,8 @@ export interface Env {
   VECTORS?: Vectorize;
 
   APP_HOST: string;
+  /** The hosts at which the site was before, separated by commas. They go on leading to APP_HOST (src/site/moved.ts). */
+  FORMER_HOSTS?: string;
   KEEP_VERSIONS?: string;
   TRASH_DAYS?: string;
   /** "true" skips sign-in and signs in as the owner. Refused unless APP_HOST is localhost. */
@@ -19,6 +21,8 @@ export interface Env {
 export interface Config {
   host: string;
   origin: string;
+  /** Every origin that is or was the site's own, the present one first: a text may name any of them. */
+  origins: readonly string[];
   /** Host name without the port: the WebAuthn relying party id. */
   rpId: string;
   keepVersions: number;
@@ -38,12 +42,32 @@ function nonNegativeInt(value: string | undefined, fallback: number, name: strin
   return n;
 }
 
+const originOf = (host: string): string => `${isLocalHost(host) ? "http" : "https"}://${host}`;
+const rpIdOf = (host: string): string => host.replace(/:\d+$/, "");
+
+/** The same site, asked at one of its `origins`. */
+export function atOrigin(config: Config, origin: string): Config {
+  const { host } = new URL(origin);
+  return { ...config, host, origin, rpId: rpIdOf(host) };
+}
+
+const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[::1\])(?::\d+)?$/;
+
+function formerHosts(value: string | undefined, present: string): string[] {
+  const names = (value ?? "").split(",").map((name) => name.trim().toLowerCase());
+  const hosts = [...new Set(names.filter(Boolean))];
+  const wrong = hosts.find((host) => !HOST.test(host));
+  if (wrong !== undefined)
+    throw new Error(`FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`);
+  if (hosts.includes(present)) throw new Error(`FORMER_HOSTS names the present host itself (APP_HOST): "${present}"`);
+  return hosts;
+}
+
 export function loadConfig(env: Env): Config {
   const host = env.APP_HOST?.trim().toLowerCase();
   if (!host) throw new Error("APP_HOST is not set");
-  const local = isLocalHost(host);
   const devLogin = env.DEV_LOGIN?.trim().toLowerCase() === "true";
-  if (devLogin && !local) {
+  if (devLogin && !isLocalHost(host)) {
     throw new Error("DEV_LOGIN is only allowed when APP_HOST is localhost; remove it from this deployment");
   }
   if (!env.SESSION_SECRET || !env.CONTENT_TOKEN_SECRET) {
@@ -51,8 +75,9 @@ export function loadConfig(env: Env): Config {
   }
   return {
     host,
-    origin: `${local ? "http" : "https"}://${host}`,
-    rpId: host.replace(/:\d+$/, ""),
+    origin: originOf(host),
+    origins: [host, ...formerHosts(env.FORMER_HOSTS, host)].map(originOf),
+    rpId: rpIdOf(host),
     keepVersions: nonNegativeInt(env.KEEP_VERSIONS, 0, "KEEP_VERSIONS"),
     trashDays: nonNegativeInt(env.TRASH_DAYS, 30, "TRASH_DAYS"),
     devLogin,

@@ -18,9 +18,8 @@ import { shareActive } from "../pages/share.ts";
 import { getPage, getVersion, type PageRecord, type VersionRow } from "../pages/store.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
 import { contentHeaders, readContentToken, signedContentClaims } from "./content.ts";
-import doc from "./doc/doc.browser.ts?script";
 import docStyle from "./doc/doc.css?style";
-import { DOC_PATH, docHtml } from "./doc.ts";
+import { DOC_PATH, docHtml, docJs } from "./doc.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import { NAV_PATH, navJs } from "./nav.ts";
@@ -154,11 +153,14 @@ function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
     case DOC_PATH:
       return isMarkdown ? { type: HTML, body: () => docHtml(entry, lang) } : undefined;
     case "!artifact/doc.js":
-      return { type: SCRIPT, body: () => doc };
+      return { type: SCRIPT, body: () => docJs(work.config.origins) };
     case "!artifact/doc.css":
       return { type: STYLES, body: () => docStyle };
     case NAV_PATH:
-      return { type: SCRIPT, body: async () => navJs({ pages: await otherPages(work.db, shown), isPublic }) };
+      return {
+        type: SCRIPT,
+        body: async () => navJs({ pages: await otherPages(work.db, shown), isPublic, origins: work.config.origins }),
+      };
     case "!artifact/macros.json":
       return isMarkdown
         ? { type: JSON_TEXT, body: async () => JSON.stringify(await macros(work, shown)), headers: NOT_KEPT }

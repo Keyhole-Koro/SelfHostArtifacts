@@ -43,7 +43,7 @@ const picks = ({ choices, recommended }: Choosing = {}): Pick<CommentRow, "choic
   recommended: recommended ?? null,
 });
 
-const newComment = (origin: string, { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
+const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
   const { id, body, thread, asks, answers } = comment;
   const { choices, recommended } = picks(asks);
   return [
@@ -52,13 +52,13 @@ const newComment = (origin: string, { issueId, by, at }: Stamp, comment: NewComm
       values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
         ${choices}, ${recommended}, ${answers ? 1 : 0}, ${at})`,
     ...indexComment(id),
-    ...followText(origin, { issueId, at }, "", body),
+    ...followText(origins, { issueId, at }, "", body),
   ];
 };
 
 /** A question for the owner, as a part of a change that lets the issue wait for them. */
-export const question = (origin: string, stamp: Stamp, body: string, asks: Choosing): Sql[] =>
-  newComment(origin, stamp, { id: randomId(), body, asks });
+export const question = (origins: readonly string[], stamp: Stamp, body: string, asks: Choosing): Sql[] =>
+  newComment(origins, stamp, { id: randomId(), body, asks });
 
 /** A reply to a reply stands with it under the comment that both are about. */
 const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;
@@ -75,7 +75,7 @@ export async function addComment(
   const thread = replyTo ? threadOf(await needComment(db, issue, replyTo)) : undefined;
   await batch(db, [
     sql`update issues set updated_at = ${at} where id = ${issue.id}`,
-    ...newComment(config.origin, { issueId: issue.id, by, at }, { id, body, thread }),
+    ...newComment(config.origins, { issueId: issue.id, by, at }, { id, body, thread }),
   ]);
   return id;
 }
@@ -92,7 +92,7 @@ async function ask(
     if (isClosed(issue.state)) throw closedAsk(issue, issue.state);
     const thread = replyTo ? threadOf(await needComment(work.db, issue, replyTo)) : undefined;
     fields.decision_at = issue.decision_at ?? at;
-    statements.push(...newComment(work.config.origin, change, { id, body, thread, asks }));
+    statements.push(...newComment(work.config.origins, change, { id, body, thread, asks }));
   });
   return id;
 }
@@ -113,7 +113,7 @@ export async function answer(
     const settled = all ? await openQuestions(db, issue.id) : await toSettle(db, issue, answered);
     const thread = all || !settled[0] ? undefined : threadOf(settled[0]);
     statements.push(
-      ...newComment(config.origin, { ...change, by }, { id, body, thread, answers: !told }),
+      ...newComment(config.origins, { ...change, by }, { id, body, thread, answers: !told }),
       settle(settled, at),
       waitAgain(issue.id),
     );
@@ -194,7 +194,7 @@ export const editComment = (
           edited_at = ${change.at}
         where id = ${id}`,
       ...indexComment(id),
-      ...followText(work.config.origin, change, comment.body, now.body),
+      ...followText(work.config.origins, change, comment.body, now.body),
     );
   });
 
@@ -220,5 +220,5 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast 
     // Who does it is told anyway.
     const author = wrote(work, comment) ? undefined : comment.author_name;
     tell(change, comment.answers ? "unanswered" : "comment_deleted", { author });
-    change.statements.push(...followText(work.config.origin, change, comment.body, ""));
+    change.statements.push(...followText(work.config.origins, change, comment.body, ""));
   });

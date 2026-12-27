@@ -6,6 +6,7 @@ import { form, time, title } from "../../ui/parts.ts";
 import type { CommentBy } from "../detail.ts";
 import type { HistoryRow } from "../history.ts";
 import { headOf, shortAddress, whoActed, whoWrote } from "../pieces.ts";
+import { pageNamed } from "../refs.ts";
 import { choicesOf } from "../rows.ts";
 import { type Detail, happened, type Naming, together } from "./happened.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
@@ -96,7 +97,6 @@ const SOMETHING = inLanguages({
 /** Leads to what the history names, as far as the reader may know of it. */
 function namingFor({ screen, titles, isOwner, row }: Shown): Naming {
   const words = SOMETHING[screen.lang];
-  const pages = `${screen.url.origin}/a/`;
   return (target, called) => {
     const tracker = /^([A-Z][A-Z0-9]*)-\d+$/.exec(target)?.[1];
     if (tracker) {
@@ -104,8 +104,8 @@ function namingFor({ screen, titles, isOwner, row }: Shown): Naming {
       if (issue) return html`<a href="/issues/${target}" title="${issue.title}">${target}</a>`;
       return tracker === row.tracker_key ? target : words.issue;
     }
-    if (target.startsWith(pages)) {
-      const id = target.slice(pages.length);
+    const id = pageNamed(target, screen.origins);
+    if (id) {
       const page = titles.page(id);
       if (page !== undefined) return html`<a href="/a/${id}">${page}</a>`;
       return isOwner && called ? `“${called}”` : words.page;

@@ -111,7 +111,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
   const refs = JSON.parse(issue.refs) as Ref[];
   const pulls = refs.filter(({ kind }) => kind === "pull");
   const talk = JSON.parse(issue.talk) as Said[];
-  const render = (markdown: string) => raw(renderMarkdown(markdown, { origin: screen.url.origin }));
+  const render = (markdown: string) => raw(renderMarkdown(markdown, { origins: screen.origins }));
   const project = projects && (projects.find(({ name }) => name === issue.project) ?? { name: issue.project });
   const mayWrite = screen.viewer.sessionKind === "full";
   const mayChange = mayWrite && !!issue.changeable;
