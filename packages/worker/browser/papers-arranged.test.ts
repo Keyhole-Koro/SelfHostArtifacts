@@ -390,6 +390,27 @@ describe("papers", () => {
     await expect((await openLine(page, "How papers open")).getByRole("radio", { name: PAPER_IN_PAPER })).toBeChecked();
   });
 
+  it("have their tabs beside the words of the page in that layout too, not on them", async () => {
+    const page = await open(map, mika, TABLET);
+    await arrange(page, PAPER_IN_PAPER);
+    const words = inside(page, "Map").getByText("The boat");
+    const left = async (what: Locator) => (await what.boundingBox())!.x;
+    const [edge, shown] = [await left(page.locator(".desk")), page.locator(".desk > iframe")];
+    expect(await left(shown)).toBe(edge); // without a tab the page begins at the edge
+    await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).tap();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).tap();
+    const tab = page.getByRole("button", { name: "Boat", exact: true });
+    await expect(tab).toBeVisible();
+    // (For a finger a tab reaches a little further than it is drawn, which is 26 wide: papers.css.)
+    const drawn = (await left(tab)) + 26;
+    await expect.poll(() => left(shown)).toBeGreaterThanOrEqual(drawn);
+    expect(await left(words)).toBeGreaterThan(drawn);
+    // The papers begin after the tab as well: the room of the folded one, with the engine in it, lies under the page.
+    expect(await left(paper(page, "Engine"))).toBeGreaterThanOrEqual(drawn);
+  });
+
   it("are arranged the simple way when the browser remembers something that cannot be chosen", async () => {
     const page = await open(map, mika);
     await page.evaluate(() => localStorage.setItem("artifact.paperLayout", "auto"));
