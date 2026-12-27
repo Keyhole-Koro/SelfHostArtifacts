@@ -223,6 +223,45 @@ describe("a pane that one folds", () => {
     await expect(heading(page, "Waiting for you")).toBeVisible();
     await expect(left(page)).toBeHidden();
   });
+
+  it("makes room to the side and moves nothing down, and the places stand in the header's line then", async () => {
+    await project("Jetty", "JET");
+    const tides = await published("Tides", "# Tides\n\nHigh water is at noon.", { project: "Jetty" });
+    const top = async (what: Locator) => (await what.boundingBox())!.y;
+    for (const width of [1440, 1000])
+      for (const address of ["/p/Jetty", tides]) {
+        const page = await open(address, mika, { viewport: { width, height: 800 } });
+        const first = centre(page).locator("h1, h2, iframe").first();
+        const [centreAt, firstAt] = [await top(centre(page)), await top(first)];
+        await press(page, "Left pane");
+        await expect(left(page)).toBeHidden();
+        expect([await top(centre(page)), await top(first)], `${address} at ${width}`).toEqual([centreAt, firstAt]);
+        // They are in the line with the name of the project, and lead on from there.
+        const issues = places(page).getByRole("link", { name: /^Issues/ });
+        const header = (await page.getByRole("banner").boundingBox())!;
+        const tab = (await issues.boundingBox())!;
+        expect(tab.y).toBeGreaterThanOrEqual(header.y);
+        expect(tab.y + tab.height).toBeLessThanOrEqual(header.y + header.height);
+        await press(page, "Left pane");
+        await expect(left(page)).toBeVisible();
+        expect([await top(centre(page)), await top(first)], `${address} at ${width}`).toEqual([centreAt, firstAt]);
+        await page.close();
+      }
+  });
+
+  it("moves nothing down in a narrower window either, where the places are a line of their own", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/p/Mole", mika, { viewport: { width: 900, height: 800 } });
+    const top = async (what: Locator) => (await what.boundingBox())!.y;
+    const centreAt = await top(centre(page));
+    const issues = places(page).getByRole("link", { name: /^Issues/ });
+    const tabAt = await top(issues);
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
+    expect([await top(centre(page)), await top(issues)]).toEqual([centreAt, tabAt]);
+    // The places stand once: in that line, and not in the pane as well.
+    await expect(page.getByRole("link", { name: /^Issues/ })).toHaveCount(1);
+  });
 });
 
 describe("the left pane", () => {
@@ -277,8 +316,8 @@ describe("the left pane of an upright tablet", () => {
     await expect(left(page)).toBeHidden();
     await press(page, "Left pane");
     await expect(left(page)).toBeVisible();
-    await follow(left(page), "Pages");
-    await expect(heading(page, "Pages")).toBeVisible();
+    await follow(left(page), /^Map of the harbour/);
+    await expect(page).toHaveTitle(/^Map of the harbour/);
     await expect(left(page)).toBeHidden();
   });
 });

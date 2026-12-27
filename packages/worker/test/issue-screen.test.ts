@@ -342,7 +342,7 @@ describe("the title and the description", () => {
     const was = linkTo(html, "What it said before")!;
     const then = (await see(was)).html;
     expect(then).toContain('<div class="diff"><p>one\n</p><del>two</del><ins>2</ins><p>\nthree\n</p></div>');
-    expect(wordsOf(partOf(then, 'class="trail"'))).toMatch(new RegExp(`^Issues ${key} What it said before `));
+    expect(wordsOf(partOf(then, 'class="trail"'))).toMatch(new RegExp(`^Issues ${key} What it said before\\b`));
     // Who may only read reads that too, and has no button.
     expect((await see(was, guest)).html).not.toContain("Put this back");
     const back = await send(`/issues/${key}`, {
@@ -428,7 +428,7 @@ describe("a new issue", () => {
     expect(fields(html)).toMatch(/name="labels" value="Boat"(?! checked)/);
     expect(fields(html)).toMatch(/<textarea class="title"[^>]* autofocus/);
     const part = (await see(`/issues/new?parent=${above}`)).html;
-    expect(wordsOf(partOf(part, 'class="trail"'))).toMatch(new RegExp(`^Issues ${above} New part `));
+    expect(wordsOf(partOf(part, 'class="trail"'))).toMatch(new RegExp(`^Issues ${above} New part\\b`));
     expect(hiddenIn(part, "/issues/new")).toMatchObject({ project: "Harbor", parent: above });
     const made = await send("/issues/new", { ...hiddenIn(part, "/issues/new"), title: "A half", body: "" });
     expect(made.to).toMatch(/^\/issues\/HAR-\d+$/);

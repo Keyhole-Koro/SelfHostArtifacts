@@ -222,14 +222,14 @@ export function panes(screen: Screen, all: Panes): Html {
       : all.headingTo
         ? html`<a class="name" href="${all.headingTo}">${projectSign([], null)}${name}</a>`
         : name
-  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools || writing ? " kept" : ""}">${all.tools}${
+  }${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools || writing ? " kept" : ""}">${all.tools}${
     hasLeft && !arranging && !writing && !parts && toggle("left", t.leftPane, false)
   }${
     opens
       ? html`<a class="tool" href="${panel?.close ?? opens.href}" data-panel aria-label="${opens.label}" aria-expanded="${String(!!panel)}">${icon("right")}</a>`
       : (all.right || project) && !panel && !arranging && !writing && toggle("right", t.rightPane, !right)
   }</div></header>
-${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
+${
   hasLeft || places.length
     ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left"${attributes({ "data-about": project?.name })} aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null

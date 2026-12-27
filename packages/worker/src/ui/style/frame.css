@@ -1,7 +1,7 @@
 /*
  * The floor: the rail of projects, and beside it a header, up to three panes and a footer. Each pane scrolls by itself.
  *
- *   from 1000 px   the panes stand side by side; a folded one leaves its room to the centre
+ *   from 1000 px   the panes stand side by side; a folded one leaves its room to the centre, and moves nothing down
  *   to 999 px      one pane beside the centre at a time, the left one only while it is asked for
  *   to 700 px      the centre alone, a bar at the lower edge for the rail, and all else as sheets from below
  */
@@ -117,7 +117,6 @@
   display: grid;
   grid-template:
     "head head head" 56px
-    "tabs tabs tabs" auto
     "left centre right" minmax(0, 1fr)
     "foot foot foot" auto
     "mode mode mode" auto / var(--l) minmax(0, 1fr) var(--r);
@@ -314,7 +313,9 @@ a.grab,
   scrollbar-width: none;
 }
 
-/* ---- The places inside: rows at the top of the left pane, or a line on the floor while that pane is folded ---- */
+/* ---- The places inside: rows at the top of the left pane. While that pane is not up they are a line: in the header from
+   1000 px, where there is room beside the name, and under it in a narrower window. So a pane that comes or goes moves
+   nothing up or down. ---- */
 .places {
   display: grid;
   flex-shrink: 0;
@@ -356,12 +357,18 @@ a.grab,
   padding-inline: 12px;
 }
 .tabs {
-  grid-area: tabs;
   display: flex;
   gap: 2px;
-  padding: 1px 1px 9px 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Room for the edge of the place where one is, which what scrolls would cut off. */
+  margin: -4px -2px;
+  padding: 4px 2px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.head .line:has(.trail) > .tabs {
+  margin-left: 10px;
 }
 .tab {
   position: relative;
@@ -541,7 +548,14 @@ form[aria-busy="true"] {
   .folded-right > .right,
   .has-panel > .right,
   .proj:not(.has-left) > .left,
-  .has-left:not(.folded-left) > .tabs {
+  .has-left:not(.folded-left) .tabs {
+    display: none;
+  }
+  /* The way goes on from the place that is marked in the line, and does not name it again. */
+  .proj:is(:not(.has-left), .folded-left)
+    .tabs:has([aria-current])
+    + .trail
+    > :is(a:first-of-type, a:first-of-type + svg) {
     display: none;
   }
 }
@@ -554,8 +568,11 @@ form[aria-busy="true"] {
   .proj.has-panel > .left {
     display: none;
   }
-  .proj.has-panel > .tabs {
+  .proj.has-panel .tabs {
     display: flex;
+  }
+  .proj.has-panel .tabs:has([aria-current]) + .trail > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
   }
 }
 @media (min-width: 1100px) and (max-width: 1279px) {
@@ -586,9 +603,23 @@ form[aria-busy="true"] {
 @media (min-width: 701px) and (max-width: 999px) {
   .left:not(:target, .open),
   .right:not(.chosen),
-  .proj:has(> .left:is(:target, .open)) > :is(.tabs, .right),
-  .has-panel > :is(.left, .right) {
+  .proj:has(> .left:is(:target, .open)) > .right,
+  .has-panel > :is(.left, .right),
+  .left > .places {
     display: none;
+  }
+  /* The header has no room for them here: they are a line under it, which stays when the left pane comes. */
+  .proj:has(.tabs) {
+    grid-template-rows: 102px minmax(0, 1fr) auto auto;
+  }
+  .proj:has(.tabs) > .head {
+    height: 56px;
+  }
+  .tabs {
+    position: absolute;
+    inset: 56px 10px auto 0;
+    margin: 0;
+    padding: 1px 1px 9px 12px;
   }
   .proj:has(> .left:is(:target, .open)) {
     --l: 240px;
@@ -705,16 +736,16 @@ form[aria-busy="true"] {
     align-items: center;
     gap: 10px;
   }
-  .head .name:has(+ .trail) {
+  .head .name:has(~ .trail) {
     width: auto;
   }
   /* Of what stands above it there is room for one step, and none for the list, to which the bar leads. */
-  .head .name:has(+ .trail) > svg,
+  .head .name:has(~ .trail) > svg,
   .trail > :is(a:first-of-type, a:not(:last-of-type), svg:not(:last-of-type)),
   .trail:not(:has(a ~ a)) > svg {
     display: none;
   }
-  .head .name:has(+ .trail) > :not(.tile) {
+  .head .name:has(~ .trail) > :not(.tile) {
     position: absolute;
     clip-path: inset(50%);
   }

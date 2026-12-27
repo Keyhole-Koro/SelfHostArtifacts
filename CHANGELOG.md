@@ -77,6 +77,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - In the left list of a project, the page that is open is told apart from the row that the pointer is on: it has
   heavier letters and the darker ground, by day and by night. The two looked the same, and in the dark the row under
   the pointer was the stronger one. The same holds for what is picked there (a state, a label).
+- Folding the left pane makes room to the side and moves nothing down. The places of the project (Top, Issues, Pages)
+  stand beside its name in the header then; they used to come in as a line above the centre, which pushed everything
+  46 px down. In a window under 1000 px they are a line under the header that stays when the left pane opens.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.

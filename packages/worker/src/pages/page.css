@@ -334,15 +334,17 @@
 }
 
 /* ---- Around it ---- */
-/* The pages near it hang under the place with all of them. */
-.places + .branch {
-  margin-top: -24px;
-}
 .branch .ic {
   margin-left: calc(var(--d, 0) * 14px);
 }
-.places + .branch .ic {
-  margin-left: calc(26px + var(--d, 0) * 14px);
+/* The pages near it hang under the place with all of them, where the pane has the places (ui/style/frame.css). */
+@media (min-width: 1000px), (max-width: 700px) {
+  .places + .branch {
+    margin-top: -24px;
+  }
+  .places + .branch .ic {
+    margin-left: calc(26px + var(--d, 0) * 14px);
+  }
 }
 .tool[data-panel] {
   color: var(--ink);
