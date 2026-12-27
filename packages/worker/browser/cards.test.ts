@@ -16,7 +16,7 @@ beforeAll(async () => {
 const card = (page: Page) => page.getByRole("dialog", { name: "Comments on these words" });
 const newCard = (page: Page) => page.getByRole("dialog", { name: "New comment" });
 /** The marked words of a page. */
-const marks = (text: FrameLocator) => text.locator("mark.artifact-comment");
+const marks = (text: FrameLocator | Locator) => text.locator("mark.artifact-comment");
 /** What stands behind the last letter of a passage: nothing, or how many comments there are. */
 const marker = (mark: Locator) => mark.evaluate((one) => getComputedStyle(one, "::after").content);
 
@@ -355,6 +355,48 @@ describe("words that are selected in a page", () => {
     await expect(marks(text)).toHaveText("The buoy is red.");
     await isUnder(page, card(page), marks(text));
     await expect(newCard(page)).toBeHidden();
+  });
+
+  it("are marked when they run over lines of the source, bold words, a link and code, and are shown from beside the page", async () => {
+    const pilot = "The pilot comes when the tide is high,\nand rounds the outer buoy\nbefore the ferry leaves.";
+    const gate =
+      "High water is at noon. The **outer gate** opens with a [bell](https://example.com/bell) and `two` lamps.";
+    const quay = "港は正午に満ちて、\n外の門が開きます。";
+    const tides = await published("Tides", `${pilot}\n\n${gate}\n\n${quay}\n\n${"The tide comes in.\n\n".repeat(60)}`);
+    const page = await open(tides, mika);
+    const text = inside(page, "Tides");
+    const paragraphs = [
+      ["The pilot comes", "About the pilot."],
+      ["High water is at noon", "About the gate."],
+      ["港は正午に満ちて", "About the quay."],
+    ] as const;
+    const paragraph = (begins: string) => text.locator("p").filter({ hasText: begins });
+    for (const [begins, says] of paragraphs) {
+      // At its first letters: the middle of a paragraph may be a link.
+      await paragraph(begins).click({ clickCount: 3, position: { x: 8, y: 8 } });
+      await press(page, "Comment here");
+      await newCard(page).getByRole("textbox").fill(says);
+      await press(newCard(page), "Send");
+      await expect(card(page)).toContainText(says);
+      const marked = marks(paragraph(begins));
+      await expect(async () => {
+        const words = (await marked.allTextContents()).join("").replace(/\s+/g, " ");
+        const all = ((await paragraph(begins).textContent()) ?? "").replace(/\s+/g, " ").trim();
+        expect(words).toBe(all);
+      }).toPass({ timeout: 15_000 });
+      await card(page).getByRole("link", { name: "Close" }).click();
+    }
+    // Bold words, a link and code are marks of their own, each inside what it was in.
+    expect(await text.locator("strong mark, a mark, code mark").count()).toBe(3);
+
+    await page.getByRole("link", { name: "Comments 3" }).click();
+    await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    for (const [begins, says] of paragraphs) {
+      await expect(paragraph(begins)).not.toBeInViewport();
+      await beside(page).getByRole("article").filter({ hasText: says }).locator("button.passage").click();
+      await expect(paragraph(begins)).toBeInViewport();
+      await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    }
   });
 
   it("are not marked any more when the card is closed without a comment, and what was written is kept", async () => {
