@@ -193,6 +193,34 @@ describe("what is known of a page", () => {
     await expect((await openLine(low, "Move")).locator("summary").first()).toBeInViewport({ ratio: 1 });
   });
 
+  it("brings the field for a new project in sight in one calm movement, for whoever has not asked for none", async () => {
+    await published("Guide", "Start here.", { project: "Quay" });
+    const boat = await published("Boat", "Red.", { project: "Quay" });
+    const page = await open(boat, mika, { viewport: { width: 1440, height: 600 }, reducedMotion: "no-preference" });
+    const move = await openLine(page, "Move");
+    const opens = move.locator("summary", { hasText: "To a new project" });
+    await opens.evaluate((line) => {
+      line.scrollIntoView({ block: "end", behavior: "instant" });
+      const tops = () => {
+        const all: number[] = [];
+        for (let around = line.parentElement; around; around = around.parentElement) all.push(around.scrollTop);
+        return all.join();
+      };
+      // When the browser tells that it has opened, which is a moment after the press.
+      line.parentElement?.addEventListener("toggle", () => Object.assign(window, { topsThen: tops() }));
+      Object.assign(window, { tops });
+    });
+    await opens.click();
+    const last = move.getByRole("button", { name: "Move to that project" }).last();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const [then, now] = await page.evaluate(async () => {
+      const { tops, topsThen } = window as unknown as { tops: () => string; topsThen: string };
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return [topsThen, tops()];
+    });
+    expect(then, "it is on its way there, not there at once").not.toBe(now);
+  });
+
   it("opens the field for a new project in sight, with the keys in it", async () => {
     await published("Guide", "Start here.", { project: "Harbor" });
     const boat = await published("Boat", "Red.", { project: "Harbor" });
