@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
 import { detectProject, repoNameFromRemote } from "../src/project.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
 const NO_ENV = {};
@@ -19,7 +19,7 @@ describe("project of a new page", () => {
   });
 
   it("uses the origin remote, also from a subfolder and from a worktree in another folder", () => {
-    const base = mkdtempSync(join(tmpdir(), "artifact-project-"));
+    const base = mkdtempSync(join(tmpdir(), "rolltop-project-"));
     const repo = join(base, "local-name");
     mkdirSync(join(repo, "sub"), { recursive: true });
     git(repo, "init", "-q");
@@ -34,7 +34,7 @@ describe("project of a new page", () => {
   });
 
   it("without a remote, names it after the main checkout's folder", () => {
-    const base = mkdtempSync(join(tmpdir(), "artifact-project-"));
+    const base = mkdtempSync(join(tmpdir(), "rolltop-project-"));
     const repo = join(base, "notes");
     mkdirSync(repo);
     git(repo, "init", "-q");
@@ -45,11 +45,11 @@ describe("project of a new page", () => {
     expect(detectProject(worktree, NO_ENV)).toBe("notes");
   });
 
-  it("has none outside a repository, and ARTIFACT_PROJECT overrides", () => {
-    const plain = mkdtempSync(join(tmpdir(), "artifact-project-plain-"));
+  it("has none outside a repository, and ROLLTOP_PROJECT overrides", () => {
+    const plain = mkdtempSync(join(tmpdir(), "rolltop-project-plain-"));
     expect(detectProject(plain, NO_ENV)).toBeUndefined();
-    expect(detectProject(plain, { ARTIFACT_PROJECT: "Chosen" })).toBe("Chosen");
-    expect(detectProject(plain, { ARTIFACT_PROJECT: "" })).toBeUndefined();
+    expect(detectProject(plain, { ROLLTOP_PROJECT: "Chosen" })).toBe("Chosen");
+    expect(detectProject(plain, { ROLLTOP_PROJECT: "" })).toBeUndefined();
   });
 });
 
@@ -73,7 +73,8 @@ describe("the project that a publish names", () => {
     writeFileSync(file, "<title>Tides</title>");
   });
   afterEach(() => f.close());
-  const said = async (...args: string[]) => /private(.*)\)$/.exec((await f.run(["publish", file, ...args])).stdout.trim())?.[1];
+  const said = async (...args: string[]) =>
+    /private(.*)\)$/.exec((await f.run(["publish", file, ...args])).stdout.trim())?.[1];
 
   it("is the one the page is in, as the site spells it, whatever was asked for", async () => {
     answered = { project: "Harbor" };

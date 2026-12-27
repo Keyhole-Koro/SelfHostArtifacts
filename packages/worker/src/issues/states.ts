@@ -1,0 +1,44 @@
+/** Where an issue stands, and who works on it. */
+import { type IssueState, isClosed } from "@rolltop/shared";
+import { Refusal } from "../core/refusal.ts";
+import { type IssueRow, keyOf } from "./rows.ts";
+import { type Change, type Fields, tell } from "./writing.ts";
+
+const isBegun = (state: IssueState): boolean => state === "in_progress" || state === "in_review";
+
+/** What being in a state from `at` on does to the fields of an issue. */
+export const stateFields = (
+  to: IssueState,
+  at: string,
+  { started_at, closed_at }: Pick<Fields, "started_at" | "closed_at"> = {},
+): Fields => ({
+  state: to,
+  started_at: started_at ?? (isBegun(to) ? at : null),
+  closed_at: isClosed(to) ? (closed_at ?? at) : null,
+});
+
+/** `pull`: the address of the pull request or commit that moves it; without one, somebody says so. */
+export function moveTo(change: Change, to: IssueState, pull?: string): void {
+  const { issue, at } = change;
+  Object.assign(change.fields, stateFields(to, at, issue));
+  // A closed issue waits for nobody. Its open questions stay, and wait again when it is opened again (waitAgain).
+  if (isClosed(to)) change.fields.decision_at = null;
+  tell(change, "state", { from: issue.state, to, by: pull });
+}
+
+/**
+ * Refuses an agent that would start an issue on which somebody works already, on a branch that it does not name, or that
+ * would take the issue to another branch.
+ */
+export function checkFree(issue: IssueRow, to: IssueState | undefined, branch: string | null | undefined): void {
+  if (!issue.branch) return;
+  const taken = branch
+    ? branch !== issue.branch && isBegun(issue.state)
+    : to === "in_progress" && issue.state === "in_progress";
+  if (!taken) return;
+  throw new Refusal(
+    409,
+    "taken",
+    `${keyOf(issue)} is already ${issue.state === "in_review" ? "in review" : "in progress"} on the branch ${issue.branch}. Leave it to whoever works there. If that is you, name that branch; to take it over all the same, say so (take, or --take).`,
+  );
+}

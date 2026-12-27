@@ -1,0 +1,118 @@
+/* A PDF (../pdf.ts): a line with what one does with it, and its pages on the floor below. PDF.js has styles for those. */
+@import "../../ui/style/base.css";
+@import "../../ui/style/controls.css";
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  padding: 0 6px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+#pages {
+  flex: 1;
+  margin-right: 6px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+#find {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+#find .find {
+  width: 200px;
+  min-width: 0;
+}
+#find .find > svg {
+  top: 9px;
+}
+#find .find > input {
+  height: 36px;
+}
+#count {
+  min-width: 56px;
+  padding: 0 6px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+/* There is nothing to go through before something is looked for. */
+#find:has(:placeholder-shown) > :not(.find) {
+  display: none;
+}
+.tools {
+  display: flex;
+  flex: none;
+}
+.tool[aria-pressed="true"] {
+  color: var(--ink);
+}
+#container {
+  position: absolute;
+  inset: 48px 0 0;
+  overflow: auto;
+  outline: none;
+}
+/* What was found. The pages are white in the dark, too. */
+.textLayer .highlight {
+  --highlight-bg-color: var(--marker);
+  --highlight-selected-bg-color: rgb(245 140 0 / 0.55);
+}
+#status,
+#password {
+  position: absolute;
+  inset: 48px 0 auto;
+  max-width: 360px;
+  margin: 24px auto;
+}
+#status {
+  padding: 0 20px;
+  text-align: center;
+  color: var(--ink-2);
+}
+#password {
+  display: grid;
+  gap: 12px;
+  width: calc(100% - 32px);
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+}
+#password input {
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+}
+#password input:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* In a narrow paper there is room for the field alone, and then for what was found. */
+@media (max-width: 560px) {
+  header {
+    padding-left: 12px;
+  }
+  #find {
+    flex: 1;
+  }
+  #find .find {
+    width: auto;
+    flex: 1;
+  }
+  #pages {
+    flex: none;
+  }
+  header:has(#query:not(:placeholder-shown)) > :is(#pages, .tools) {
+    display: none;
+  }
+}

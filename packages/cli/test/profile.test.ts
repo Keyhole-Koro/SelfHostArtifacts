@@ -1,48 +1,57 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, constants, mkdtempSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import fs, {
+  chmodSync,
+  closeSync,
+  constants,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "@rolltop/testing";
 import { writePrivateFile } from "../src/profile.ts";
 
 /** The permission bits a file had each time node:fs wrote into it (undefined: it did not exist yet). */
-const modesWhenWritten = vi.hoisted(() => [] as (number | undefined)[]);
+const modesWhenWritten: (number | undefined)[] = [];
 /** What fchmod answers instead of doing its work. */
-const refusal = vi.hoisted(() => ({ code: "" }));
+const refusal = { code: "" };
 
-vi.mock("node:fs", async (importOriginal) => {
-  const fs = await importOriginal<typeof import("node:fs")>();
-  const record = (target: import("node:fs").PathOrFileDescriptor) => {
-    let mode: number | undefined;
-    try {
-      mode = (typeof target === "number" ? fs.fstatSync(target) : fs.statSync(target)).mode & 0o777;
-    } catch {
-      mode = undefined;
-    }
-    modesWhenWritten.push(mode);
-  };
-  const writeFileSync: typeof fs.writeFileSync = (file, ...rest) => {
-    record(file);
-    fs.writeFileSync(file, ...rest);
-  };
-  const writeSync = ((fd: number, ...rest: unknown[]) => {
-    record(fd);
-    return (fs.writeSync as (fd: number, ...rest: unknown[]) => number)(fd, ...rest);
-  }) as typeof fs.writeSync;
-  const fchmodSync: typeof fs.fchmodSync = (fd, mode) => {
-    if (refusal.code) throw Object.assign(new Error(`${refusal.code}: refused, fchmod`), { code: refusal.code });
-    fs.fchmodSync(fd, mode);
-  };
-  return { ...fs, writeFileSync, writeSync, fchmodSync };
-});
+const real = { ...fs };
+function record(target: fs.PathOrFileDescriptor): void {
+  let mode: number | undefined;
+  try {
+    mode = (typeof target === "number" ? real.fstatSync(target) : real.statSync(target)).mode & 0o777;
+  } catch {
+    mode = undefined;
+  }
+  modesWhenWritten.push(mode);
+}
+mock.method(fs, "writeFileSync", ((file, ...rest) => {
+  record(file);
+  real.writeFileSync(file, ...rest);
+}) as typeof fs.writeFileSync);
+mock.method(fs, "writeSync", ((fd: number, ...rest: unknown[]) => {
+  record(fd);
+  return (real.writeSync as (fd: number, ...rest: unknown[]) => number)(fd, ...rest);
+}) as typeof fs.writeSync);
+mock.method(fs, "fchmodSync", ((fd, mode) => {
+  if (refusal.code) throw Object.assign(new Error(`${refusal.code}: refused, fchmod`), { code: refusal.code });
+  real.fchmodSync(fd, mode);
+}) as typeof fs.fchmodSync);
+syncBuiltinESMExports(); // so that `import { writeFileSync } from "node:fs"` gets these too
 
 let work: string;
 beforeEach(() => {
-  work = mkdtempSync(join(tmpdir(), "artifact-profile-test-"));
+  work = mkdtempSync(join(tmpdir(), "rolltop-profile-test-"));
   refusal.code = "";
 });
 
-describe.skipIf(process.platform === "win32")("private files", () => {
+describe("private files", { skip: process.platform === "win32" }, () => {
   it("creates a new file 0600 in new 0700 directories", () => {
     const path = join(work, "a", "b", "key.pem");
     writePrivateFile(path, "secret\n");

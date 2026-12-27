@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { safeNext } from "../src/lib/internal-path.ts";
-import { ORIGIN, browserGet } from "./helpers.ts";
+import { describe, expect, it } from "@rolltop/testing";
+import { safeNext } from "../src/core/internal-path.ts";
+import { browserGet, ORIGIN } from "./support/helpers.ts";
 
 describe("safeNext", () => {
   it("keeps a path on this site with its query and hash, and resolves dot segments", () => {
@@ -11,7 +11,15 @@ describe("safeNext", () => {
   });
 
   it("answers / for anything that is not a path on this site", () => {
-    for (const next of [undefined, "", "settings", "https://evil.example/", "//evil.example", "/\\evil.example", "/\t/evil.example"]) {
+    for (const next of [
+      undefined,
+      "",
+      "settings",
+      "https://evil.example/",
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+    ]) {
       expect(safeNext(next, ORIGIN), String(next)).toBe("/");
     }
   });

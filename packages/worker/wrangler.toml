@@ -1,14 +1,24 @@
 # Development defaults. For a real deployment, `pnpm run deploy` (scripts/deploy.mjs) writes
 # wrangler.local.toml (git-ignored) with your hostname and resource ids, and deploys with it.
+# The Worker, the database and the bucket have the name that the project had up to 0.10. They keep it: under another one
+# the next deploy of a site that is there would make a second, empty one.
 name = "artifacts"
-main = "src/index.ts"
+main = "dist/index.js"
 compatibility_date = "2026-08-15"
 compatibility_flags = ["nodejs_compat"]
+
+[build]
+command = "node build.mjs"
+watch_dir = "src"
 
 [vars]
 APP_HOST = "localhost:8787"
 KEEP_VERSIONS = "0"
 TRASH_DAYS = "30"
+# Where the site was before, if it has moved: host names, separated by commas. Each needs a route of its own to this Worker.
+# They lead to APP_HOST, and passkeys, computers and webhooks of theirs go on working.
+# FORMER_HOSTS = "pages.example.com"
+# `pnpm run deploy` adds NEXT_HOST while it moves the site: that host leads to APP_HOST before the two change places.
 # Skips sign-in and signs in as the owner. Refused unless APP_HOST is localhost.
 DEV_LOGIN = "true"
 

@@ -1,5 +1,5 @@
 /**
- * Request signing for agents. The CLI signs every API request with the device's Ed25519 key:
+ * Request signing for agents. The command signs every API request with the device's Ed25519 key:
  *
  *   Authorization: Artifact-Sig key=<deviceId>,ts=<unix seconds>,nonce=<random>,sig=<base64url>
  *   X-Artifact-Content-Sha256: <hex sha256 of the body>
@@ -22,7 +22,13 @@ export interface SignatureParams {
   sig: string;
 }
 
-export function canonicalRequest(method: string, pathWithQuery: string, ts: number, nonce: string, bodySha256: string): string {
+export function canonicalRequest(
+  method: string,
+  pathWithQuery: string,
+  ts: number,
+  nonce: string,
+  bodySha256: string,
+): string {
   return [method.toUpperCase(), pathWithQuery, String(ts), nonce, bodySha256].join("\n");
 }
 

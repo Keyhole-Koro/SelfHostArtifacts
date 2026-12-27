@@ -1,7 +1,7 @@
 # Deploys the Worker when the publish branch is pushed. Configure once in the repository settings
 # (Settings → Secrets and variables → Actions):
 #   Secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
-#   Variables: APP_HOST, D1_DATABASE_ID (optional: KEEP_VERSIONS, TRASH_DAYS)
+#   Variables: APP_HOST, D1_DATABASE_ID (optional: FORMER_HOSTS, KEEP_VERSIONS, TRASH_DAYS)
 # The Worker's own secrets (session and content keys) stay in Cloudflare and are not touched.
 # Without APP_HOST (e.g. in a fork) the deploy job is skipped.
 name: Deploy Worker
@@ -32,7 +32,7 @@ jobs:
     defaults:
       run:
         working-directory: packages/worker
-    # The Cloudflare token goes only to the two wrangler steps, not to the actions or the install
+    # The Cloudflare token goes only to the three steps that use wrangler, not to the actions or the install
     # scripts that run before them.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,9 +46,18 @@ jobs:
         run: node scripts/write-config.mjs
         env:
           APP_HOST: ${{ vars.APP_HOST }}
+          FORMER_HOSTS: ${{ vars.FORMER_HOSTS }}
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
           KEEP_VERSIONS: ${{ vars.KEEP_VERSIONS }}
           TRASH_DAYS: ${{ vars.TRASH_DAYS }}
+      # A deploy from here changes no address of the site. After a move from a terminal the variables may still be the old ones.
+      - name: Look where the site is now
+        run: node scripts/check-move.mjs
+        env:
+          APP_HOST: ${{ vars.APP_HOST }}
+          FORMER_HOSTS: ${{ vars.FORMER_HOSTS }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Apply D1 migrations
         run: pnpm exec wrangler d1 migrations apply artifacts --remote -c wrangler.local.toml
         env:

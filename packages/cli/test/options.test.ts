@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseIssue } from "../src/commands/issue.ts";
-import { HELP, helpParts } from "../src/help.ts";
-import { numberOf, parseCommand } from "../src/options.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { helpOn, readLine, SECTIONS } from "../src/commands.ts";
+import { numberOf } from "../src/options.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
-/** Reads a command line without running it; throws what the person would be told. */
-const read = (args: string[]) => (args[0] === "issue" ? parseIssue(args.slice(1)) : parseCommand(args));
+/** The options of a command line, which is not run; throws what the person would be told. */
+const read = (args: string[]) => readLine(args).line.options;
 
 /** Whether an option has a value the help says to people; here Node says so. */
 function accepts(words: string[], option: string) {
@@ -17,34 +16,94 @@ function accepts(words: string[], option: string) {
   }
 }
 
-/** Every command as the help writes it: `vault target remove|list <collection>` is two. */
-const commands = helpParts().flatMap(({ words, text }) =>
-  words
-    .reduce<string[][]>((all, choices) => all.flatMap((before) => choices.map((w) => [...before, w])), [[]])
-    // An issue is shown by its key alone.
-    .map((name) => ({ name: name.map((w) => (w === "<key>" ? "APP-12" : w)), options: [...new Set(text.match(/(?<![\w-])--[a-z][a-z-]*/g) ?? [])] })),
-);
+const optionsIn = (help: string) => [...new Set(help.match(/(?<![\w-])--[a-z][a-z-]*/g))];
+/**
+ * Every command, with as many words as it needs, and the options that its lines in the help name. Not those of the last
+ * section: they name --help and --version, which ask for the same.
+ */
+const commands = SECTIONS.slice(0, -1)
+  .flatMap((s) => s.commands)
+  .map(({ name, words: [least] = [0], help, options = {} }) => ({
+    name,
+    words: [...name.split(" "), ...Array<string>(least).fill("x")],
+    options: optionsIn(help),
+    takes: Object.keys(options).map((option) => `--${option}`),
+  }));
 
 describe("the options in the help", () => {
-  it.each(commands.map((c) => [c.name.join(" "), c] as const))("are all taken by artifact %s", (_, { name, options }) => {
-    for (const option of [...options, "--profile", "--json"]) expect(() => accepts(name, option), option).not.toThrow();
-  });
+  for (const { name, words, options } of commands)
+    it(`are all taken by rolltop ${name}`, () => {
+      for (const option of [...options, "--profile", "--json"])
+        expect(() => accepts(words, option), option).not.toThrow();
+    });
 
   it("are found by this test", () => {
-    const of = (command: string) => commands.filter((c) => c.name.join(" ").startsWith(command)).flatMap((c) => c.options);
+    const of = (command: string) => commands.filter((c) => c.name.startsWith(command)).flatMap((c) => c.options);
     expect(commands.length).toBeGreaterThan(60);
     expect(of("vault push")).toEqual(["--dry-run", "--force", "--only", "--no-verify"]);
     expect(of("publish")).toContain("--prune");
     expect(of("issue edit")).toContain("--duplicate-of");
   });
 
+  it("are all that a command takes, but for other ways to write what stands there", () => {
+    // They stand for the words of the command, or for an option of which the help tells.
+    const other: Record<string, string[]> = {
+      move: ["--project"],
+      "issue list": ["--all", "--labels"],
+      "issue new": ["--title", "--label", "--add-label"],
+      "issue comment": ["--body"],
+      "issue ask": ["--body"],
+      "issue answer": ["--body"],
+    };
+    const last = optionsIn(helpOn([]).split("\nOptions\n")[1]!);
+    const edit = commands.find((c) => c.name === "issue edit")!.options;
+    for (const { name, options, takes } of commands) {
+      // The help says of these two that they take what `issue edit` takes.
+      const named = [...options, ...last, ...(name === "issue start" || name === "issue done" ? edit : [])];
+      expect(
+        takes.filter((option) => !named.includes(option)),
+        name,
+      ).toEqual(other[name] ?? []);
+    }
+  });
+
   it("of its last section are taken by the commands that it names", () => {
-    expect(HELP).toContain("--agent <a,b>      Limit setup/install-skills/uninstall to");
-    expect(HELP).toContain("--browser <name>   Browser for login and open:");
+    expect(helpOn([])).toContain("--agent <a,b>      Limit setup/install-skills/uninstall to");
+    expect(helpOn([])).toContain("--browser <name>   Browser for login and open:");
+    expect(helpOn([])).toContain("--name <name>      What setup and login call");
     for (const command of ["setup", "install-skills", "uninstall"]) accepts([command], "--agent");
-    for (const command of ["setup", "login", "open"]) for (const option of ["--browser", "--no-browser"]) accepts([command], option);
+    for (const command of ["setup", "login"]) accepts([command], "--name");
+    for (const command of ["setup", "login", "open"])
+      for (const option of ["--browser", "--no-browser"]) accepts([command], option);
   });
 });
+
+describe("an option", () => {
+  it("may stand before the command as well as after it", () => {
+    const lines: [args: string[], command: string, options: object][] = [
+      [["--project", "Deck", "issue", "list"], "issue list", { project: "Deck" }],
+      [["--json", "--project", "Deck", "issues"], "issue list", { json: true, project: "Deck" }],
+      [["--profile", "work", "issue", "--state", "done", "edit", "APP-1"], "issue edit", { state: "done" }],
+      [["--limit", "3", "list", "--project", "Deck"], "list", { limit: "3", project: "Deck" }],
+      [["--profile", "work", "vault", "--json", "target", "list", "demo", "KEY"], "vault target list", { json: true }],
+    ];
+    for (const [args, name, options] of lines) {
+      const { command, line } = readLine(args);
+      expect(command.name, args.join(" ")).toBe(name);
+      expect(line.options, args.join(" ")).toMatchObject(options);
+    }
+  });
+});
+
+/** What a person is told about a command line. */
+function told(args: string[]): string {
+  try {
+    read(args);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return "nothing";
+}
 
 describe("a command line with a mistake", () => {
   let f: CliFixture;
@@ -55,12 +114,24 @@ describe("a command line with a mistake", () => {
 
   it("is refused in one line, before anything happens", async () => {
     const wrong: [args: string[], told: string][] = [
-      [["vault", "import", "demo", "API_KEY", "gcp://demo-project/api-key", "--dry-run"], "`artifact vault import` does not take --dry-run: it takes --description, --used-by."],
-      [["vault", "push", "demo", "--only", "gpc"], '"gpc" is not a kind of target. The kinds are gcp, circleci, github, wrangler, envfile.'],
+      [
+        ["vault", "import", "demo", "API_KEY", "gcp://demo-project/api-key", "--dry-run"],
+        "`rolltop vault import` does not take --dry-run: it takes --description, --used-by.",
+      ],
+      [
+        ["vault", "push", "demo", "--only", "gpc"],
+        '"gpc" is not a kind of target. The kinds are gcp, circleci, github, wrangler, envfile.',
+      ],
       [["vault", "destroy", "demo", "API_KEY", "--version", ""], "--version needs a value."],
-      [["vault", "destroy", "demo", "API_KEY", "3"], "`artifact vault destroy` takes 2 words after it, not 3. `artifact vault destroy --help` shows which."],
+      [
+        ["vault", "destroy", "demo", "API_KEY", "3"],
+        "`rolltop vault destroy` takes 2 words after it, not 3. `rolltop vault destroy --help` shows which.",
+      ],
       [["list", "--limit", "x"], "--limit takes a number."],
-      [["issue", "done", "APP-1", "--dry-run"], "`artifact issue done` does not take --dry-run: it takes --title, --body,"],
+      [
+        ["issue", "done", "APP-1", "--dry-run"],
+        "`rolltop issue done` does not take --dry-run: it takes --title, --body,",
+      ],
     ];
     const ran = await Promise.all(wrong.map(([args]) => f.run(args)));
     expect(f.requests).toEqual([]);
@@ -72,20 +143,18 @@ describe("a command line with a mistake", () => {
   });
 
   it("names the option or what is wrong with it", () => {
-    const told = (args: string[]) => {
-      try {
-        read(args);
-      } catch (e) {
-        return (e as Error).message;
-      }
-      return "nothing";
-    };
-    const url = "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6";
-    expect(told(["delete", url, "--dry-run"])).toBe("`artifact delete` does not take --dry-run: it takes none.");
-    expect(told(["delete", url, url])).toBe("`artifact delete` takes one word after it, not 2. `artifact delete --help` shows which.");
-    expect(told(["list", "Deck"])).toBe("`artifact list` takes no word after it, not 1. `artifact list --help` shows which.");
+    const url = "https://rolltop.example.com/a/x7k2m9q4p1r8t3v6";
+    expect(told(["delete", url, "--dry-run"])).toBe("`rolltop delete` does not take --dry-run: it takes none.");
+    expect(told(["delete", url, url])).toBe(
+      "`rolltop delete` takes one word after it, not 2. `rolltop delete --help` shows which.",
+    );
+    expect(told(["list", "Deck"])).toBe(
+      "`rolltop list` takes no word after it, not 1. `rolltop list --help` shows which.",
+    );
     expect(told(["--profile", "", "delete", url])).toBe("--profile needs a value.");
-    expect(told(["delete", url, "--profile", "default", "--profile", "work"])).toBe("--profile is there twice; give it once.");
+    expect(told(["delete", url, "--profile", "default", "--profile", "work"])).toBe(
+      "--profile is there twice; give it once.",
+    );
     expect(told(["publish", "page.html", "--url", " "])).toBe("--url needs a value.");
     // A page in no project, whatever the repository; a list or a design needs --none for it.
     expect(told(["publish", "page.html", "--project", ""])).toBe("nothing");
@@ -96,18 +165,45 @@ describe("a command line with a mistake", () => {
     expect(told(["list", "--no-such-option"])).toMatch(/^Unknown option '--no-such-option'[^\n]+$/);
     expect(told(["issue", "edit", "APP-1", "--title", ""])).toBe("--title needs a value.");
     // The text may be a value that belongs in a file, so it is not repeated.
-    expect(told(["vault", "put", "demo", "API_KEY", "s3cret"])).toBe("`artifact vault put` takes 2 words after it, not 3. `artifact vault put --help` shows which.");
+    expect(told(["vault", "put", "demo", "API_KEY", "s3cret"])).toBe(
+      "`rolltop vault put` takes 2 words after it, not 3. `rolltop vault put --help` shows which.",
+    );
+  });
+
+  it("that ends before the command is named says what may come next", () => {
+    const secret = "Usage: rolltop secret share|request|status|send|delete. Run `rolltop help`.";
+    const target = "Usage: rolltop vault target add|remove|list <collection> <name> …";
+    const lines: [args: string[], told: string][] = [
+      [["secret"], secret],
+      [["--json", "secret"], secret],
+      [["secret", "steal"], secret],
+      [
+        ["vault"],
+        "Usage: rolltop vault init|key|devices|create|list|show|put|use|ledger|grant|revoke|rotate|destroy|recover|target|status|push|import. Run `rolltop help`.",
+      ],
+      [["vault", "target"], target],
+      [["vault", "target", "move", "demo"], target],
+      [["vault create", "demo"], 'Unknown command "vault create". Run `rolltop help`.'],
+    ];
+    for (const [args, says] of lines) expect(told(args), args.join(" ")).toBe(says);
   });
 
   it("takes only whole numbers from 1 where a number belongs", () => {
-    for (const wrong of ["0", "-1", "1.5", "x", "3 pages", ""]) expect(() => numberOf(wrong, "limit"), wrong).toThrow("--limit takes a number.");
+    for (const wrong of ["0", "-1", "1.5", "x", "3 pages", ""])
+      expect(() => numberOf(wrong, "limit"), wrong).toThrow("--limit takes a number.");
     expect(numberOf("30", "limit")).toBe(30);
     expect(numberOf(undefined, "limit")).toBeUndefined();
   });
 
   it("may leave a value empty where that takes something away", () => {
-    expect(read(["publish", "page.html", "--labels", "", "--description", ""]).values).toMatchObject({ labels: "", description: "" });
-    expect(read(["vault", "ledger", "demo", "API_KEY", "--used-by", ""]).values).toMatchObject({ "used-by": "" });
-    expect(read(["issue", "edit", "APP-1", "--labels", "", "--body", ""]).values).toMatchObject({ labels: [""], body: "" });
+    expect(read(["publish", "page.html", "--labels", "", "--description", ""])).toMatchObject({
+      labels: "",
+      description: "",
+    });
+    expect(read(["vault", "ledger", "demo", "API_KEY", "--used-by", ""])).toMatchObject({ "used-by": "" });
+    expect(read(["issue", "edit", "APP-1", "--labels", "", "--body", ""])).toMatchObject({
+      labels: [""],
+      body: "",
+    });
   });
 });

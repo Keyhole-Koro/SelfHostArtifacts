@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["."],
+  // What runs in the browser: tsconfig.browser.json
+  "exclude": ["**/*.browser.ts"]
+}

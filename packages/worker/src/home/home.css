@@ -1,0 +1,182 @@
+/*
+ * Home: what waits for the reader, a card for each project beside it, and the pages that changed last. All of it scrolls
+ * as one. To 999 px it is one column, with the cards two and two between the sheets.
+ */
+.home {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 24px 0;
+  display: grid;
+  grid-template:
+    "head head" 56px
+    "waiting cards" auto
+    "latest cards" 1fr / minmax(0, 860px) minmax(340px, 392px);
+  justify-content: center;
+  align-items: start;
+  column-gap: 10px;
+}
+.home > .head {
+  align-self: stretch;
+}
+.waiting {
+  grid-area: waiting;
+}
+.latest,
+.first {
+  grid-area: latest;
+}
+.waiting ~ .latest {
+  margin-top: 10px;
+}
+.first {
+  line-height: 1.7;
+  padding-bottom: 24px;
+}
+.first pre {
+  margin: 14px 0;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.waiting .of {
+  margin-right: 4px;
+}
+@container (max-width: 460px) {
+  .waiting .of {
+    display: none;
+  }
+}
+.latest .row {
+  padding-block: 9px 8px;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+/* ---- A card for each project ---- */
+.cards {
+  grid-area: cards;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.card {
+  position: relative;
+  min-height: 70px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  -webkit-touch-callout: none;
+}
+.card:focus-visible {
+  outline-offset: -2px;
+}
+.card:active {
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+}
+@media (hover: hover) {
+  .card:hover {
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
+}
+/* The rail beside the cards has the same number. */
+.card > .count {
+  display: none;
+}
+.card > .what {
+  flex: 1;
+  min-width: 0;
+}
+.card b {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.card b > span {
+  overflow-wrap: anywhere;
+}
+.card time {
+  font-weight: 400;
+  white-space: nowrap;
+}
+.card :is(time, .last, .face) {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.card .last {
+  display: flex;
+  gap: 6px;
+}
+.card .last > svg {
+  margin-top: 2px;
+}
+.card .last > .w {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.face {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  max-width: 45%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.card .face b {
+  font-size: var(--t4);
+  line-height: 24px;
+  color: var(--ink);
+}
+.card.loose {
+  min-height: 44px;
+  padding-block: 11px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-size: var(--t2);
+}
+
+@media (max-width: 999px) {
+  .home {
+    grid-template: "head" 46px "waiting" auto "cards" auto "latest" auto / minmax(0, 1fr);
+    row-gap: 10px;
+    align-content: start;
+  }
+  .waiting ~ .latest {
+    margin-top: 0;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-width: 700px) {
+  .home {
+    padding: 0 10px 20px;
+    grid-template-rows: auto;
+  }
+  .home > .head {
+    margin-bottom: -10px;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .card > .count {
+    display: block;
+    position: absolute;
+    top: 8px;
+    left: 42px;
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+}

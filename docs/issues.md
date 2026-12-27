@@ -1,0 +1,110 @@
+# Issues
+
+A project can keep issues: what is wrong or wanted, how far it is, and what hangs together with what. Begin by asking an
+agent to "make an issue for this", or in a repository:
+
+```bash
+rolltop issue new "Search is slow" --key HAR   # the key once per project: HAR-1, HAR-2, …
+```
+
+Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
+boxes to tick, parts, and links to other issues, pages and pull requests. There is a list and a board; both can be narrowed
+by anything an issue has. Text is Markdown, and pictures can be pasted.
+
+![The issues of a project in a list: in review, in progress, not begun](images/issues.png)
+
+## What only you can decide
+
+An agent that cannot go on without you asks in the issue, with answers to choose from and the one that it would take. The issue then waits at the top of your list, on the first screen and in the project, until you press an answer
+or write one. Then the agent goes on.
+
+```bash
+rolltop issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
+rolltop issue answer HAR-12 "That"             # your decision, in your name
+```
+
+## Agents
+
+They find the issues of the repository they are in, start one on their branch (which is refused while another branch has
+it), tick boxes as they go, and write down what they found.
+
+```bash
+rolltop issue list                             # the open ones of this repository's project
+rolltop issue HAR-12                           # one of them, whole
+rolltop issue start HAR-12
+rolltop issue done HAR-12
+rolltop issue --help                           # everything else
+```
+
+## Where an issue is worked on
+
+A program that shows your conversations with agents, such as Agent Deck, can tell the site which of them work on which
+issue, and how each stands: it asks you something, waits for you, works, or lies idle. The issue then says on which
+computer it is worked on, by which agent and on which branch. This changes nothing of the issue, and an agent does not
+do it itself: it takes an issue up with `rolltop issue start`. The program runs these on every change of a conversation:
+
+```bash
+rolltop issue work HAR-12 --session claude:1a2b --state working --name "Search is slow" \
+  --agent claude --branch fix/har-12-search --deck https://deck.example.com --json
+rolltop issue work HAR-12 --session claude:1a2b --state ended      # the conversation is over
+rolltop issue work --all --file sessions.json --json               # all of this computer at once
+rolltop issue work --json                                          # those of all computers
+rolltop issue deck https://deck.example.com                        # where your other devices open this computer's Deck
+```
+
+- A conversation is of the computer that told of it, and is known by `--session`, the name that the program has for it:
+  1 to 200 of the letters `A-Z a-z 0-9 : . _ -`. The states are `asking`, `waiting`, `working`, `idle`, and `ended`,
+  which takes it away.
+- `--agent` is one word of 1 to 40 letters, digits, `.`, `_` and `-`, as `claude` or `gpt-5.1`. It is kept in small
+  letters. A report with a field of another form is refused (`bad_request`), and says which field.
+- What is left out stays as it was told before. `none` takes the agent, the branch or the Deck away, an empty `--name`
+  the name. `--at` is when the program saw it, in milliseconds (a time in seconds is refused): of two reports that
+  arrive in the wrong order, the later one counts. `--project` is the project of the folder: a report for an issue of
+  another project is refused (`other_project`), but that a conversation has `ended` is taken from any folder.
+- `--deck` is the origin under which your other devices reach the program, and nothing more: no path, no key, and not
+  an address that only the computer itself can open. With it the issue leads to the conversation.
+- `--all` takes `{ "deck": "https://…", "sessions": [{ "key", "session", "state", … }] }`, at most 40. What the same
+  Deck told before and now leaves out has ended. One that cannot be tied to its issue, or that has a field of the wrong
+  form, is left out and named under `skipped` with a `code` (`not_found`, `other_project`, `too_many`, `bad_request`,
+  `bad_state`; with the last two a `message` says what is wrong), and the others count. Only a file that is no such
+  file is refused as a whole, or one in which a conversation lacks its `key` or its `session`.
+- A computer has at most 40 conversations on issues. One of which nothing was heard for 13 hours is marked `stale`, and
+  after 7 days it is gone. Taking a computer away in Settings takes its conversations away.
+- `rolltop issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the
+  computer you choose. Settings → Computers shows the address of each computer's Deck, and takes it off. Only you see
+  these, and the way into a conversation; people you invited see the computer, the agent and the branch.
+- `rolltop issue pulse --json` has a value `w` beside `v`: it changes when a conversation on an issue begins, ends or
+  changes, and `v` does not. `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each
+  issue under `work`.
+- These commands wait 15 seconds for the site and no longer.
+
+A command on issues that was asked for `--json` and fails prints one line on standard output,
+`{ "error": { "code": "not_found", "message": "…" } }`. The exit code is 1 and the words are on standard error, as
+without `--json`. `network` is the code when the site was not reached or did not answer in time, `bad_args` when the
+line made no sense; the others are the site's.
+
+## Pull requests move them
+
+| It says | When it is opened | When it is merged into the default branch |
+|---|---|---|
+| `HAR-12` in its branch or title, or `Closes HAR-12` in its description | In Review | Done |
+| `Part of HAR-12` in its description | In Review | stays open |
+| `Related to HAR-12` in its description | only linked | only linked |
+
+A draft puts the issue In Progress. What you set by hand stays until something new happens to a pull request. Those from
+forks count for nothing, as anybody can open one.
+
+`rolltop issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the
+webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
+the settings of a project. Without a webhook, `rolltop issue sync` asks `gh`.
+
+## Coming from Linear
+
+```bash
+rolltop issue import linear --team HAR --dry-run   # says what would come
+rolltop issue import linear --team HAR
+```
+
+Issues come with their numbers, states, labels, comments, links and pictures. It only reads there. Run it again to take in
+what changed since: an issue that you changed here meanwhile is left as it is, and one that a pull request has moved here
+keeps its state.

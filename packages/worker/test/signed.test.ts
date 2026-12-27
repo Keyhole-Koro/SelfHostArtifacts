@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
-import { sign, verify } from "../src/lib/signed.ts";
+import { describe, expect, it } from "@rolltop/testing";
+import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
+import { sign, verify } from "../src/core/signed.ts";
 
 const SECRET = "test-signing-secret";
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);
@@ -62,7 +62,8 @@ describe("sign and verify", () => {
 
   it("refuse a token without a body before its dot", async () => {
     const [, mac] = parts(await sign({ a: "x", v: 1, exp: EXP }, SECRET));
-    for (const token of ["", "no-dot-at-all", `.${mac}`]) expect(await verify(token, SECRET, NOW), token).toBeUndefined();
+    for (const token of ["", "no-dot-at-all", `.${mac}`])
+      expect(await verify(token, SECRET, NOW), token).toBeUndefined();
   });
 
   it("refuse a MAC or a body that is not base64url, or a body that is not JSON, without throwing", async () => {

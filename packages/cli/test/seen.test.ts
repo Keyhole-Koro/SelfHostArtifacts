@@ -1,15 +1,15 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createServer } from "../src/mcp.ts";
-import { publish, read } from "../src/operations.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { publishPage } from "../src/pages/publish.ts";
+import { read } from "../src/pages/read.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
+import { agent } from "./mcp-fixture.ts";
 
-/** One page on a server that takes a new version only on top of the latest, as the Worker does. */
+/** One page on a site that takes a new version only on top of the latest. */
 const ID = "x7k2m9q4p1r8t3v6";
 let latest = 0;
+let computers = 0;
 let bases: unknown[] = [];
 
 let f: CliFixture;
@@ -25,23 +25,42 @@ beforeEach(async () => {
     if (method === "POST" || method === "PUT") {
       const base = (JSON.parse(body) as { base_version?: number }).base_version;
       if (method === "PUT") bases.push(base);
-      if (method === "PUT" && base !== latest) return { status: 409, json: { error: { code: "version_conflict", message: `Version ${latest} is the latest. Read it, merge your changes into it, and publish again.` } } };
+      if (method === "PUT" && base !== latest)
+        return {
+          status: 409,
+          json: {
+            error: {
+              code: "version_conflict",
+              message: `Version ${latest} is the latest. Read it, merge your changes into it, and publish again.`,
+            },
+          },
+        };
       return { json: { id: ID, url: page(), version: ++latest } };
     }
     if (url.includes("/files/")) return { text: `<h1>Of ${url.split("/files/")[1]}</h1>` };
-    return { json: { id: ID, url: page(), title: "T", project: null, version: latest, versions: Array.from({ length: latest }, (_, i) => ({ version: i + 1, entry: "page.html", files })) } };
+    return {
+      json: {
+        id: ID,
+        url: page(),
+        title: "T",
+        project: null,
+        version: latest,
+        versions: Array.from({ length: latest }, (_, i) => ({ version: i + 1, entry: "page.html", files })),
+      },
+    };
   });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  process.env["ARTIFACT_KEYRING"] = "file";
-  process.env["ARTIFACT_PROJECT"] = "";
-  delete process.env["ARTIFACT_PROFILE"];
+  // What an MCP server has read is known by the computer that it runs on, and this one is new to each test.
+  const config = { host: new URL(f.origin).host, device_id: `dev${++computers}`, device_name: "laptop" };
+  writeFileSync(join(f.profile, "config.json"), JSON.stringify(config));
+  useProfile(f);
+  process.env["ROLLTOP_PROJECT"] = "";
   file = join(f.work, "page.html");
   writeFileSync(file, "<h1>Mine</h1>");
-  await publish({ filePath: file });
+  await publishPage({ file_path: file });
   latest = 2; // someone else saved the page
 });
 afterEach(async () => {
-  delete process.env["ARTIFACT_PROJECT"];
+  delete process.env["ROLLTOP_PROJECT"];
   await f.close();
 });
 
@@ -76,23 +95,19 @@ describe("publishing after someone else saved the page", () => {
   });
 
   it("stays refused when an older version was read, or another of its files", async () => {
-    await expect(publish({ filePath: file })).rejects.toThrow(refused);
-    await read(page(), undefined, 1);
-    await read(page(), "data.json");
-    await expect(publish({ filePath: file })).rejects.toThrow(refused);
+    await expect(publishPage({ file_path: file })).rejects.toThrow(refused);
+    await read.run({ url: page(), version: 1 });
+    await read.run({ url: page(), path: "data.json" });
+    await expect(publishPage({ file_path: file })).rejects.toThrow(refused);
   });
 
   it("does not stop the reading when the notes of what was published are broken", async () => {
     writeFileSync(join(f.profile, "state.json"), "{ broken");
-    expect((await read(page())).text).toContain("page.html?version=2");
+    expect((await read.run({ url: page() })).text).toContain("page.html?version=2");
   });
 
   it("goes through when the agent read it before with its own MCP server, and not when another process did", async () => {
-    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    await createServer().connect(serverSide);
-    const client = new Client({ name: "seen-test", version: "0" });
-    await client.connect(clientSide);
-    const call = async (name: string, args: Record<string, unknown>) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
+    const { call } = await agent();
     await command("read", page());
     expect(await call("publish", { file_path: file })).toContain(refused);
     expect(await call("read", { url: page() })).toContain("version 2 of 2.");
@@ -101,6 +116,5 @@ describe("publishing after someone else saved the page", () => {
     expect(await call("read", { url: page() })).toContain("version 4 of 4.");
     expect(await call("publish", { file_path: file })).toMatch(/^Updated: .* \(version 5, /);
     expect(bases).toEqual([1, 2, 4]);
-    await client.close();
   });
 });

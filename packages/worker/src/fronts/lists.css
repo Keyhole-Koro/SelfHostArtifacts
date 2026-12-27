@@ -1,0 +1,248 @@
+/* The full lists of a project: a line for finding and narrowing, a line of chips, and the rows. */
+
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.block.list-head > h2 {
+  margin: 0 10px 0 0;
+}
+.list-head > .seg {
+  margin-right: 0;
+}
+.list-head > .find {
+  flex: 1 1 150px;
+  max-width: 420px;
+  margin-right: auto;
+}
+/* The line of chips belongs to the head, and the rows to it. */
+.list-head + .chips,
+.list-head + .is-list {
+  margin-top: -20px;
+}
+.chips + .is-list {
+  margin-top: -6px;
+}
+
+/* ---- The parts of a long list ---- */
+.parts {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.parts p {
+  font-size: var(--t2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.parts > :last-child {
+  justify-self: end;
+}
+.parts > :first-child {
+  justify-self: start;
+}
+.parts .btn {
+  padding-inline: 10px 16px;
+}
+.parts .btn[rel="next"] {
+  padding-inline: 16px 10px;
+}
+
+/* ---- A board: the issues as slips of paper on the floor, which has a column for each state ---- */
+.centre:has(> .board) {
+  align-items: stretch;
+  padding-bottom: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.centre:has(> .board) > * {
+  max-width: none;
+}
+/* It ends with the window where nothing stands beside or below it. */
+@media (min-width: 701px) {
+  .proj:not(:has(> :is(.foot, .mode))) > .centre:has(> .board) {
+    margin-bottom: -10px;
+  }
+  .proj:not(:has(> :is(.chosen, .panel))) > .centre:has(> .board) {
+    margin-right: -10px;
+    padding-right: 34px;
+  }
+}
+.board {
+  flex: 1 0 280px;
+  height: 0;
+  margin: -22px 0 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(210px, 340px);
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+.centre > .board {
+  width: calc(100% + 48px);
+  margin-inline: -24px;
+  padding-inline: 18px;
+}
+@media (min-width: 701px) {
+  .proj:not(:has(> :is(.chosen, .panel))) > .centre > .board {
+    width: calc(100% + 58px);
+    margin-right: -34px;
+    padding-right: 28px;
+  }
+}
+.chips + .board {
+  margin-top: -8px;
+}
+.column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 0 6px;
+}
+.column.takes {
+  background: var(--fill);
+}
+.column > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.column h3 {
+  font-size: var(--t3);
+  line-height: 24px;
+}
+.column h3,
+.column h3 > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.column h3 > a {
+  position: relative;
+}
+.column h3 > a::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+.column h3 > a > svg:last-child {
+  margin-left: -4px;
+  color: var(--ink-3);
+}
+.column > header > .tool {
+  color: var(--ink-2);
+  margin-right: -6px;
+}
+/* Each column scrolls by itself. The room at its sides is for the edge of the slips. */
+.slips {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -2px;
+  padding: 2px 2px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.slips > * {
+  flex-shrink: 0;
+}
+.slips > .row,
+.ghost > .row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+.slips > .row {
+  scroll-margin: 8px 18px;
+}
+.slips > .row:active {
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+}
+.slips > .row[aria-current] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.slips > .row:focus-visible {
+  outline-offset: -2px;
+}
+/* One that was just carried, until the site has answered: it stands where it will be, and is not taken again yet. */
+.slips > .row.on-way {
+  opacity: 0.55;
+  cursor: progress;
+}
+@media (hover: hover) {
+  .slips > .row:not([aria-current]):hover {
+    background-color: var(--paper);
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
+}
+.slips .t > .w {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.slips > .more {
+  align-self: flex-start;
+  margin: 0;
+}
+.ghost:has(> .row) {
+  --room: 0px;
+  background: none;
+}
+:root:has(> body > .ghost) {
+  cursor: grabbing;
+}
+@media (max-width: 700px) {
+  /* One column at a time, and the edge of the next one */
+  .board {
+    grid-auto-columns: 86%;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 10px;
+  }
+  .centre > .board {
+    width: calc(100% + 32px);
+    margin-inline: -16px;
+    padding-inline: 10px;
+  }
+  .column {
+    scroll-snap-align: start;
+  }
+  /* What is held at an edge moves the board, which must not jump back meanwhile. */
+  .board:has(.lifted) {
+    scroll-snap-type: none;
+  }
+}
+
+/* Where there is little room, a button is its sign. */
+@container sheet (max-width: 580px) {
+  .list-head .btn:has(svg) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* In a line of its own, like the chips. */
+  .list-head > .seg {
+    order: 1;
+  }
+  .list-head .btn:has(svg) {
+    padding: 0 11px;
+  }
+}

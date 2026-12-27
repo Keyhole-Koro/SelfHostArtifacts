@@ -1,0 +1,96 @@
+// How the code is written (`pnpm format` does it) and which mistakes `pnpm check` looks for. A warning fails the check
+// as well, so that none is left standing. Where a rule is wrong about a single line, the line above says so and why:
+// "biome-ignore lint/suspicious/noThenProperty: …".
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    // Only code. Biome breaks the front matter of the skills, pnpm writes its YAML in its own way, and the HTML files
+    // are pages as an agent writes them.
+    "includes": ["**/*.{ts,tsx,mjs,css,json,jsonc}"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "linter": {
+    // By itself Biome turns these on only for packages that use a test framework it knows.
+    "domains": { "test": "recommended", "playwright": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        // <form role="search"> says as much as <search>.
+        "useSemanticElements": "off"
+      },
+      "complexity": {
+        // The brackets in env["NAME"] show a name that no type promises.
+        "useLiteralKeys": "off",
+        // Scripts for the browser are written in String.raw, so that the first backslash somebody adds is not lost.
+        "noUselessStringRaw": "off"
+      },
+      "correctness": {
+        // Node runs src/cli.ts as it is, and finds a file only by its whole name.
+        "useImportExtensions": "error",
+        // TypeScript finds these too, but it does not look at scripts/compare and at the scripts of the packages.
+        "noUndeclaredVariables": "error"
+      },
+      "nursery": {
+        // Biome infers types without TypeScript. It notices about two of three promises that nobody waits for, but not
+        // those of D1, R2 and Playwright.
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "noUnsafeIframeSandbox": "error"
+      },
+      "security": {
+        // What an agent wrote is shown in a sandbox, and only raw() puts HTML into a page of the site.
+        "useIframeSandbox": "error",
+        "noDangerouslySetInnerHtml": "error"
+      },
+      "style": {
+        "useNodejsImportProtocol": "error",
+        // TypeScript takes every list[0] for possibly undefined. The "!" says that it is there.
+        "noNonNullAssertion": "off",
+        // Two strings can be joined with a +.
+        "useTemplate": "off",
+        // In a style sheet the rules for one part of a page stand together, whichever of them weighs more.
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        "noImportCycles": "error",
+        // Also notices expect(x).toBe without the call.
+        "noUnusedExpressions": "error",
+        // forEach((x) => set.add(x)) is fine.
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } },
+        // They are named on purpose: to refuse them, or as marks that no text has.
+        "noControlCharactersInRegex": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // A test may read an answer without saying first what is in it.
+      "includes": ["packages/testing/**", "packages/*/{test,browser,runtime}/**"],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
+    {
+      // The tools for all know nothing of the things that the site keeps (docs/code.md).
+      "includes": ["packages/worker/src/{core,ui}/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/{access,accounts,fronts,home,issues,pages,projects,render,secrets,settings,site,vault}/**"
+                    ],
+                    "message": "core/ and ui/ know nothing of the folders of the things."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

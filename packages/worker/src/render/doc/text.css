@@ -1,0 +1,66 @@
+/*
+ * The text of a page that is written in Markdown, where it is read (../doc.ts) and where somebody writes in it
+ * (pages/editor/). It looks as Markdown does everywhere on the site (md.css), only larger, for a page is read for longer.
+ */
+.doc {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+  font-size: 1rem;
+}
+@media (max-width: 700px) {
+  .doc {
+    padding: 28px 20px 64px;
+  }
+}
+.doc > * + * {
+  margin-top: 1em;
+}
+.doc > * + :is(h1, h2, h3, h4) {
+  margin-top: 1.7em;
+}
+.doc > :is(h1, h2, h3, h4) + * {
+  margin-top: 0.6em;
+}
+.doc > h1 {
+  font-size: var(--t6);
+  line-height: 1.35;
+}
+.doc > h2 {
+  font-size: var(--t5);
+  line-height: 1.45;
+}
+.doc > h3 {
+  font-size: var(--t4);
+}
+/* Phrases stay whole at the end of a line, where the browser knows them. */
+.doc :is(h1, h2, h3, h4):lang(ja) {
+  word-break: auto-phrase;
+  text-wrap: pretty;
+}
+/* Pictures are the page's own, and may be as small as a sign in a line. */
+.doc img {
+  border-radius: 0;
+}
+.doc table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.doc :is(th, td) {
+  font-size: 0.9375rem;
+}
+/* What is filled in where the page is read, and what stands for that where one writes in it */
+.doc :is(.fill, [data-field]) {
+  display: inline-block;
+  min-width: 6em;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line-2);
+  border-radius: 4px 4px 0 0;
+  background: var(--fill);
+}
+.doc :is(.fill.empty, [data-field]:empty) {
+  min-width: 8em;
+  min-height: 1.4em;
+  vertical-align: text-bottom;
+}

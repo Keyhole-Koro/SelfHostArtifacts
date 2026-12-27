@@ -1,0 +1,278 @@
+/* ---- A line to write in, with its name above and what one has to know under it ---- */
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.field > label,
+.field > small {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.field > input,
+.select > select {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+.field > input:focus,
+.select > select:focus-visible {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.select {
+  position: relative;
+  display: grid;
+}
+.select > select {
+  padding-right: 36px;
+  cursor: pointer;
+}
+.select > svg {
+  position: absolute;
+  right: 12px;
+  top: 14px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+/* One field with its button, in a line */
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 8px;
+}
+.inline > .field {
+  flex: 1 1 128px;
+}
+/* The browser draws a day with a button of its own. */
+.inline > .field:has(> [type="date"]) {
+  flex-basis: 158px;
+}
+.inline > .btn {
+  height: 44px;
+}
+
+/* What came of a form, when it did not work. Our scripts write it there. */
+.trouble {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  line-height: 1.6;
+}
+.trouble:empty {
+  display: none;
+}
+/* At a form that was not sent, with what can be done about it (ui/frame/unsent.browser.ts). */
+.trouble[data-ours] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 8px 8px 14px;
+  font-size: var(--t2);
+  text-align: start;
+}
+.trouble[data-ours] > .w {
+  flex: 1 1 180px;
+}
+/* What can be done stays together, under the words where there is no room beside them. */
+.trouble[data-ours] > :last-child {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- A screen that is there for one form ---- */
+.centre > .begin {
+  max-width: 640px;
+}
+.begin > form {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.begin > form > .field {
+  justify-self: stretch;
+}
+.begin > form > .btn {
+  margin-top: 6px;
+}
+
+/* ---- Something to take along ---- */
+.copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.copy > :first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.copy > span {
+  color: var(--ink-2);
+}
+.copy > code {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+/* ---- Things that can be changed, each in a line ---- */
+.items > li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0 11px;
+  border-top: 1px solid var(--line);
+}
+.items > li:first-child {
+  border-top: 0;
+}
+.items > li > svg {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.items .t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.items .t > a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.items .t > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: 1px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.items .t > small b {
+  font-weight: 400;
+  color: var(--ink);
+}
+/* A line that can only be read leads as a whole to what it is about. */
+.items .t > small a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.items .t > small a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.items .t > p {
+  margin-top: 4px;
+  font-size: var(--t2);
+  line-height: 1.6;
+}
+.items .t > .inline {
+  margin: 12px 0 4px;
+}
+/* Its button is as high as the first line of the text, though a finger has more. */
+.items .acts {
+  margin: -9px -12px -9px 0;
+}
+.items .acts .btn {
+  font-size: var(--t2);
+}
+
+/* ---- A longer text ---- */
+.field > textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  field-sizing: content;
+}
+.field > textarea:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* ---- One of a few, each with what it means ---- */
+.radios {
+  display: grid;
+  gap: 4px;
+}
+.radios label {
+  display: flex;
+  gap: 12px;
+  padding: 9px 12px;
+  margin: 0 -12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.radios input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+.radios small {
+  display: block;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ---- More about a thing, for whoever wants it ---- */
+/* What comes into sight when it unfolds does not end at the very edge (ui/frame/folds.browser.ts). */
+.fold {
+  scroll-margin-block: 16px;
+}
+.fold > summary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  color: var(--ink-2);
+  font-size: var(--t2);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .fold > summary::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
+}
+.fold[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.fold > p,
+.fold > h4 {
+  font-size: var(--t2);
+  line-height: 1.6;
+}
+.fold > h4 {
+  margin: 10px 0 4px;
+}

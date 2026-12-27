@@ -1,0 +1,107 @@
+import { visibleTo } from "../access/access.ts";
+import { all, first, type Sql, sql } from "../core/sql.ts";
+import type { Reader } from "../core/work.ts";
+import { withLabels } from "./labels.ts";
+import type { PageRecord } from "./store.ts";
+
+// What there is, for whoever asks: nothing here names or counts a page that they do not see.
+
+/** The pages `a` of a project: its name, null for the pages in none, or undefined for all pages. */
+const inProject = (project: string | null | undefined): Sql =>
+  project === undefined ? sql`true` : sql`a.project is ${project}`;
+
+export interface PageWithVersion extends PageRecord {
+  allow_connect: string[];
+}
+
+interface Wanted {
+  project?: string | null;
+  label?: string;
+  /** Only those that may connect to other hosts. */
+  connecting?: boolean;
+  limit: number;
+}
+
+/** Pages, the one that changed last first. */
+export async function listPages(
+  { db, actor }: Reader,
+  { project, label, connecting, limit }: Wanted,
+): Promise<PageWithVersion[]> {
+  const rows = await all<PageRecord & { allow_connect: string | null }>(
+    db,
+    sql`select a.*, v.allow_connect from artifacts a
+      join versions v on v.artifact_id = a.id and v.version = a.current_version
+      where a.deleted_at is null and ${inProject(project)} and ${withLabels(label ? [label] : [])} and ${visibleTo(actor)}
+        and ${connecting ? sql`json_array_length(v.allow_connect) > 0` : sql`true`}
+      order by a.updated_at desc limit ${limit}`,
+  );
+  return rows.map((row) => ({ ...row, allow_connect: row.allow_connect ? JSON.parse(row.allow_connect) : [] }));
+}
+
+export interface MarkdownPage {
+  id: string;
+  title: string;
+}
+
+/** The pages of a project that are written in Markdown, by title. */
+export const markdownPagesQuery = (
+  { actor }: Pick<Reader, "actor">,
+  project: string | null,
+  label?: string,
+): Sql<MarkdownPage> =>
+  sql`select a.id, a.title from artifacts a
+    join versions v on v.artifact_id = a.id and v.version = a.current_version
+    where a.deleted_at is null and ${inProject(project)} and ${withLabels(label ? [label] : [])} and v.entry like '%.md'
+      and ${visibleTo(actor)}
+    order by a.title`;
+
+export interface ProjectStats {
+  /** Null stands for the pages in no project. */
+  project: string | null;
+  count: number;
+  updated_at: string;
+}
+
+/** The projects with their pages counted, the one that changed last first. */
+export const listProjects = ({ db, actor }: Reader) =>
+  all<ProjectStats>(
+    db,
+    sql`select a.project, count(*) as count, max(a.updated_at) as updated_at from artifacts a
+      where a.deleted_at is null and ${visibleTo(actor)} group by a.project order by max(a.updated_at) desc`,
+  );
+
+/** The labels in use, with how many pages have them, the most used first. */
+export const labelsQuery = (
+  { actor }: Pick<Reader, "actor">,
+  project?: string | null,
+): Sql<{ label: string; count: number }> =>
+  sql`select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id
+    where a.deleted_at is null and ${inProject(project)} and ${visibleTo(actor)}
+    group by l.label order by count(*) desc, l.label`;
+
+/**
+ * A project's front page: the label that marks it. The first top-level page of a project with
+ * this label is where the project starts; new pages go under it unless told otherwise.
+ */
+export const HOME_LABEL = "home";
+
+export interface HomePage {
+  id: string;
+  title: string;
+  project: string;
+}
+
+const HOMES = sql`select a.id, a.title, a.project from artifacts a
+  join labels l on l.artifact_id = a.id and l.label = ${HOME_LABEL}
+  where a.deleted_at is null and a.parent is null`;
+
+/** The front page of a project, also for those who do not see it: new pages go there by themselves. */
+export const homeQuery = (project: string | null | Sql): Sql<HomePage> =>
+  sql`${HOMES} and a.project = ${project} order by a.position, a.created_at limit 1`;
+
+export async function homeOf(db: D1Database, project: string | null | undefined): Promise<HomePage | undefined> {
+  return project ? first(db, homeQuery(project)) : undefined;
+}
+
+export const listTrash = (db: D1Database): Promise<PageRecord[]> =>
+  all<PageRecord>(db, sql`select * from artifacts where deleted_at is not null order by deleted_at desc`);

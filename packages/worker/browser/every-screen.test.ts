@@ -1,0 +1,251 @@
+/**
+ * What holds on every screen of the site, at each size, in both languages, in light and in dark, whatever it looks like.
+ *
+ * With LOOK_AT=<folder> there is also a picture of each, for whoever changes how the site looks. LOOK_ONLY has the names
+ * of some screens, or parts of them: "board|idea".
+ */
+import { resolve } from "node:path";
+import { beforeAll, describe, it } from "@rolltop/testing";
+import type { Page } from "playwright";
+import { sha256Hex } from "../src/core/encoding.ts";
+import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";
+import { env } from "../test/support/runtime.ts";
+import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { problems, settled } from "./checks.ts";
+import { asked, change, UPRIGHT } from "./project.ts";
+import { agent, asksToPublish, changed, issue, type Person, person, published, shared } from "./seed.ts";
+
+let mika: Person;
+
+/** Each screen: its address, and words on it by which one sees that it is there. */
+const SCREENS = new Map<string, [address: string, words: string]>();
+/** Those that one sees without signing in. */
+const FOR_GUESTS = ["A public page", "Out of a public page", "Signing in", "Signed out", "An invite", "A secret"];
+
+beforeAll(async () => {
+  // Names and texts of people are not always short.
+  const long = "Schifffahrtsgesellschaft";
+  const plan = `# Sailing plan
+
+Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
+
+| Day | Wind | Who | Where | Notes |
+|---|---|---|---|---|
+| Monday | north | Mika | ${long} | take the lamp |
+
+    echo "a line of code that does not fit on the screen of a phone, and not on that of a tablet either, whatever one does"
+
+- [ ] rope
+- [x] lamp
+`;
+  mika = await person("Mika", "root");
+  await person(`Noa ${long}`);
+  const device = await agent();
+  const send = (method: string, path: string, body: object) => signedJson(device, method, `/api/v1${path}`, body);
+
+  const key = await issue("Paint the boat", {
+    body: plan,
+    labels: ["Boat", long.slice(0, 30)],
+    priority: "urgent",
+    decision: `Red or blue, ${long}?`,
+    choices: ["Red", long],
+  });
+
+  const page = await published("Sailing plan", plan, { project: "Harbor", labels: ["plan", "summer"] });
+  const id = page.slice("/a/".length);
+  await published("Sailing plan", plan.replace("Monday", "Tuesday"), { over: page });
+  await published("Weather", "Wind.", { project: "Harbor", parent: id });
+  const chart = await published(
+    "Tides",
+    "<!doctype html><style>:root{color-scheme:light dark}</style><h1>High at noon</h1>",
+    {
+      project: "Harbor",
+    },
+  );
+  await published(`Everything that happened in the harbor during the stormy week, by ${long}`, "Wind.", {
+    project: "Lantern",
+    labels: [long.slice(0, 30)],
+  });
+  await signedFetch(device, "DELETE", `/api/v1/artifacts/${(await published(`Old ${long}`, "Gone.")).slice(3)}`);
+  const alone = await published("Adrift", "Nobody knows where.");
+  await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: id });
+  const link = await shared(page, mika);
+  await send("POST", `/artifacts/${id}/comments`, { body: `Who has the ${long}?`, quote: "take the lamp" });
+
+  await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
+  await issue("Count whales", { state: "backlog", parent: key });
+  // Conversations with agents work on them: one asks, with a long name on a long branch, and one lies idle elsewhere.
+  const sail = await issue(`Splice the ropes of ${long}`, { state: "todo" });
+  const deck = "https://deck.example.com";
+  const told = { name: `What ${long} said of it`, agent: "claude", branch: `fix/${long.replaceAll(" ", "-")}`, deck };
+  await send("POST", `/issues/${key}/work`, { session: "claude:boat", state: "asking", ...told });
+  await send("POST", `/issues/${sail}/work`, { session: "claude:sail", state: "waiting", ...told });
+  await send("POST", `/issues/${sail}/work`, { session: "codex:sail", state: "idle", agent: "codex" });
+  await send("POST", "/issues/deck", { url: deck });
+  for (const body of [`Red is ${long}.\n\n`.repeat(12), `Blue is ${long}.`])
+    await send("POST", `/issues/${key}/comments`, { body });
+  await issue("Light the lamp", { project: "Lantern", key: "LAN" });
+  const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
+  await changed(empty, { body: "" });
+  const was = /\/was\/[\w-]+/.exec(await (await browserGet(`/issues/${empty}`, mika.cookie)).text())![0];
+
+  // The front of the project: one change that the owner has asked for, and an idea of an agent.
+  const news = { put: { id: "changed", title: `New from ${long}` }, in: "right" } as const;
+  await change("Harbor", 0, [news], { ...asked, what: "New pages at the right" });
+  const next = { put: { id: "next", title: `What comes after ${long}`, limit: 3 } };
+  const why = `Nobody at ${long} looks at more than three, and the number in the header stood for nothing`;
+  await change("Harbor", 1, [next, { take_out: "now" }], { what: `Three issues that come next for ${long}`, why });
+  await send("POST", "/issues/trackers", { project: "Cove", key: "COV" });
+  for (let i = 1; i <= 9; i++) {
+    const chapter = await published(`${i}. The ${i}. day of the ${long}`, "Wind.", { project: "Logbook" });
+    if (i < 4) await browserGet(chapter, mika.cookie);
+    const entry = (await published(`What the ${long} did today`, "Wind.", { project: "Journal" })).slice("/a/".length);
+    await env.DB.prepare("update artifacts set created_at = ? where id = ?")
+      .bind(`2026-0${i}-01T09:00:00Z`, entry)
+      .run();
+  }
+
+  const invite = crypto.randomUUID();
+  await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'viewer', '2999-01-01')")
+    .bind(await sha256Hex(invite))
+    .run();
+  const secret = await send("POST", "/secrets", { label: `The gate of the harbor, ${long}` });
+  // What is shown on a screen of its own, to the browser that made it: a new invite, and the code that signs a phone in.
+  const shown = async (form: string) =>
+    (await browserPost(form, mika.cookie, { csrf: mika.csrf })).headers.get("location")!;
+  const [invited, code] = [await shown("/settings/invites"), await shown("/account/phone-link")];
+  // The code is over after two minutes, and all these screens take longer than that.
+  await env.DB.prepare("update login_links set expires_at = '2999-01-01'").run();
+
+  for (const [name, address, words] of [
+    ["Home", "/", "Latest pages"],
+    ["The projects, on a phone", "/p/Harbor#projects", "Harbor"],
+    ["A project", "/p/Harbor", "Red or blue"],
+    ["The left pane, on a phone", "/p/Harbor#left", "Red or blue"],
+    ["A project without anything", "/p/Cove", "COV"],
+    ["A project to read", "/p/Logbook", "The 4. day"],
+    ["A log", "/p/Journal", "September"],
+    ["Changing a screen", "/p/Harbor?panel=ask", "Three issues"],
+    ["How a screen was changed", "/p/Harbor?panel=past", "New pages"],
+    ["A screen as it was", "/p/Harbor?look=0", "Red or blue"],
+    ["An idea for a screen", "/p/Harbor?idea=2", "What comes after"],
+    ["An idea for a screen, now", "/p/Harbor?idea=2&side=now", "In flight"],
+    ["Arranging the blocks", "/p/Harbor?arrange=1&block=changed", "New from"],
+    ["All pages", "/pages", "Sailing plan"],
+    ["Pages with a label", "/pages?pages.label=plan", "Sailing plan"],
+    ["The pages of a project", "/p/Harbor/pages", "Sailing plan"],
+    ["A new page", "/new?project=Harbor", "Start writing"],
+    ["A search", "/search?q=harbor", "Everything that happened"],
+    ["A search without an answer", "/search?q=zeppelin", "Nothing has all of these words"],
+    ["A page", page, "Leave on Tuesday"],
+    ["A page of HTML", chart, "High at noon"],
+    ["The comments", `${page}?comments=1`, "Who has the"],
+    ["What is known of a page", `${page}?about=1`, "Labels"],
+    ["Who may read a page", `${page}?access=1`, "Who sees it"],
+    ["The public link of a page", `${page}?share=1`, "Public link"],
+    ["The versions of a page", `${page}?versions=1`, "latest"],
+    ["A page in no project", alone, "Nobody knows where"],
+    ["An older version", `${page}/v/1`, "Leave on Monday"],
+    ["A comparison", `${page}/diff?from=1&to=2`, "Leave on Tuesday"],
+    ["The editor", `${page}/edit`, "Leave on Tuesday"],
+    ["The editor of HTML", `${chart}/edit`, "High at noon"],
+    ["All issues", "/issues", "Paint the boat"],
+    ["Issues that wait", "/issues?issues.waiting=true", "Red or blue"],
+    ["An issue beside the list", `/issues?open=${key}`, "Paint the boat"],
+    ["The board", "/issues?as=board", "Paint the boat"],
+    ["The board of a project", "/p/Harbor/issues?as=board", "Paint the boat"],
+    ["The issues of a project", "/p/Harbor/issues", "Paint the boat"],
+    ["A new issue", "/issues/new?project=Harbor", "New issue"],
+    ["A new issue of some project", "/issues/new", "In which project?"],
+    ["An issue", `/issues/${key}`, "Paint the boat"],
+    ["An issue while one rewrites it", `/issues/${key}?edit=1`, "Paint the boat"],
+    ["An issue that says nothing yet", `/issues/${empty}`, "Write a description"],
+    ["A description from before", `/issues/${empty}${was}`, "Put this back"],
+    ["Notifications", "/notifications", "Who has the"],
+    ["Activity", "/activity", "Sailing plan"],
+    ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],
+    ["Settings", "/settings", "Computers"],
+    ["Account", "/account", "Passkeys"],
+    ["The code for a phone", code, "Read this with the camera"],
+    ["A code for a phone that is over", "/account/phone-link", "This code does not work any more"],
+    ["People", "/settings/people", "Noa"],
+    ["A new invite link", invited, "Send it to one person"],
+    ["An invite link that is not shown any more", "/settings/invites", "This link cannot be shown any more"],
+    ["Computers", "/settings/devices", "laptop"],
+    ["How pages look", "/settings/design", "Nothing written yet"],
+    ["Secrets", "/settings/secrets", "The gate of the harbor"],
+    ["Outside contacts", "/settings/external", "No page talks to other sites"],
+    ["Search by meaning", "/settings/search", "Search goes by words"],
+    ["The trash", "/settings/trash", "Bring back"],
+    ["The log", "/settings/log", "Published a page"],
+    ["Settings of a project", "/projects/Harbor", "Milestones"],
+    ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
+    ["A public page", link, "Leave on Tuesday"],
+    ["Out of a public page", "/auth/login?next=%2Fa%2Fnothing&from=public", "This link is not public"],
+    ["Signing in", "/auth/login", "Sign in with a passkey"],
+    ["Signed out", "/auth/logout", "Sign in again"],
+    ["An invite", `/invite/${invite}`, "Your name"],
+    ["A secret", new URL(((await secret.json()) as { url: string }).url).pathname, "The gate of the harbor"],
+    ["Nothing", "/a/nothing", "not"],
+  ] as const)
+    SCREENS.set(name, [address, words]);
+});
+
+const SIZES = { "a desk": DESK, "a tablet": TABLET, "an upright tablet": UPRIGHT, "a phone": PHONE };
+const { LOOK_AT, LOOK_ONLY = "." } = process.env;
+
+describe("every screen", () => {
+  for (const [size, screen] of Object.entries(SIZES))
+    for (const [language, locale] of [
+      ["English", "en"],
+      ["Japanese", "ja"],
+    ] as const)
+      it(`fits on ${size} in ${language}, and can be read and used there`, async () => {
+        mayLog(/404/); // of "Nothing"
+        const how = { ...screen, locale, deviceScaleFactor: LOOK_AT ? 2 : 1 };
+        const mine = await open("/", mika, how);
+        const guest = await open("/auth/login", undefined, how);
+        const wrong: string[] = [];
+        for (const [name, [address, words]] of SCREENS) {
+          if (!name.match(LOOK_ONLY)) continue;
+          const page = FOR_GUESTS.includes(name) ? guest : mine;
+          await page.goto(address);
+          await expect(page.locator("html")).toHaveAttribute("lang", locale);
+          const shown = () =>
+            Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
+          if (locale === "en")
+            await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
+          if (LOOK_AT) await draw(page, `${name} ${size.replace(/^an? /, "")} ${locale}`);
+          const found = await problems(page, { byFinger: screen !== DESK });
+          wrong.push(...found.map((problem) => `${name}: ${problem}`));
+        }
+        expect(wrong).toEqual([]);
+      });
+
+  it("has its name at the same height on a phone, so that nothing jumps from one to the next", async () => {
+    mayLog(/404/); // of "Nothing"
+    const page = await open("/", mika, PHONE);
+    const other: string[] = [];
+    for (const [name, [address]] of SCREENS) {
+      if (FOR_GUESTS.includes(name)) continue;
+      await page.goto(address);
+      const middle = await page.evaluate(() => {
+        const line = [...document.querySelectorAll(".head h1")].find((one) => one.checkVisibility());
+        if (!line) return 28; // It has no header.
+        const { top, height } = line.getBoundingClientRect();
+        return top + height / 2 - line.closest(".head")!.getBoundingClientRect().top;
+      });
+      if (Math.abs(middle - 28) > 1) other.push(`${name}: ${middle}`);
+    }
+    expect(other).toEqual([]);
+  });
+});
+
+async function draw(page: Page, name: string): Promise<void> {
+  await settled(page);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const file = `${name} ${colorScheme}.png`.replaceAll(/[ ,]+/g, "-");
+    await page.screenshot({ path: resolve(LOOK_AT!, file) });
+  }
+}

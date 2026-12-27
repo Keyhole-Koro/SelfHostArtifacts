@@ -1,5 +1,6 @@
-/** Response bodies of the agent API (`/api/v1/*`), shared by the Worker and the CLI. */
+/** What the API for agents (`/api/v1/*`) answers about pages, and what it is sent to move, label or comment one. */
 
+import type { Noted } from "./front-views.ts";
 import type { Source } from "./manifest.ts";
 
 export interface ApiError {
@@ -10,7 +11,7 @@ export interface BlobCheckResponse {
   missing: string[];
 }
 
-export interface PublishResponse {
+export interface PublishResponse extends Noted {
   id: string;
   url: string;
   version: number;
@@ -23,7 +24,7 @@ export interface ConflictError extends ApiError {
   current_version: number;
 }
 
-export interface ArtifactSummary {
+export interface PageSummary {
   id: string;
   url: string;
   title: string;
@@ -43,7 +44,7 @@ export interface ArtifactSummary {
 }
 
 export interface ListResponse {
-  artifacts: ArtifactSummary[];
+  artifacts: PageSummary[];
 }
 
 export interface ProjectCount {
@@ -68,7 +69,7 @@ export interface VersionSummary {
   files: Record<string, VersionFile>;
   created_by: string;
   created_at: string;
-  /** What the build said the version was made from, as the page's bar shows it; null: nothing. Older servers leave it out. */
+  /** What the build said the version was made from, as the page's bar shows it; null: nothing. An older site leaves it out. */
   source?: Source | null;
 }
 
@@ -78,7 +79,9 @@ export interface LinkSummary {
   title: string;
 }
 
-export interface ArtifactDetail extends ArtifactSummary {
+export interface PageDetail extends PageSummary {
+  /** Published in a set, so that its versions have the files of the set's other pages too. An older site leaves it out. */
+  in_set?: boolean;
   versions: VersionSummary[];
   /** Pages whose current version links to this one. */
   linked_from: LinkSummary[];
@@ -102,18 +105,6 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-export interface PairStartResponse {
-  code: string;
-  approve_url: string;
-  expires_at: string;
-}
-
-export type PairPollResponse =
-  | { status: "pending" }
-  | { status: "approved"; device_id: string }
-  | { status: "denied" }
-  | { status: "expired" };
-
 /** PATCH /api/v1/artifacts/:id: move a page without making a version. */
 export interface MoveRequest {
   /** Another project (null: none). The pages under it move along, and it goes to the top. */
@@ -129,6 +120,8 @@ export interface MoveResponse {
   project: string | null;
   parent: string | null;
   position: number;
+  /** Its own, with what it has kept of the pages that it was under. Older sites do not say. */
+  restriction?: PageSummary["restriction"];
 }
 
 export interface CommentSummary {
@@ -138,6 +131,8 @@ export interface CommentSummary {
   author: string;
   /** Written by an agent (a device), not a person. */
   by_agent: boolean;
+  /** Written by the owner of the site. Older sites do not say. */
+  by_owner?: boolean;
   body: string;
   /** The passage of the page it is about; null for the whole page. */
   quote: string | null;
@@ -169,6 +164,10 @@ export interface ActivityItem {
   /** Who did it; by_agent when it was an agent's device. */
   actor: string;
   by_agent: boolean;
+  /** The owner of the site did it. Older sites do not say. */
+  by_owner?: boolean;
+  /** For an agent's doing: the person whose agent it is. */
+  agent_of?: string | null;
   page: { id: string; url: string; title: string; project: string | null };
   version: number | null;
   /** The comment it is about (for a reply, its thread). */
@@ -225,16 +224,16 @@ export interface SetPageResult {
   status: "created" | "updated" | "unchanged" | "restored";
   /**
    * What the page's bar says now: its current version's source, read back after the publish (null: nothing), so
-   * the publisher can check that every page says the build it just sent. Older servers leave it out.
+   * the publisher can check that every page says the build it just sent. An older site leaves it out.
    */
   source?: Source | null;
 }
 
-export interface SetPublishResponse {
+export interface SetPublishResponse extends Noted {
   set: string;
   /** The project the set's pages are in. */
   project: string | null;
   pages: SetPageResult[];
-  /** Pages of the set that this build no longer has. They stay; `artifact publish --prune` moves them to the trash. */
+  /** Pages of the set that this build no longer has. They stay; `rolltop publish --prune` moves them to the trash. */
   left: { key: string; id: string; url: string }[];
 }

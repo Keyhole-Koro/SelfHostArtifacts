@@ -1,0 +1,634 @@
+/* Changing the front of a project: what agents propose, the panel, the bar at the lower edge, and arranging by hand. */
+
+/* ---- What an agent proposes, or has added ---- */
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px -12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.offer .ic {
+  width: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 1px;
+  color: var(--shu);
+}
+.offer p {
+  flex: 1;
+  min-width: 0;
+}
+.offer p small {
+  display: block;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+/* An address has few places to break at, and all of it is to be seen. */
+.leads {
+  overflow-wrap: anywhere;
+}
+.offer .c {
+  display: flex;
+  gap: 2px;
+}
+:is(.left, .right, .panel) .offer {
+  flex-wrap: wrap;
+}
+:is(.left, .right, .panel) .offer p {
+  flex-basis: 70%;
+}
+:is(.left, .right, .panel) .offer .c {
+  flex: 1 0 100%;
+  padding-left: 26px;
+}
+:is(.offer, .wishes) .btn.flat {
+  font-size: var(--t2);
+}
+.offer .btn.flat:first-child,
+.offer form:first-child .btn.flat {
+  margin-left: -12px;
+}
+/* Words without a frame around them have room above and below already. */
+.offer .c:not(:has(.btn:not(.flat))) {
+  margin-block: -8px;
+}
+.left .offer {
+  gap: 10px 12px;
+  margin-inline: 0;
+}
+.left .offer .c {
+  padding-left: 28px;
+}
+.left .offer .w {
+  word-break: normal;
+}
+.panel .offer {
+  margin: 14px 0 0;
+}
+@container sheet (max-width: 470px) {
+  .offer {
+    flex-wrap: wrap;
+  }
+  .offer p {
+    flex-basis: 70%;
+  }
+  .offer .c {
+    flex: 1 0 100%;
+    padding-left: 26px;
+  }
+}
+
+/* ---- The panel stands where the right pane stands, and covers nothing. On a phone it is a sheet. ---- */
+.panel {
+  margin-left: 10px;
+  min-height: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel > header {
+  display: flex;
+  align-items: center;
+  padding: 8px 8px 4px 20px;
+}
+.panel > header h2 {
+  flex: 1;
+  font-size: var(--t4);
+}
+/* What closes it is above the choices below it, which reach up for a finger. */
+.panel > header > .tool {
+  z-index: 1;
+}
+.panel > .seg {
+  flex-wrap: wrap;
+  margin: 0 20px;
+  flex-shrink: 0;
+}
+.panel > .body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px 28px;
+}
+.panel h3 {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  margin: 22px 0 2px;
+}
+.panel .row {
+  align-items: center;
+}
+.panel .row .ic {
+  margin: 0;
+}
+.write.tall {
+  padding: 6px 6px 6px 14px;
+}
+.write.tall textarea {
+  min-height: 84px;
+  padding: 6px 0;
+}
+.write.tall .btn {
+  width: 40px;
+  padding: 0;
+}
+.hint {
+  text-wrap: pretty;
+  margin-top: 8px;
+  font-size: var(--t2);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.wishes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.wishes p {
+  flex: 1;
+  min-width: 0;
+}
+.wishes small {
+  display: block;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.wishes .btn {
+  margin-right: -12px;
+}
+.shape {
+  margin-top: 14px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.shape > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+}
+.shape[open] > summary svg {
+  transform: rotate(90deg);
+}
+.shape pre {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* The history: each line with a small drawing of the screen as it was */
+.hist {
+  margin: -8px -12px 0;
+}
+.hist li + li {
+  border-top: 1px solid var(--line);
+}
+.hist .row {
+  align-items: flex-start;
+  gap: 14px;
+  padding-block: 14px;
+}
+.hist .row[aria-current] {
+  background: none;
+}
+.hist .row[aria-current] .t > .w {
+  font-weight: 600;
+}
+.hist .mini {
+  margin-top: 3px;
+}
+.hist .t small b {
+  color: var(--ink);
+}
+.hist form {
+  margin: 2px 0 -6px -14px;
+}
+.hist .t .why {
+  display: block;
+  margin-top: 2px;
+}
+
+/* Where one begins to look at an idea */
+[data-first] {
+  scroll-margin-top: 24px;
+}
+
+/* ---- In the bar: the moves of a block. All its parts stand in it as if they were its own. ---- */
+.arranging > .mode {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.arranging > .mode :is(.moves, .last, form) {
+  display: contents;
+}
+.arranging > .mode p {
+  flex: 1 1 160px;
+}
+.which {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.which > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.which > span {
+  flex: none;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 1;
+}
+/* As high as its longest sentences are, so that nothing jumps. */
+.arranging > .mode p > small {
+  min-height: 2lh;
+}
+.arranging > .mode small > .w {
+  display: block;
+}
+@media (max-width: 340px) {
+  .arranging > .mode p > small {
+    min-height: 3lh;
+  }
+}
+.whereto {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+}
+.whereto > small {
+  font-size: var(--t2);
+  color: var(--on-bar-2);
+}
+.whereto > .seg {
+  grid-auto-columns: auto;
+  margin: 0;
+}
+/* No bold letters: the buttons beside the chosen one would move. */
+.whereto > .seg > * {
+  font-weight: 400;
+}
+.whereto button:disabled {
+  opacity: 0.4;
+}
+@media (min-width: 1100px) {
+  .whereto {
+    order: 0;
+    flex: none;
+  }
+}
+
+/* ---- Arranging: every block shows its corners, the chosen one in full ink. Nothing in it can be pressed. ---- */
+.region {
+  font-size: var(--t1);
+  line-height: 16px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.arranging [data-region] {
+  gap: 12px;
+}
+.arranging .left {
+  padding: 10px 10px 24px;
+}
+.arranging .centre {
+  padding: 10px 14px 24px;
+}
+.arranging .right {
+  padding: 10px 1px 24px;
+}
+.arranging .pane > .region {
+  padding-left: 14px;
+  margin-bottom: -4px;
+}
+.arranging :is(.facts, .foot) {
+  align-items: center;
+  gap: 30px;
+}
+.movable.block {
+  --ground-of-it: var(--paper);
+  max-height: 156px;
+  overflow: clip;
+  padding: 12px 40px 12px 14px;
+  border-radius: 0;
+  background: var(--ground-of-it);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.arranging :is(.left, .right) .movable {
+  --ground-of-it: var(--ground);
+}
+.as-is > :is(h2, .h:first-child) {
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: var(--t3);
+  line-height: 24px;
+}
+.as-is > .h:first-child {
+  gap: 0;
+}
+.as-is > :is(h2, .props, .empty) {
+  padding: 0;
+}
+.movable.block :is(.rows, .more) {
+  margin-inline: -10px;
+}
+.movable.block :is(.row, .more) {
+  padding-inline: 10px;
+}
+/* What does not fit fades out at the lower edge. */
+.movable.block::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 44px;
+  background: linear-gradient(transparent, var(--ground-of-it));
+}
+.movable::after,
+.slot::after,
+.here::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.movable::after {
+  --mark: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.movable.cell::after {
+  inset: -9px;
+  --long: 8px;
+}
+.movable.chosen::after {
+  --mark: var(--ink);
+  --thick: 3px;
+}
+.arranging .block.chosen {
+  --ground-of-it: color-mix(in srgb, var(--ink) 7%, var(--paper));
+}
+.movable.cell {
+  padding-right: 22px;
+}
+.movable.cell > .as-is {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 26px;
+}
+.hold {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  -webkit-touch-callout: none;
+}
+.cell > .hold {
+  inset: -10px;
+}
+.hold:focus-visible {
+  outline-offset: -3px;
+}
+.grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  touch-action: none;
+  cursor: grab;
+}
+.cell .grip {
+  width: 30px;
+  height: 100%;
+}
+.lifted {
+  opacity: 0.3;
+}
+.slot {
+  position: relative;
+  min-height: 88px;
+  display: grid;
+  place-items: center;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.slot::after {
+  --mark: var(--ink-3);
+  --thick: 1.5px;
+}
+:is(.facts, .foot) > .slot {
+  flex: 1;
+  min-height: 28px;
+}
+:is(.facts, .foot) > .slot::after {
+  --long: 7px;
+}
+/* An empty region is not made lower by the line: then what the finger points at would be another one. */
+.takes > .slot::after {
+  --mark: var(--ink);
+}
+.slot + .here {
+  display: none;
+}
+.here {
+  position: relative;
+  height: 34px;
+  border-radius: 4px;
+  background: var(--fill-2);
+  flex-shrink: 0;
+}
+.here::after {
+  inset: -4px;
+  --mark: var(--ink);
+}
+:is(.facts, .foot) > .here {
+  width: 44px;
+  height: 22px;
+}
+:is(.facts, .foot) > .here::after {
+  inset: -3px;
+  --long: 6px;
+}
+/* What the hand has is a card with some room around the thing, which is as wide as it was. */
+.ghost {
+  --room: 6px;
+  position: fixed;
+  z-index: 40;
+  left: 0;
+  top: 0;
+  box-sizing: content-box;
+  padding: var(--room);
+  margin: calc(var(--room) * -1);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--float);
+  pointer-events: none;
+  rotate: -0.6deg;
+}
+.ghost > * {
+  width: 100%;
+}
+.ghost:has(> .cell) {
+  --room: 14px;
+}
+
+@media (min-width: 1000px) {
+  .proj.arranging {
+    --l: 240px;
+    --r: 314px;
+  }
+}
+/* All of it under each other, so that there is one way to pull a block: up or down */
+@media (max-width: 999px) {
+  .proj.arranging {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 10px;
+    scroll-padding: 10px 0 9.5rem; /* The bar covers so much of its lower edge. */
+  }
+  .arranging > * {
+    flex-shrink: 0;
+  }
+  .arranging > .pane {
+    display: flex;
+    position: static;
+    width: auto;
+    max-height: none;
+    margin: 0;
+    padding: 12px 14px 16px;
+    overflow: visible;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--edge);
+    animation: none;
+  }
+  .arranging > .pane > .region {
+    padding-left: 0;
+    margin: 0;
+  }
+  .arranging .pane .movable:not(.chosen) {
+    --ground-of-it: var(--paper);
+  }
+  .arranging > .head {
+    height: auto;
+    padding: 14px 0 0;
+    align-items: stretch;
+  }
+  .arranging > .head .name {
+    padding-left: 14px;
+  }
+  .arranging > .head .line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .arranging .facts,
+  .arranging > .foot {
+    flex: none;
+    margin: 0;
+    padding: 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--edge);
+  }
+  .arranging > .mode {
+    position: sticky;
+    z-index: 6;
+    bottom: 10px;
+    margin-top: 0;
+  }
+  .arranging > .mode::after {
+    content: "";
+    position: absolute;
+    inset: 100% -2px auto;
+    height: 10px;
+    background: var(--ground);
+  }
+}
+
+@media (max-width: 700px) {
+  .panel.sheet {
+    margin: 0;
+    height: 88%;
+    border-radius: 18px 18px 0 0;
+    padding: 16px 0 0;
+    overflow: hidden;
+    z-index: 22;
+  }
+  .panel > .body {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .proj.arranging {
+    scroll-padding-bottom: 15rem;
+  }
+  .arranging > .head {
+    padding-top: 6px;
+  }
+  .arranging > .head .name {
+    padding-left: 6px;
+  }
+  .arranging > .mode {
+    bottom: 0;
+    margin-inline: -10px;
+    width: auto;
+  }
+  .arranging > .mode::after {
+    display: none;
+  }
+  /* "Done" stands beside the words, and what takes all back beside what moves one. */
+  .arranging > .mode p {
+    flex: 1 1 calc(100% - 100px);
+  }
+  .arranging > .mode > .moves .c,
+  .arranging > .mode > .last .flat {
+    order: 1;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+  }
+  .arranging > .mode > .last .flat {
+    margin: 0 -12px 0 auto;
+  }
+  .whereto {
+    order: 2;
+    flex-wrap: wrap;
+  }
+  /* In a narrow window, as at twice the size, they go on in a second line. */
+  .whereto > .seg {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .whereto > .seg > * {
+    flex: auto;
+  }
+  .mode .whereto button {
+    padding-inline: 8px;
+  }
+}
