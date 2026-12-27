@@ -208,6 +208,26 @@ describe("the sheet of an issue under a finger", { skip: BROWSER !== "chromium" 
   });
 });
 
+describe("an issue beside a list on a tablet", { skip: BROWSER !== "chromium" }, () => {
+  it("is no sheet: a finger that goes down on its head pulls nothing, and closes nothing", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty/issues", mika, UPRIGHT);
+    await centre(page).getByRole("link", { name: "Repair the crane" }).tap();
+    const pane = beside(page, "JET-1");
+    await expect(pane).toBeInViewport();
+    const from = await place(pane.getByRole("heading", { name: "Repair the crane" }));
+    const rest = (await pane.boundingBox())!.y;
+    const hand = await finger(page);
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y + 150 });
+    expect((await pane.boundingBox())!.y).toBe(rest);
+    await hand.lift();
+    await page.waitForTimeout(400);
+    await expect(pane).toBeInViewport();
+    await expect(page).toHaveURL(/open=JET-1/);
+  });
+});
+
 describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
   it("has nothing below its camera, neither in a sheet nor in the line that says what was done", async () => {
     await project("Groyne", "GRO");

@@ -31,8 +31,8 @@ const say = (id: string, body: string, more: Record<string, string> = {}, who = 
 const threadIn = (address: string): string => new URLSearchParams(address.split("?")[1]).get("thread") ?? "";
 
 /** The card that the script puts at the passage: it is drawn beside the stage. */
-const card = (html: string): string => partOf(drawn(html), 'class="remark sheet"');
-const cards = (html: string): number => drawn(html).split('<section class="remark sheet"').length - 1;
+const card = (html: string): string => partOf(drawn(html), 'class="remark sheet lifts"');
+const cards = (html: string): number => drawn(html).split('<section class="remark sheet lifts"').length - 1;
 /** Without what the script takes when somebody begins a thread about a passage, or has pressed one. */
 const drawn = (html: string): string => html.replace(/<template data-(?:new|coming)-card>[\s\S]*?<\/template>/g, "");
 const panel = (html: string): string => partOf(html, 'data-region="panel"');

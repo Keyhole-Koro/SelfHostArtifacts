@@ -136,6 +136,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     click of a tap on plain words, so only the cross closed it there.
   - On a phone the card stays above the keyboard after you have sent an answer from it. It dropped behind the keys,
     with its field under them, until the keyboard moved the next time.
+  - The card of a thread that is longer than the card opens at its end, with the newest comments above the field. It
+    opened at the first comment, and after every answer of an agent you scrolled down in a small box.
+  - On a phone the card of a long thread can be pulled up to nearly the whole screen, by its grip or anywhere on its
+    top line, and down again; from where it came up, a pull down on the top line closes it, as at the grip.
 - **Comments, wherever they are written**: beside a page, in the card of a passage and on an issue.
   - "Reply" puts the caret into the field at once, and brings it into sight under a long thread. Escape in an empty
     field closes it, and the keys are at "Reply" again.

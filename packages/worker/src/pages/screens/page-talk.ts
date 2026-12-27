@@ -81,11 +81,14 @@ function begin({ screen, page }: PageShown): Html {
 const withCard = ({ url }: Screen, thread: string | null, answer: string | null = null): string =>
   addressWith(url, { thread, answer });
 
-/** The card: its place in the page is the script's (script/card.browser.ts), and on a phone it is a sheet. */
+/**
+ * The card: its place in the page is the script's (script/card.browser.ts), and on a phone it is a sheet, which is
+ * pulled higher for a long thread (`lifts`, ui/frame/pulled.browser.ts).
+ */
 const card = (shown: PageShown, id: string, label: string, inner: Piece): Html => {
   const { screen } = shown;
   const t = PAGE_WORDS[screen.lang];
-  return html`<section class="remark sheet" role="dialog" data-card="${id}" aria-label="${label}"${names(shown)}><a class="grab" href="${withCard(screen, null)}" aria-label="${t.close}"></a>${inner}</section>`;
+  return html`<section class="remark sheet lifts" role="dialog" data-card="${id}" aria-label="${label}"${names(shown)}><a class="grab" href="${withCard(screen, null)}" aria-label="${t.close}"></a>${inner}</section>`;
 };
 const closes = ({ screen }: PageShown): Html =>
   html`<a class="tool" href="${withCard(screen, null)}" data-close aria-label="${PAGE_WORDS[screen.lang].close}">${icon("close")}</a>`;

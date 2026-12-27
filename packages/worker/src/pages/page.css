@@ -272,6 +272,16 @@
     border-radius: 18px 18px 0 0;
     overflow: visible;
   }
+  /* Pulled up at its upper edge or its top line, it shows more of a long thread (ui/frame/pulled.browser.ts). */
+  .remark.sheet.pulled {
+    max-height: clamp(60%, 60% + var(--lift, 0px), 88%);
+  }
+  .remark.sheet.high {
+    max-height: 88%;
+  }
+  .remark.sheet > header {
+    touch-action: none;
+  }
   .remark[data-coming] {
     min-height: 199px;
   }

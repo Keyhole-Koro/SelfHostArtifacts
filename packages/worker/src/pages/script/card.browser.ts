@@ -132,6 +132,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   function tellPage(keys = false): void {
     if (!hears) return;
     const one = card();
+    // Under a hand that pulls it, it is every height on its way to another: the page waits for the one that it gets.
+    if (one?.classList.contains("pulled")) return;
     const below = !!one && phone.matches;
     const room = one ? (below ? one.offsetHeight : highest()) : 0;
     const id = one ? threadOf(one) : undefined;
@@ -201,6 +203,23 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (Math.abs(got.top - top) > 0.5) style(pop, "top", `${2 * top - got.top}px`);
   }
 
+  /** How high the thread was when it was looked at last, and whether it was scrolled to its end. */
+  let end: { high: number; isAt: boolean } | undefined;
+  /**
+   * A thread that is at its end stays there when it gets another height: the keyboard of a phone comes up, the names
+   * for an "@" take their room, the sheet is pulled. The newest comment is the one that is being answered.
+   */
+  function keepEnd(): void {
+    const said = card()?.querySelector(":scope > .said");
+    if (!said) {
+      end = undefined;
+      return;
+    }
+    const high = said.clientHeight;
+    if (end?.isAt && high !== end.high) said.scrollTop = said.scrollHeight;
+    end = { high, isAt: said.scrollTop > 0 && said.scrollHeight - said.scrollTop - high < 2 };
+  }
+
   /** Before every picture that the browser draws: the page may have got another place, and the card another height. */
   function look(): void {
     looking = 0;
@@ -208,6 +227,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (wanted) ask(wanted);
     still++;
     lay();
+    keepEnd();
     layMenu();
     tellPage();
     looking = requestAnimationFrame(look);
@@ -252,7 +272,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     // What was begun in it is kept, for the next passage. This passage is not its passage any more.
     if (old && threadOf(old) === DRAFT) for (const what of [PASSAGE, CUT]) keepWith(fieldIn(old), what);
     old?.remove();
-    [place, side, shows] = [undefined, "under", false];
+    [place, side, shows, end] = [undefined, "under", false, undefined];
     keyboard?.abort();
     keyboard = undefined;
     // One that takes the place of another does not come up from the lower edge again, as the first does on a phone.
@@ -296,6 +316,9 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (drawn && old && at === threadOf(drawn)) {
       const said = old.querySelector(".said");
       const comments = old.querySelectorAll(".comment").length;
+      const comes = isComing(old);
+      // The server knows nothing of how high the reader has pulled it.
+      for (const kept of ["high", "pulled"]) drawn.classList.toggle(kept, old.classList.contains(kept));
       morph(old, drawn);
       drawn.remove();
       restoreDrafts(old);
@@ -304,10 +327,14 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
       // What the reader has just sent stands at the end of the thread, above the field. What others say meanwhile comes
       // below what is read, and moves nothing.
       if (isSent && said && old.querySelectorAll(".comment").length > comments) said.scrollTop = said.scrollHeight;
+      if (comes) showNewest(old);
     }
     // One that somebody writes in stays until they send it, or close it.
     else if (old && at === DRAFT && !isSent) drawn?.remove();
-    else if (drawn) put(drawn);
+    else if (drawn) {
+      put(drawn);
+      showNewest(drawn);
+    }
     // The address names it and the server has not drawn it: it has no place. Or it is named no more, and not on its way.
     else if (old && at !== DRAFT && (id === at || !isComing(old))) put(undefined);
     if (old && !card()) stepped = false;
@@ -353,6 +380,16 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   function toPanel(thread: string): void {
     awaited = `#c-${(thread === named() && meant()) || thread}`;
     goTo(`${stage.path}?comments=1`, "replace");
+  }
+
+  /**
+   * A thread that is longer than its card opens at its end: one comes back to a thread for what is new in it, which
+   * stands above the field. Its beginning is a scroll away, and the edge of the thread says that there is more. Only as
+   * it opens: what comes while somebody reads moves nothing.
+   */
+  function showNewest(one: HTMLElement): void {
+    const said = one.querySelector(":scope > .said");
+    if (said) said.scrollTop = said.scrollHeight;
   }
 
   /** The answer that was brought into sight last, with its thread: once for each that an address names. */
