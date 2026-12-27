@@ -39,7 +39,7 @@
   white-space: normal;
 }
 /* As close as the ways on stand elsewhere */
-.alone form > .btn + .btn {
+.alone form + form {
   margin-top: -6px;
 }
 .alone > .soft {
