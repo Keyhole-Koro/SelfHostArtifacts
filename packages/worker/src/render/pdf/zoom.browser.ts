@@ -6,7 +6,7 @@
  * While the pointer or the keys are in the screen of a PDF they are for the PDF, as in every viewer of PDFs.
  */
 import { find } from "../../ui/dom.browser.ts";
-import type { Pages } from "./pdfjs.ts";
+import type { EventBus, Pages } from "./pdfjs.ts";
 
 /** PDF.js draws the pages no smaller and no larger than this. */
 const SMALLEST = 0.1;
@@ -33,32 +33,29 @@ function zoomOf({ keyCode, key }: KeyboardEvent): Zoom | undefined {
 }
 
 /** Lets the reader zoom. Gives the function that makes the pages as wide as the paper again. */
-export function letZoom(pages: Pages): () => void {
+export function letZoom(pages: Pages, eventBus: EventBus): () => void {
   const container = find("#container");
   const button = find("#fit");
   let fits = true;
   /** The size that the turns of the wheel have asked for, of which PDF.js keeps two decimals. 0 between them. */
   let aim = 0;
   let turned: ReturnType<typeof setTimeout> | undefined;
+  // Whoever gives the pages another size, the buttons here or the place at which the PDF opens: PDF.js says it.
+  eventBus.on("scalechanging", ({ presetValue }) => {
+    fits = presetValue === "page-width";
+    button.setAttribute("aria-pressed", `${fits}`);
+  });
   function fitWidth(): void {
-    fits = true;
     aim = 0;
-    button.setAttribute("aria-pressed", "true");
     if (pages.pagesCount) pages.currentScaleValue = "page-width";
   }
-  function stopFitting(): void {
-    fits = false;
-    button.setAttribute("aria-pressed", "false");
-  }
   function step(steps: 1 | -1): void {
-    stopFitting();
     aim = 0;
     pages.updateScale({ steps });
   }
   /** So many times as large as the wheel has asked for until now, around the point of the window that the pointer is on. */
   function zoomAt(factor: number, { clientX, clientY }: { clientX: number; clientY: number }): void {
     if (!pages.pagesCount) return;
-    stopFitting();
     aim = Math.min(Math.max((aim || pages.currentScale) * factor, SMALLEST), LARGEST);
     const scaleFactor = aim / pages.currentScale;
     pages.updateScale({ scaleFactor, origin: [clientX, clientY], drawingDelay: DRAWN_AFTER });

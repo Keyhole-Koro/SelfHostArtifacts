@@ -70,6 +70,11 @@ export type FromFrame =
   | ({ type: "artifact:carry"; item: Carried } & Place)
   | ({ type: "artifact:carry-move" | "artifact:carry-drop" } & Place)
   | ({ type: "artifact:carry-cancel" } & Partial<Place>)
+  /**
+   * From the screen of a PDF, once it rests: the page of the PDF that the reader is at, and how large that is drawn and
+   * how far into it they are (`zoom`, as PdfPlace in links.ts has it).
+   */
+  | { type: "artifact:pdf-spot"; page: number; zoom: string }
   | { type: "artifact:ran-out" }
   /** In the preview of a page that somebody is changing. */
   | ({ type: "artifact:pressed" } & Pressed)

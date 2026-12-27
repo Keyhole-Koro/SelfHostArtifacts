@@ -95,6 +95,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - "Mark all as read" says how many notifications it marked, and Undo in that line makes them unread again.
 - A PDF is read with the keys as soon as it is open: Page Down, Space, the arrows, Home and End scroll it, also after a
   press on its bar. Before, they did nothing until one had clicked on a sheet.
+- A PDF is at the same lines, and as large, when the screen is loaded anew and on the way back from another screen:
+  in a paper beside a page, on a phone, and in a tab of its own. Before, it was at the page of its link again, fitted
+  to the width. A paper that was closed opens at the page of its link.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.

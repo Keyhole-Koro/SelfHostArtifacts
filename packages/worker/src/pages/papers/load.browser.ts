@@ -7,6 +7,7 @@ import { isSignedOut, reach } from "../../ui/reach.browser.ts";
 import { keepOpen } from "../script/lease.browser.ts";
 import type { Desk } from "./desk.browser.ts";
 import type { PageItem, PdfItem } from "./items.ts";
+import { keepPdfPlace } from "./pdf-place.browser.ts";
 import type { Paper } from "./state.ts";
 import { PAPER_WORDS } from "./words.ts";
 
@@ -19,13 +20,14 @@ export async function load(desk: Desk, paper: Paper): Promise<void> {
 }
 
 /** A PDF is shown by a screen of ours that is among the files of the page. */
-function loadPdf(desk: Desk, paper: Paper, { pdf, source, page }: PdfItem): void {
+function loadPdf(desk: Desk, paper: Paper, item: PdfItem): void {
+  const { pdf, source } = item;
   const { section, frame, over } = desk.viewOf(paper);
   const download = find<HTMLAnchorElement>(".pp-download", section);
   download.href = `/a/${source.id}/file?v=${source.version}&path=${encodeURIComponent(pdf)}`;
   download.download = paper.title;
   download.hidden = false;
-  frame.src = pdfScreen(source.base, { pdf, page });
+  frame.src = pdfScreen(source.base, { pdf, ...keepPdfPlace(desk, paper, item) });
   keepOpen(frame, `/a/${source.id}`, tokenIn(source.base), over.signal);
   // A PDF that has just opened is read with the keys at once: they go from its paper into it as soon as it is there,
   // unless the reader has gone on to something else by then. Escape still closes it from in there.

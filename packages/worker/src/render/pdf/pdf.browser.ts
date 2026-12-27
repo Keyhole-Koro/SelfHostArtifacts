@@ -1,13 +1,15 @@
 /**
  * Shows a PDF file of a page (pdf.html, which ../pdf.ts makes). The address says which one, and at which page to open
  * it: pdf.html#file=plans/sails.pdf&page=3. PDF.js draws it; here are the bar above it and all that is said about it.
+ * How large it is drawn is in zoom.browser.ts, and where the reader is in it in place.browser.ts.
  */
 import { find } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { tell } from "../frame/line.browser.ts";
 import { tellOfTouches } from "../frame/touch.browser.ts";
-import { inAddress, pdfFileOf, pdfPage } from "../links.ts";
+import { inAddress, type PdfPlace, pdfFileOf, pdfPlaceIn } from "../links.ts";
 import { type EventBus, PDFJS_FOLDER, PDFJS_MODULES, type PdfDocument, type PdfJs, type PdfJsViewer } from "./pdfjs.ts";
+import { arriveAt, goTo, keepPlace } from "./place.browser.ts";
 import { PDF_WORDS } from "./words.ts";
 import { letZoom } from "./zoom.browser.ts";
 
@@ -19,13 +21,22 @@ const password = find<HTMLInputElement>("#secret");
 
 void start();
 
+/** The file that the address names behind its "#". */
+function fileIn(hash: string): string | undefined {
+  return pdfFileOf(new URLSearchParams(hash.slice(1)).get("file"));
+}
+
 async function start(): Promise<void> {
-  const asked = new URLSearchParams(location.hash.slice(1));
-  const file = pdfFileOf(asked.get("file"));
+  const file = fileIn(location.hash);
   if (!file) return say(t.notOfPage);
   document.title = file.slice(file.lastIndexOf("/") + 1);
-  // The paper shows another PDF by changing only what comes after the "#".
-  window.addEventListener("hashchange", () => location.reload());
+  /** Shows a place in the PDF, once that is there. */
+  let show: ((place: PdfPlace) => void) | undefined;
+  // Whoever changes what comes after the "#" asks for another place in the PDF, or for another PDF.
+  window.addEventListener("hashchange", () => {
+    if (show && fileIn(location.hash) === file) show(pdfPlaceIn(location.hash));
+    else location.reload();
+  });
   tellOfTouches();
   document.addEventListener("keydown", heedKey);
 
@@ -36,10 +47,11 @@ async function start(): Promise<void> {
     console.error(error);
     return say(t.noViewer);
   }
-  const show = prepare(modules, pdfPage(asked.get("page")) ?? 1);
+  const shown = prepare(modules, file, pdfPlaceIn(location.hash));
   try {
     const pdf = await load(modules.lib, `../${inAddress(file)}`);
-    show(pdf);
+    shown.open(pdf);
+    show = shown.goTo;
     say("");
     // A paper has a button for this in its own bar.
     if (window.parent === window) letSave(pdf);
@@ -91,8 +103,14 @@ async function loadPdfJs(): Promise<Modules> {
   return { lib, viewer: await import(PDFJS_MODULES.viewer.url) };
 }
 
-/** Makes the place for the pages, and the bar for them. Gives the function that shows a document there. */
-function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument) => void {
+/** What shows the PDF. */
+interface Shown {
+  open(pdf: PdfDocument): void;
+  goTo(place: PdfPlace): void;
+}
+
+/** Makes the place for the pages of `file`, and the bar for them. They open at `first`. */
+function prepare({ lib, viewer }: Modules, file: string, first: PdfPlace): Shown {
   const eventBus = new viewer.EventBus();
   const linkService = new viewer.PDFLinkService({
     eventBus,
@@ -109,8 +127,9 @@ function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument
     annotationMode: lib.AnnotationMode.ENABLE,
   });
   linkService.setViewer(pages);
-  const fitWidth = letZoom(pages);
+  const fitWidth = letZoom(pages, eventBus);
   letSearch(eventBus);
+  keepPlace(file, eventBus);
 
   const number = find("#pages");
   const showNumber = (page: number) => {
@@ -120,12 +139,15 @@ function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument
   // Only from here on are there pages: setDocument() makes them a moment later.
   eventBus.on("pagesinit", () => {
     fitWidth();
-    if (firstPage > 1 && firstPage <= pages.pagesCount) pages.currentPageNumber = firstPage;
+    arriveAt(first, pages, linkService);
     showNumber(pages.currentPageNumber);
   });
-  return (pdf) => {
-    pages.setDocument(pdf);
-    linkService.setDocument(pdf, null);
+  return {
+    open(pdf) {
+      pages.setDocument(pdf);
+      linkService.setDocument(pdf, null);
+    },
+    goTo: (place) => goTo(place, pages, linkService),
   };
 }
 

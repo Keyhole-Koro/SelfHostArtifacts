@@ -13,6 +13,7 @@ import { endCarry, moveCarry, startCarry } from "./carry.browser.ts";
 import type { Desk } from "./desk.browser.ts";
 import { letGo } from "./held.browser.ts";
 import { fieldsOf, isNumber, isPageItself, itemFrom, pageOfPath } from "./items.ts";
+import { hearPdfSpot } from "./pdf-place.browser.ts";
 import { isPaper, type Sheet } from "./state.ts";
 
 const tell = (desk: Desk, sheet: Sheet, message: ToFrame): void =>
@@ -49,6 +50,9 @@ function hear(desk: Desk, message: Arrived, from: Sheet): void {
       break;
     case "artifact:key":
       hearKey(desk, message.key, from);
+      break;
+    case "artifact:pdf-spot":
+      hearPdfSpot(desk, message, from);
       break;
     default:
       if (readerActs()) hearReader(desk, message, from);
