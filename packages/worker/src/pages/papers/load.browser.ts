@@ -27,6 +27,12 @@ function loadPdf(desk: Desk, paper: Paper, { pdf, source, page }: PdfItem): void
   download.hidden = false;
   frame.src = pdfScreen(source.base, { pdf, page });
   keepOpen(frame, `/a/${source.id}`, tokenIn(source.base), over.signal);
+  // A PDF that has just opened is read with the keys at once: they go from its paper into it as soon as it is there,
+  // unless the reader has gone on to something else by then. Escape still closes it from in there.
+  const takeKeys = () => {
+    if (document.activeElement === section) frame.focus({ preventScroll: true });
+  };
+  frame.addEventListener("load", takeKeys, { once: true, signal: over.signal });
 }
 
 /** What the server answers for a page that is to be shown. */

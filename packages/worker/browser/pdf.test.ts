@@ -114,6 +114,40 @@ describe("a PDF", () => {
     expect(await readFile(await (await saved).path(), "utf8")).toBe(files["plans/sails.pdf"]);
   });
 
+  /** So many pages, with "Sheet 1", "Sheet 2" and so on written on them. */
+  const sheets = (count: number): string => pdf(Array.from({ length: count }, (_, i) => `Sheet ${i + 1}`));
+
+  it("is read with the keys as soon as it is open, and after a press on anything in it", async () => {
+    const page = await opened(sheets(12));
+    const sails = onPaper(page, "sails.pdf");
+    await expect(sails.getByText("1 / 12")).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(sails.getByText("12 / 12")).toBeVisible();
+    await sails.getByRole("button", { name: "Zoom out" }).click(); // the keys are on a button of the bar now,
+    await page.keyboard.press("Home");
+    await expect(sails.getByText("1 / 12")).toBeVisible();
+    await sails.getByText("1 / 12").click(); // and now on nothing
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await expect(sails.getByText("1 / 12")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "sails.pdf")).toHaveCount(0);
+  });
+
+  it("is read with the keys in a tab of its own, too", async () => {
+    const address = await published("Plans", "The [sails](sails.pdf).", { files: { "sails.pdf": sheets(12) } });
+    const page = await open(await shared(address, mika));
+    const link = inside(page, "Plans").getByRole("link", { name: "sails" });
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+    await expect(tab.getByText("1 / 12")).toBeVisible();
+    await tab.keyboard.press("End");
+    await expect(tab.getByText("12 / 12")).toBeVisible();
+    await tab.keyboard.press("Home");
+    await expect(tab.getByText("Sheet 1", { exact: true })).toBeInViewport();
+    await tab.keyboard.press("Space");
+    await expect(tab.getByText("Sheet 1", { exact: true })).not.toBeInViewport();
+  });
+
   it("goes through the places with the words, forward and back, and says when there are none", async () => {
     const page = await opened(pdf(["Main sail", "Engine", "Small sail"]));
     const sails = onPaper(page, "sails.pdf");

@@ -64,10 +64,21 @@ function say(words: string): void {
   status.hidden = !words;
 }
 
-/** Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. */
+/** The keys that scroll. On a button the space bar presses that. */
+const SCROLLS = ["PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", " "];
+
+/**
+ * Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. A key that
+ * scrolls is for the pages wherever the reader has pressed last, as long as nothing is typed: only what has the keys
+ * is scrolled by them, and when the PDF has just opened that is nothing at all.
+ */
 function heedKey(e: KeyboardEvent): void {
-  const typing = document.activeElement === query || document.activeElement === password;
+  const { activeElement: has } = document;
+  const typing = has === query || has === password;
   if (e.key === "Escape" && !e.defaultPrevented && !typing) tell({ type: "artifact:key", key: "Escape" });
+  const alone = !e.ctrlKey && !e.metaKey && !e.altKey;
+  const scrolls = alone && !typing && SCROLLS.includes(e.key) && !(e.key === " " && has?.matches("button"));
+  if (scrolls && !container.contains(has)) container.focus({ preventScroll: true });
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
     e.preventDefault();
     query.focus();
