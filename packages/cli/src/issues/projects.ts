@@ -46,11 +46,13 @@ export const projects = command({
 export const pulse = command({
   name: "issue pulse",
   help: `  rolltop issue pulse               A value that changes with every change of an issue, in any project: a program that shows issues
-                                    looks at it again and again, and reads them only when it is another one`,
+                                    looks at it again and again, and reads them only when it is another one. With --json
+                                    also "w", which changes with the conversations that work on issues (rolltop issue work)`,
   words: [0, Infinity],
   run: async ({ words }) => {
     if (words.length) throw usage("pulse");
-    return signedJson<{ v: string }>(session(), "GET", "/api/v1/issues/pulse");
+    // A site older than 1.0 has no `w`.
+    return signedJson<{ v: string; w?: string }>(session(), "GET", "/api/v1/issues/pulse");
   },
   text: ({ v }) => v,
 });

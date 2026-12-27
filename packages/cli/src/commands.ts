@@ -1,4 +1,4 @@
-import { badArgs } from "./error.ts";
+import { badArgs, CommandError, formatError } from "./error.ts";
 import { FRONT_COMMANDS } from "./fronts/commands.ts";
 import { askedForHelp, helpFor, type Section } from "./help.ts";
 import { ISSUE_COMMANDS, issueCommandOf } from "./issues/commands.ts";
@@ -103,4 +103,18 @@ export async function runCommand(args: string[]): Promise<void> {
   if (json) console.log(JSON.stringify(command.json ? command.json(result) : result, null, 2));
   else if (command.raw) process.stdout.write(command.text(result, line));
   else console.log(printable(String(command.text(result, line))));
+}
+
+/**
+ * What a command that failed prints on standard output: one line of JSON for a command on issues that was asked for
+ * JSON, nothing for any other. A program that shows issues runs those commands and goes by the code, which stays when the
+ * words change: the site's when the site refused ("not_found", "too_many", …), "network" when it was not reached or
+ * did not answer in time, "bad_args" for a line that makes no sense. A command older than 1.0 prints nothing here.
+ */
+export function failureLine(args: string[], e: unknown): string | undefined {
+  const end = args.indexOf("--");
+  const said = end < 0 ? args : args.slice(0, end);
+  if (!said.includes("--json") || !onIssues(wordsIn(args, optionsOf(COMMANDS)))) return undefined;
+  const code = e instanceof CommandError ? e.code : "error";
+  return JSON.stringify({ error: { code, message: formatError(e) } });
 }

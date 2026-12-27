@@ -44,7 +44,24 @@ interface RequestOptions {
   body?: Uint8Array;
   /** Declared body hash; for blob uploads it is the blob's own hash. */
   contentHash?: string;
+  limit?: Limit | undefined;
 }
+
+/** How long a command waits for the site, in all that it asks of it. */
+export interface Limit {
+  signal: AbortSignal;
+  seconds: number;
+}
+
+/** From now on. For a command that a program runs and waits for: without it a site that does not answer holds it up. */
+export function within(seconds: number): Limit {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), seconds * 1000).unref();
+  return { signal: stop.signal, seconds };
+}
+
+const tooLate = (s: Session, { seconds }: Limit) =>
+  new CommandError(`${s.origin} did not answer within ${seconds} seconds.`, "network");
 
 export async function signedFetch(
   s: Session,
@@ -68,9 +85,11 @@ export async function signedFetch(
   };
   if (opts.json !== undefined) headers["content-type"] = "application/json";
   else if (body) headers["content-type"] = "application/octet-stream";
+  const { limit } = opts;
   try {
-    return await fetch(`${origin}${sent}`, { method, headers, body });
+    return await fetch(`${origin}${sent}`, { method, headers, body, ...(limit && { signal: limit.signal }) });
   } catch (e) {
+    if (limit?.signal.aborted) throw tooLate(s, limit);
     throw new CommandError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }
 }
@@ -88,9 +107,21 @@ export async function expectOk(res: Response): Promise<Response> {
   throw new CommandError(message, body.error?.code ?? `http_${res.status}`, body);
 }
 
-export async function signedJson<T>(s: Session, method: string, path: string, json?: unknown): Promise<T> {
-  const res = await expectOk(await signedFetch(s, method, path, json === undefined ? {} : { json }));
-  return (await res.json()) as T;
+export async function signedJson<T>(
+  s: Session,
+  method: string,
+  path: string,
+  json?: unknown,
+  limit?: Limit,
+): Promise<T> {
+  try {
+    const res = await expectOk(await signedFetch(s, method, path, { ...(json !== undefined && { json }), limit }));
+    return (await res.json()) as T;
+  } catch (e) {
+    // The time may run out while the answer is on its way.
+    if (limit?.signal.aborted && !(e instanceof CommandError)) throw tooLate(s, limit);
+    throw e;
+  }
 }
 
 /** Sends those of some files that the site does not have yet. Returns how many that were. */

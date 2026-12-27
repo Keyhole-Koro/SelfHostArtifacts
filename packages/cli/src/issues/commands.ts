@@ -10,6 +10,7 @@ import { create } from "./new.ts";
 import { projects, pulse } from "./projects.ts";
 import { show } from "./show.ts";
 import { sync } from "./sync.ts";
+import { deck, work } from "./work.ts";
 
 /** In the order of the help. */
 const COMMANDS: Record<Verb, Command> = {
@@ -28,6 +29,9 @@ const COMMANDS: Record<Verb, Command> = {
   connect,
   sync,
   import: importIssues,
+  // For programs, not for agents: last, so that nobody takes `work` for the way to begin with an issue.
+  work,
+  deck,
 };
 export const ISSUE_COMMANDS: readonly Command[] = Object.values(COMMANDS);
 
