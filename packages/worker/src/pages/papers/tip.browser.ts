@@ -11,10 +11,7 @@ export function explain(desk: Desk): void {
   const { stage, papers, isNarrow } = desk;
   const does = () => {
     keep(UNDERSTOOD, "1");
-    const hadKeys = stage.strip.element.contains(document.activeElement);
     stage.strip.say("papers");
-    // The button is gone. The keys that it had are for what the reader was at.
-    if (hadKeys) desk.focusOn(papers.focused ?? papers.page);
   };
   // A finger carries no link out of a page: that scrolls under it.
   const words = matchMedia("(any-pointer: fine)").matches ? t.aboutPapers : t.aboutPapersByFinger;

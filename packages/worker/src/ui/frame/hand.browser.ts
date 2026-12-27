@@ -91,7 +91,11 @@ addEventListener(
     if (isSecond && press.says !== brought!.says) {
       event.preventDefault();
       event.stopPropagation();
-    } else last = press;
+      return;
+    }
+    last = press;
+    // Whoever has pressed something else on the screen that came has read it: the next press is aimed.
+    if (!isSecond) brought = undefined;
   },
   true,
 );

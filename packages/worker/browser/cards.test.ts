@@ -515,12 +515,19 @@ describe("words that are selected in a page", () => {
     expect(await text.locator("strong mark, a mark, code mark").count()).toBe(3);
 
     await page.getByRole("link", { name: "Comments 3" }).click();
-    await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(beside(page).getByRole("article").first()).toBeVisible();
+    const toTheEnd = () => text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    // The page keeps the lines that one reads while the comments come to stand beside it, and only a reader scrolls
+    // away from them in that moment: a script does so once the page has its new width.
+    await expect(async () => {
+      await toTheEnd();
+      await expect(paragraph(paragraphs[0][0])).not.toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     for (const [begins, says] of paragraphs) {
       await expect(paragraph(begins)).not.toBeInViewport();
       await beside(page).getByRole("article").filter({ hasText: says }).locator("button.passage").click();
       await expect(paragraph(begins)).toBeInViewport();
-      await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await toTheEnd();
     }
   });
 

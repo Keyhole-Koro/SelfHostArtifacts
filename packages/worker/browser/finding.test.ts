@@ -109,7 +109,8 @@ describe("a new page", () => {
     await page.getByRole("combobox", { name: "Start from" }).selectOption("Meeting notes");
     await page.getByRole("button", { name: "Start writing" }).click();
     await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("First meeting");
-    await page.getByRole("link", { name: "Cancel" }).click();
+    // Cancel would take a page away again that was only just begun (editor.test.ts): saved, it is one of the project.
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("banner")).toContainText("Harbor");
     await expect(inside(page, "First meeting").getByRole("heading").first()).toBeVisible();
   });

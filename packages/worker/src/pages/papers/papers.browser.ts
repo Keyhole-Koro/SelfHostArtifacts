@@ -44,6 +44,13 @@ function begin(stage: Stage): Desk {
     keepSoon();
     explain(desk);
   });
+  // A button of the line under the page is gone when it has done its work. The keys that it had are for what the reader
+  // was at: a paper, if that was one.
+  stage.keysBeside = () => {
+    const { focused } = desk.papers;
+    if (focused) desk.focusOn(focused);
+    return !!focused;
+  };
   const keepSoon = keeper(stage, desk.papers);
   hearFrames(desk);
   dragPapers(desk);

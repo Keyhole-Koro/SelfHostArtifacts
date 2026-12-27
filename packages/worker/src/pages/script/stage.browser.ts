@@ -50,6 +50,11 @@ export class Stage {
   hash = "";
   /** How far the reader has scrolled in it, as the page has told last (place.browser.ts). */
   spot: number | undefined;
+  /**
+   * Gives the keys to what the reader was at last, if that is not the page but something open beside it (a paper), and
+   * says whether it has.
+   */
+  keysBeside: (() => boolean) | undefined;
   /** The file of the page that the reader is in, where that is another one than the page opens with. */
   file: string | undefined;
   open!: Open;
@@ -139,8 +144,12 @@ export class Stage {
     this.happened("opened");
   }
 
-  /** The keys go on in the page, in the field that was being filled in or wherever else they were. */
+  /**
+   * The keys go on in the page, in the field that was being filled in or wherever else they were. Unless the reader was
+   * at something beside it, which then takes them.
+   */
   #giveKeys(): void {
+    if (this.keysBeside?.()) return;
     this.open?.frame.focus({ preventScroll: true });
     this.tell({ type: "artifact:keys" });
   }
