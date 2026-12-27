@@ -74,3 +74,21 @@ export async function pull(what: Locator, right: number, down: number): Promise<
   await mouse.move(x + right, y + down, { steps: 8 });
   await mouse.up();
 }
+
+/** What a finger does, in steps. Playwright itself can only tap, and only Chromium can be told of more. */
+export async function finger(page: Page) {
+  const screen = await page.context().newCDPSession(page);
+  const say = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
+    screen.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+  return {
+    put: (at: { x: number; y: number }) => say("touchStart", at),
+    async move(from: { x: number; y: number }, to: { x: number; y: number }) {
+      for (let step = 1; step <= 8; step++)
+        await say("touchMove", {
+          x: from.x + ((to.x - from.x) * step) / 8,
+          y: from.y + ((to.y - from.y) * step) / 8,
+        });
+    },
+    lift: () => say("touchEnd"),
+  };
+}

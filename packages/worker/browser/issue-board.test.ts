@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, comeBack, DESK, expect, hold, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { beside, centre, follow, place, places, press, right, said, titles } from "./project.ts";
+import { beside, centre, finger, follow, place, places, press, right, said, titles } from "./project.ts";
 import { changed, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -214,24 +214,6 @@ describe("carrying an issue on a board", () => {
 });
 
 describe("carrying an issue with a finger", { skip: BROWSER !== "chromium" }, () => {
-  /** What a finger does, in steps. Playwright itself can only tap. */
-  async function finger(page: Page) {
-    const screen = await page.context().newCDPSession(page);
-    const say = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
-      screen.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
-    return {
-      put: (at: { x: number; y: number }) => say("touchStart", at),
-      async move(from: { x: number; y: number }, to: { x: number; y: number }) {
-        for (let step = 1; step <= 8; step++)
-          await say("touchMove", {
-            x: from.x + ((to.x - from.x) * step) / 8,
-            y: from.y + ((to.y - from.y) * step) / 8,
-          });
-      },
-      lift: () => say("touchEnd"),
-    };
-  }
-
   it("lifts it after a moment, and brings it to its new column", async () => {
     const page = await board("Pond", "PON", { "Lift the anchor": { state: "todo" } }, TABLET);
     const [from, to] = [await place(card(page, "Lift the anchor")), await place(column(page, "In progress"))];

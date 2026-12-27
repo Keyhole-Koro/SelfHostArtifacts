@@ -9,9 +9,11 @@ import {
   change,
   choose,
   dock,
+  finger,
   follow,
   heading,
   left,
+  place,
   places,
   press,
   project,
@@ -20,7 +22,7 @@ import {
   said,
   UPRIGHT,
 } from "./project.ts";
-import { type Person, person } from "./seed.ts";
+import { issue, type Person, person } from "./seed.ts";
 
 /** How light something is as it is drawn on the ground of the screen, of 255. */
 const lightness = (it: Locator): Promise<number> =>
@@ -146,6 +148,63 @@ describe("a sheet on a phone", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/p\/Pier$/);
     await expect(rail(page)).toBeHidden();
+  });
+});
+
+describe("the sheet of an issue under a finger", { skip: BROWSER !== "chromium" }, () => {
+  /** How far down its upper edge is. */
+  const top = async (sheet: Locator) => Math.round((await sheet.boundingBox())!.y);
+
+  it("is pulled down by its head too, and comes back when it is let go early", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/p/Mole/issues", mika, PHONE);
+    await centre(page).getByRole("link", { name: "Repair the crane" }).tap();
+    const sheet = beside(page, "MOL-1");
+    await expect(sheet).toBeInViewport();
+    const from = await place(sheet.getByRole("heading", { name: "Repair the crane" }));
+    const rest = await top(sheet);
+    const hand = await finger(page);
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y + 40 });
+    // A browser gives the first of the way to nobody, until it knows that this is no press.
+    await expect.poll(() => top(sheet), "it follows the finger").toBeGreaterThan(rest + 10);
+    expect(await top(sheet)).toBeLessThanOrEqual(rest + 40);
+    await hand.lift();
+    await expect.poll(() => top(sheet)).toBe(rest);
+
+    await hand.put(from);
+    await hand.move(from, { x: from.x + 6, y: from.y + 150 });
+    await hand.lift();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(/\/p\/Mole\/issues$/);
+    await expect(centre(page).getByRole("link", { name: "Repair the crane" })).toBeInViewport();
+  });
+
+  it("is scrolled by a finger that goes up on its head, and what one presses there is pressed", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} about the tide.`).join("\n\n");
+    const key = await issue("Read the tide tables", { project: "Spit", key: "SPI", body: lines });
+    const page = await open(`/p/Spit/issues?open=${key}`, mika, PHONE);
+    const sheet = beside(page, key);
+    await expect(sheet).toBeInViewport();
+    const from = await place(sheet.getByRole("heading", { name: "Read the tide tables" }));
+    const rest = await top(sheet);
+    const hand = await finger(page);
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y - 120 });
+    await hand.lift();
+    await expect.poll(() => sheet.evaluate((one) => one.scrollTop)).toBeGreaterThan(50);
+    expect(await top(sheet)).toBe(rest);
+    // Where it is scrolled, a finger that goes down scrolls it back, and pulls nothing.
+    const lower = { x: from.x, y: rest + 60 };
+    await hand.put(lower);
+    await hand.move(lower, { x: lower.x, y: lower.y + 150 });
+    await hand.lift();
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => top(sheet)).toBe(rest);
+
+    await sheet.evaluate((one) => one.scrollTo(0, 0));
+    await sheet.locator("summary", { hasText: "Not begun" }).tap();
+    await expect(sheet.getByRole("button", { name: "Canceled" })).toBeVisible();
   });
 });
 
