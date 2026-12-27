@@ -8,7 +8,7 @@
  * what they wrote there waits in the page, nothing is saved over what the other one wrote, and all else is saved as ever.
  */
 
-import { fieldsIn, withValues } from "../../render/doc/fields.ts";
+import { fieldsIn, filledInto, withValues } from "../../render/doc/fields.ts";
 import { takeLine } from "../../render/frame/line.browser.ts";
 import type { Arrived, HeldField, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
@@ -211,9 +211,12 @@ class Filling {
     this.#now = merged ?? markdown;
     this.#races = 0;
     if (this.#text !== undefined && (this.#isLeft || this.#isReopened)) {
-      // It was written while this was on its way, and has all of that in it. What others have changed it has not, which
-      // the site merges with it.
-      if (merged === undefined) this.#base = version;
+      // It was written while this was on its way, and has all of that in it. What others have changed it has not: it
+      // goes into the text that is saved now, field by field. Or the site would take what the reader has saved a moment
+      // ago for somebody else's. Where that cannot be done, the site merges it with the text that it was written in.
+      const later = merged === undefined ? undefined : filledInto(markdown, this.#text, merged);
+      if (later && !later.clashes.length) this.#text = later.text;
+      if (merged === undefined || later?.clashes.length === 0) this.#base = version;
       void this.save();
       return;
     }
@@ -224,7 +227,7 @@ class Filling {
     else if (this.#isReopened) this.#stop(t.openedAgain);
     if (this.#isReopened || this.#isLeft) return;
     this.#open.version = version;
-    this.#tell({ type: "artifact:fill-saved", version, markdown: merged ?? markdown });
+    this.#tell({ type: "artifact:fill-saved", version, markdown: merged ?? markdown, sent: markdown });
     this.#sayHow(this.#lastSaved);
   }
 

@@ -58,12 +58,15 @@ interface Saved {
  */
 export function letFillIn(root: HTMLElement, md: string, shown: Map<number, HTMLElement>, line: Line): void {
   let filling: ReturnType<typeof beginFilling> | undefined;
-  line.hear(({ type, version, markdown, take }) => {
+  line.hear(({ type, version, markdown, sent, take }) => {
     if (type === "artifact:fill-choose") return filling?.choose(take === "theirs");
     if (typeof version !== "number" || !Number.isInteger(version)) return;
     if (type === "artifact:fill-on") filling ??= beginFilling(root, { version, md, fields: fieldsIn(md) }, shown, line);
     if (type === "artifact:fill-saved" && typeof markdown === "string")
-      filling?.takeOver({ version, md: markdown, fields: fieldsIn(markdown) });
+      filling?.takeOver(
+        { version, md: markdown, fields: fieldsIn(markdown) },
+        typeof sent === "string" ? fieldsIn(sent) : [],
+      );
   });
 }
 
@@ -101,18 +104,20 @@ function beginFilling(root: HTMLElement, drawn: Saved, shown: Map<number, HTMLEl
     line.tell({ ...change, ...(waits.length && { held: waits }) });
   }
 
-  function takeOver(newer: Saved): void {
+  /** `sent` are the fields as the person's own save had them, if it is that which has made the newer version. */
+  function takeOver(newer: Saved, sent: Field[]): void {
     // When the items themselves have changed, an input could belong to another one by now. The person is asked to reload.
     if (!haveSameFields(saved.md, newer.md)) {
       line.tell({ type: "artifact:fill-stale" });
       return;
     }
     // An input that shows what was saved before takes the newer value, for somebody else may have filled it in. One that
-    // was changed since then keeps its own, which is saved next: unless the other one has changed it as well.
+    // was changed since then keeps its own, which is saved next: unless the other one has changed it as well. What the
+    // person has saved there themselves and written on in since, on a slow line, is no other one's.
     for (const { number, input } of inputs) {
       const [mine, was, now = ""] = [valueIn(input), saved.fields[number]?.value, newer.fields[number]?.value];
       if (mine === was) put(input, now);
-      else if (now !== was && now !== mine && typeof now === "string") hold(input, now);
+      else if (now !== was && now !== mine && now !== sent[number]?.value && typeof now === "string") hold(input, now);
     }
     saved = newer;
     tellChanges();

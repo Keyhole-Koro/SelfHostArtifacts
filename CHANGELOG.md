@@ -201,7 +201,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **Filling in a page together**: two people who fill in different rows of a table, or boxes next to each other, both keep
   what they filled in, and each sees what the other one wrote. Before, the second one was told that the same lines had
   changed and to reload. Only when both fill in the same field, the line under the page asks which one stays ("Keep
-  mine", "Take Mika’s"); what was typed stays in the field meanwhile, and all other fields are saved as ever.
+  mine", "Take Mika’s"); what was typed stays in the field meanwhile, and all other fields are saved as ever. Whoever
+  writes on in a field while their own save of it is on its way, on a slow line, is asked nothing: the rest is saved
+  next, also for somebody who has left the page meanwhile.
 - A page that comes back from the trash has the pages under it again that stood there when it went, as far as they are
   still where it left them. Before, they stayed one step up.
 - An issue that a pull request closed is not opened again by importing from Linear once more.

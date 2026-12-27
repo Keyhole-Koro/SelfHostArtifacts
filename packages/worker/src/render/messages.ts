@@ -146,10 +146,14 @@ export type FromFields =
   | { type: "artifact:fill-change"; version: number; count: number; markdown: string; held?: HeldField[] }
   | { type: "artifact:fill-stale" };
 
-/** On the line, to them. The last says which one stays in the fields that are held. */
+/**
+ * On the line, to them. `sent` is the text that the reader's own save had, when it is a save of theirs that has made
+ * this version: what stands in a field now may be what they wrote a moment ago. The last says which one stays in the
+ * fields that are held.
+ */
 export type ToFields =
   | { type: "artifact:fill-on"; version: number }
-  | { type: "artifact:fill-saved"; version: number; markdown: string }
+  | { type: "artifact:fill-saved"; version: number; markdown: string; sent?: string }
   | { type: "artifact:fill-choose"; take: "mine" | "theirs" };
 
 export type Message = FromFrame | ToFrame | FromFields | ToFields;

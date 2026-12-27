@@ -1,6 +1,6 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
 import { beforeAll, describe, it } from "@rolltop/testing";
-import { expect, inside, mayLog, open } from "./browser.ts";
+import { expect, hold, inside, mayLog, open } from "./browser.ts";
 import { strip } from "./page.ts";
 import { left, said } from "./project.ts";
 import { type Person, person, published, stored } from "./seed.ts";
@@ -145,6 +145,42 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     expect(await stored(address)).toContain(
       "| Bread | {{field: Noa}} |\n| Salt | {{field: Mika too}} |\n\n- [ ] Rope\n- [x] Lamp",
     );
+  });
+
+  it("asks nothing of whoever writes on in a field while their own save of it is on its way", async () => {
+    const address = await list();
+    const page = await open(address, mika);
+    const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
+    const goOn = await hold(page, /\/edit$/);
+    const isSent = page.waitForRequest(/\/edit$/);
+    await bread.pressSequentially("Mi");
+    await isSent;
+    await bread.pressSequentially("ka");
+    goOn();
+    await expect.poll(() => stored(address)).toContain("| Bread | {{field: Mika}} |");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(strip(page)).not.toContainText("Which one stays?");
+    await expect(bread).toHaveValue("Mika");
+    await expect(bread).not.toHaveClass(/clash/);
+  });
+
+  it("saves what was written on while a save was on its way, for whoever has left, with what others filled in", async () => {
+    await published("Charts", "The depths.");
+    const address = await list();
+    const [hers, his] = [await open(address, mika), await open(address, noa)];
+    const bread = inside(his, "Trip").getByRole("textbox", { name: "Bread" });
+    const goOn = await hold(his, /\/edit$/);
+    const isSent = his.waitForRequest(/\/edit$/);
+    await bread.pressSequentially("No");
+    await isSent;
+    await inside(hers, "Trip").getByRole("textbox", { name: "Salt" }).fill("Rock salt");
+    await expect.poll(() => stored(address)).toContain("| Salt | {{field: Rock salt}} |");
+    await bread.pressSequentially("a");
+    await left(his).getByRole("link", { name: "Charts", exact: true }).click();
+    await expect(inside(his, "Charts").getByText("The depths.")).toBeVisible();
+    goOn();
+    await expect.poll(() => stored(address)).toContain("| Bread | {{field: Noa}} |\n| Salt | {{field: Rock salt}} |");
+    await expect(said(his)).toBeHidden();
   });
 
   it("asks which one stays when two have filled in the same field, and loses nothing meanwhile", async () => {
