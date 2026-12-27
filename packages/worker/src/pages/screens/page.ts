@@ -6,7 +6,7 @@ import { Refusal } from "../../core/refusal.ts";
 import { all, allOf, sql } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { around } from "../../fronts/around.ts";
-import { pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
+import { pulseAnswer, pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../../issues/titles.ts";
 import { mintContentToken } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
@@ -162,10 +162,13 @@ pageScreen.get("/a/:id/pulse", stillSignedIn, async (c) => {
     editingQuery(id, viewer.userId),
   ]);
   if (!page || !pulse) return c.notFound();
-  return c.json({
-    pulse: pagePulse(
-      pulseOf(pulse),
-      editing.map(({ name }) => name),
+  return c.json(
+    pulseAnswer(
+      pulse,
+      pagePulse(
+        pulseOf(pulse),
+        editing.map(({ name }) => name),
+      ),
     ),
-  });
+  );
 });

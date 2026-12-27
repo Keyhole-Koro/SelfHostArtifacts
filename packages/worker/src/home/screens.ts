@@ -9,7 +9,7 @@ import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { thingLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
-import { pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
+import { marksOf, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
@@ -67,7 +67,7 @@ homeScreens.get("/", signedIn, async (c) => {
       at: "home",
       projects,
       body: html`<main class="home" aria-labelledby="${HERE}"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
-      pulse: { now: pulseOf(pulse), at: "/pulse" },
+      pulse: { now: pulseOf(pulse), at: "/pulse", marks: marksOf(pulse) },
       toast: thingLine(screen, said),
     }),
   );

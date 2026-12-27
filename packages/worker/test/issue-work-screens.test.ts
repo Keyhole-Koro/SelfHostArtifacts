@@ -1,8 +1,10 @@
 /** What people see of the conversations that work on issues: a mark in the lists, and all of it on the issue. */
 import { beforeAll, describe, expect, it } from "@rolltop/testing";
-import { createDevice, signedJson, type TestDevice } from "./support/helpers.ts";
+import { app } from "../src/index.ts";
+import { counted } from "./support/counted.ts";
+import { createDevice, ORIGIN, signedJson, type TestDevice } from "./support/helpers.ts";
 import { agent, begin, did, guest, issue, json, owner, partOf, see, send, wordsOf } from "./support/project.ts";
-import { env } from "./support/runtime.ts";
+import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 const DECK = "https://deck.example.com";
 const HOUR = 36e5;
@@ -277,10 +279,10 @@ describe("the owner", () => {
       expect((await see(`/issues/${keys[title]}`, guest)).html).not.toContain(DECK);
     }
     // A computer that is removed offers nothing any more.
-    await env.DB.prepare("update devices set revoked_at = ?, deck = null where id = ?")
-      .bind(new Date().toISOString(), tower.id)
-      .run();
-    await decks({ none: agent });
+    const gone = await createDevice("gone");
+    await decks({ none: agent, [DESK_DECK]: gone });
+    expect(await onIssue("Scrub the hull")).toContain(DESK_DECK);
+    expect((await send(`/settings/devices/${gone.id}/revoke`)).status).toBe(303);
     expect(await onIssue("Scrub the hull")).toBe("");
   });
 });
@@ -329,5 +331,118 @@ describe("the computers in the settings", () => {
     const row = await env.DB.prepare("select deck from devices where id = ?").bind(agent.id).first();
     expect(row).toEqual({ deck: DECK });
     await decks({ none: agent });
+  });
+});
+
+describe("a screen that stays open", () => {
+  const words = async (path: string, who = owner): Promise<{ pulse: string; marks: string }> =>
+    JSON.parse((await see(path, who)).html);
+  const marks = async (query = "", who = owner, lang = "en") => {
+    const { status, html } = await see(`/issues/work${query}`, who, { "accept-language": lang });
+    return { status, ...(status === 200 ? (JSON.parse(html) as Marks) : {}) } as { status: number } & Marks;
+  };
+  interface Marks {
+    now: string;
+    marks: Record<string, string>;
+    whole: Record<string, string>;
+  }
+  /** How often a request asks the database, where a batch counts once. */
+  async function asked(path: string): Promise<number> {
+    const { db, spent } = counted(env.DB);
+    const ctx = createExecutionContext();
+    const request = new Request(ORIGIN + path, { headers: { cookie: owner.cookie }, redirect: "manual" });
+    const answer = await app.fetch(request, { ...env, DB: db }, ctx);
+    await answer.text();
+    await waitOnExecutionContext(ctx);
+    expect(answer.status).toBe(200);
+    return spent.asked;
+  }
+
+  it("has a word for the conversations beside the words for all else, which is the one that changes with them", async () => {
+    const paths = ["/p/Harbor/pulse", "/pulse"];
+    for (const who of [owner, guest])
+      for (const path of paths) {
+        const before = await words(path, who);
+        expect(before.marks).toMatch(/^\d+\.\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+        const screen = (await see(path === "/pulse" ? "/issues" : "/p/Harbor/issues", who)).html;
+        expect(screen).toContain(`data-pulse="${before.pulse}" data-pulse-at="${path}"`);
+        expect(screen).toContain(`data-marks="${before.marks}" data-marks-at="/issues/work"`);
+        await new Promise((later) => setTimeout(later, 2)); // times have milliseconds
+        await tell(
+          keys["Sweep the deck"]!,
+          { session: "codex:deck", state: path === "/pulse" ? "working" : "asking" },
+          desk,
+        );
+        const after = await words(path, who);
+        expect(after.pulse).toBe(before.pulse);
+        expect(after.marks).not.toBe(before.marks);
+        // The same told again changes nothing.
+        await tell(
+          keys["Sweep the deck"]!,
+          { session: "codex:deck", state: path === "/pulse" ? "working" : "asking" },
+          desk,
+        );
+        expect(await words(path, who)).toEqual(after);
+      }
+    // A change of an issue changes the other words, and not this one.
+    const before = await words("/p/Harbor/pulse");
+    await new Promise((later) => setTimeout(later, 2));
+    await json("PATCH", `/api/v1/issues/${keys["Scrub the hull"]}`, { priority: "high" });
+    const after = await words("/p/Harbor/pulse");
+    expect(after.marks).toBe(before.marks);
+    expect(after.pulse).not.toBe(before.pulse);
+  });
+
+  it("is given the marks alone then: of every issue that is worked on, as the lists draw them", async () => {
+    const list = await centre("/p/Harbor/issues");
+    const drawn = (key: string) => list.split(`data-mark="${key}">`)[1]!.split(/<\/span><span>|<\/span><\/small>/)[0]!;
+    const { status, now, marks: all, whole } = await marks();
+    expect(status).toBe(200);
+    expect(now).toBe((await words("/pulse")).marks);
+    expect(whole).toEqual({});
+    expect(Object.keys(all).sort()).toEqual(["HAR-1", "HAR-2", "HAR-3", "HAR-4", "HAR-5", "HAR-6", "HAR-7", "HAR-9"]);
+    for (const key of ["HAR-1", "HAR-3", "HAR-4", "HAR-5"]) expect(`${all[key]}</span>`).toContain(drawn(key));
+    expect(wordsOf(` >${all["HAR-1"]}`)).toBe("laptop asks");
+    expect(wordsOf(` >${all["HAR-4"]}`)).toBe("desk awaits your reply +2 more");
+    expect(wordsOf(` >${(await marks("", owner, "ja")).marks["HAR-1"]}`)).toBe("laptop が質問中");
+  });
+
+  it("is given all that an issue says of them too, where the screen shows that", async () => {
+    await decks({ [DECK]: agent });
+    const { whole } = await marks("?all=HAR-1&all=HAR-8&all=HAR-7&all=NOT-1");
+    expect(Object.keys(whole).sort()).toEqual(["HAR-1", "HAR-7", "HAR-8"]);
+    expect(whole["HAR-1"]).toBe(await onIssue("Repair the crane"));
+    expect(whole["HAR-8"]).toBe(await onIssue("Scrub the hull"));
+    expect(wordsOf(` >${whole["HAR-8"]}`)).toBe("Start in Agent Deck");
+    expect(wordsOf(` >${whole["HAR-7"]}`)).not.toContain("Start");
+    await decks({ none: agent });
+    expect((await marks("?all=HAR-8")).whole).toEqual({ "HAR-8": "" });
+  });
+
+  it("tells somebody invited no more by that than the screens do, and nobody who is not signed in anything", async () => {
+    const theirs = await marks("?all=HAR-1", guest);
+    expect(wordsOf(` >${theirs.marks["HAR-1"]}`)).toBe("Working on laptop");
+    expect(wordsOf(` >${theirs.marks["HAR-2"]}`)).toBe("Working on laptop");
+    expect(theirs.whole["HAR-1"]).toBe(await onIssue("Repair the crane", guest));
+    const all = JSON.stringify(theirs);
+    for (const kept of ["asks", "Asks", "awaits", "Awaits", "Mend the crane", "claude:crane", "claude%3A", DECK])
+      expect(all, kept).not.toContain(kept);
+    // A project that is closed to them: nothing of its issues.
+    await json("POST", "/api/v1/issues/trackers", { project: "Vault", key: "VAU" });
+    const secret = await issue("Vault", "Count the gold");
+    await tell(secret, { session: "claude:gold", state: "working" });
+    await env.DB.prepare("update spaces set access = 'members' where name = 'Vault'").run();
+    expect((await marks(`?all=${secret}`)).marks[secret]).toContain("laptop");
+    const closed = await marks(`?all=${secret}`, guest);
+    expect(closed.marks[secret]).toBeUndefined();
+    expect(closed.whole).toEqual({});
+    expect((await marks("", stranger)).status).not.toBe(200);
+  });
+
+  it("asks the database no more often for the words than before, and once for the marks", async () => {
+    // Once to know who asks, and once for all that is asked.
+    expect(await asked("/p/Harbor/pulse")).toBe(2);
+    expect(await asked("/pulse")).toBe(2);
+    expect(await asked("/issues/work?all=HAR-1")).toBe(2);
   });
 });

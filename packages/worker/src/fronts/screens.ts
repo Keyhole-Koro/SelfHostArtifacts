@@ -18,7 +18,7 @@ import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
-import { pulseOf, pulseQuery } from "./pulse.ts";
+import { pulseAnswer, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawBelow, drawRegion, pagesOf, wayToAsked } from "./regions.ts";
 import type { Scene } from "./scene.ts";
 import { projectScreen } from "./screen.ts";
@@ -53,7 +53,7 @@ frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
 /** Whether anything is new on a screen of it that stays open. */
 frontScreens.get("/p/:project/pulse", stillSignedIn, async (c) => {
   const row = await first(c.var.work.db, pulseQuery(c.var.work, c.req.param("project")));
-  return row ? c.json({ pulse: pulseOf(row) }) : c.notFound();
+  return row ? c.json(pulseAnswer(row)) : c.notFound();
 });
 
 async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> {

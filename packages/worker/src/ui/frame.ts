@@ -31,13 +31,23 @@ export interface Frame extends Pick<Document, "title" | "scripts"> {
   dock?: Html | null;
   /** What was just done, with the way to undo it. */
   toast?: Piece;
-  /** The words by which the screen notices that something is new, and where it asks for them (frame/fresh.browser.ts). */
-  pulse?: { now: string; at: string };
+  /**
+   * The words by which the screen notices that something is new, and where it asks for them (frame/fresh.browser.ts).
+   * `marks`: the word for what changes much more often, and where the screen asks for that alone (frame/marks.browser.ts).
+   */
+  pulse?: { now: string; at: string; marks?: { now: string; at: string } };
 }
 
 /** A whole screen of ours for somebody who is signed in. */
 export function frame(screen: Screen, { title, scripts, at, projects, body, dock, toast, pulse }: Frame): Html {
-  const marks = pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at });
+  const marks =
+    pulse &&
+    attributes({
+      "data-pulse": pulse.now,
+      "data-pulse-at": pulse.at,
+      "data-marks": pulse.marks?.now,
+      "data-marks-at": pulse.marks?.at,
+    });
   return documentOf(screen, {
     title,
     scripts,

@@ -308,7 +308,14 @@ describe("what a request asks of the database", () => {
       ["owner", owner],
       ["viewer", viewer],
     ] as const)
-      for (const path of ["/issues", `/p/${P}/issues?as=board`, "/pulse", "/issues/LIM-1"])
+      for (const path of [
+        "/issues",
+        `/p/${P}/issues?as=board`,
+        "/pulse",
+        `/p/${P}/pulse`,
+        "/issues/LIM-1",
+        "/issues/work?all=LIM-1",
+      ])
         await cost(`work, ${who}: ${path}`, get(path, session), 200);
 
     expect(costs.filter((c) => c.asked > 40)).toEqual([]);
@@ -331,6 +338,13 @@ describe("what a request asks of the database", () => {
       "anything new?": 70 + 46,
     };
     expect(costs.filter((c) => c.read > (most[c.name.replace(/^work: /, "")] ?? Infinity))).toEqual([]);
-    expect(costs.filter((c) => /^work, .*pulse/.test(c.name) && c.read > 70)).toEqual([]);
+    // An open screen asks this twice a minute too, and its word for the conversations is one row more for each of them;
+    // for somebody invited four, as each is looked up with its issue and project. Only when that word is another one does
+    // the screen ask for its marks, which reads the conversations and none of the issues: a tenth of the list.
+    const screens: Record<string, number> = { owner: 70 + 46, viewer: 70 + 46 * 4 };
+    expect(costs.filter((c) => /^work, .*pulse/.test(c.name) && c.read > screens[c.name.split(/[ :]/)[1]!]!)).toEqual(
+      [],
+    );
+    expect(costs.filter((c) => c.name.includes("/issues/work") && (c.read > 46 * 10 || c.asked > 2))).toEqual([]);
   });
 });
