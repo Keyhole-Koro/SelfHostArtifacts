@@ -706,6 +706,42 @@ describe("on a phone, the card", () => {
     expect((await boxOf(card(page))).width).toBe(360);
   });
 
+  for (const [name, screen] of [
+    ["a phone", PHONE],
+    ["a tablet", TABLET],
+  ] as const)
+    it(`goes when a finger taps another place of the page, and not when it scrolls there: on ${name}`, async () => {
+      const boat = await published("Boat", `# Boat\n\n${long("The boat is red.", 1, 60)}`);
+      await say(boat, "Which red?", { quote: "red" });
+      const page = await open(boat, mika, screen);
+      const text = inside(page, "Boat");
+      // Words that are no link and no button: Safari makes no click of a tap on them.
+      for (const words of ["Boat", "Gulls fly."]) {
+        await marks(text).tap();
+        await expect(card(page)).toContainText("Which red?");
+        const at = await placeOf(page, "Boat", words);
+        await page.touchscreen.tap(at.x, at.y);
+        await expect(card(page)).toBeHidden();
+        await expect(page).not.toHaveURL(/thread=/);
+      }
+      // A finger that goes over the page and is lifted again has not pressed it. The page says what a finger does.
+      await marks(text).tap();
+      await expect(card(page)).toContainText("Which red?");
+      await text.locator("h1").evaluate((heading) => {
+        const finger = (type: string, clientY: number) =>
+          heading.dispatchEvent(
+            new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: 40, clientY, bubbles: true }),
+          );
+        finger("pointerdown", 40);
+        finger("pointermove", 90);
+        finger("pointerup", 90);
+        finger("pointerdown", 40);
+        finger("pointercancel", 40);
+      });
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+      await expect(card(page)).toBeVisible();
+    });
+
   it("floats on a phone that is held on its side, inside the page with its passage", async () => {
     const boat = await published("Boat", long("The boat is red."));
     await say(boat, "Which red?", { quote: "red" });

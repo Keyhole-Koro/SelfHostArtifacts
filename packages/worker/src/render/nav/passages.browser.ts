@@ -91,10 +91,36 @@ export function markPassages(): void {
     "click",
     (event) => {
       // Whoever has selected words with this press has not pressed them: the card stays as it is, open or not.
-      if (currentRange() && String(getSelection()) !== before) return;
+      if (selects()) return;
       const pressed = elementOf(event.target)?.closest<HTMLElement>(MARKS);
       if (pressed) press(pressed, event);
-      else if (open) tell({ type: "artifact:elsewhere" });
+      else if (open && !tapped) tell({ type: "artifact:elsewhere" });
+    },
+    true,
+  );
+  // To Safari a finger has pressed only what is made to be pressed, as the marks are: of a tap on any other words, or
+  // beside them, it makes no click. So the finger says it itself, when it is lifted where it was put down. One that has
+  // scrolled is not lifted for the page: the browser has taken it away (pointercancel).
+  let finger: { id: number; x: number; y: number } | undefined;
+  let tapped = false;
+  document.addEventListener(
+    "pointerdown",
+    ({ pointerType, pointerId, clientX, clientY }) => {
+      tapped = false;
+      finger = pointerType === "mouse" ? undefined : { id: pointerId, x: clientX, y: clientY };
+    },
+    true,
+  );
+  document.addEventListener("pointercancel", () => (finger = undefined), true);
+  document.addEventListener(
+    "pointerup",
+    ({ pointerId, clientX, clientY, target }) => {
+      const put = finger;
+      finger = undefined;
+      if (!open || put?.id !== pointerId || Math.hypot(clientX - put.x, clientY - put.y) >= STILL) return;
+      if (selects() || elementOf(target)?.closest(MARKS)) return;
+      tapped = true;
+      tell({ type: "artifact:elsewhere" });
     },
     true,
   );
@@ -116,6 +142,12 @@ export function markPassages(): void {
     if (!within?.matches("input, textarea, select")) tell({ type: "artifact:key", key: "Escape" });
   });
 }
+
+/** A finger that has gone less far than this has stayed where it was put: a hand is never quite still. */
+const STILL = 10;
+
+/** The press that is under way has changed what is selected: it is one that selects. */
+const selects = (): boolean => !!currentRange() && String(getSelection()) !== before;
 
 function press(pressed: HTMLElement, event: Event): void {
   if (!linkAt(event)) event.stopPropagation(); // one in a link opens what the link leads to as well (links.browser.ts)
