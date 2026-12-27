@@ -1,7 +1,8 @@
 /** A tab that was open when the site moved to another address, and links from before that. */
 import { beforeAll, beforeEach, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
-import { ORIGIN, serveBeside, siteAt } from "../test/support/runtime.ts";
+import { sha256Hex } from "../src/core/encoding.ts";
+import { env, ORIGIN, serveBeside, siteAt } from "../test/support/runtime.ts";
 import { expect, inside, mayLog, onPaper, open, PHONE, paper, signIn } from "./browser.ts";
 import { strip } from "./page.ts";
 import { centre, press } from "./project.ts";
@@ -155,6 +156,26 @@ describe("a link from before the site moved", () => {
     await page.goto(at(kept));
     await inside(page, "Kept").getByRole("link", { name: "boat" }).click();
     await expect(onPaper(page, "Boat").getByText("Two of them.")).toBeVisible();
+  });
+});
+
+describe("a link that signs in, from before the site moved", () => {
+  it("asks whoever is signed in as somebody else, as the browser may keep that back on the way", async () => {
+    const eve = await person("Eve", "viewer");
+    const page = await open("/", mika);
+    await move(page);
+    const token = `link-of-eve-${Date.now()}`;
+    await env.DB.prepare(
+      "insert into login_links (token_hash, user_id, next, expires_at, session_kind) values (?, ?, '/', '2999-01-01T00:00:00.000Z', 'full')",
+    )
+      .bind(await sha256Hex(token), eve.userId)
+      .run();
+    // Opened by hand, or by a program beside the browser. WebKit says then that nobody led here, and sends no cookie.
+    await page.goto(`http://${before}/auth/link/${token}`);
+    await expect(page.getByRole("heading", { name: "Sign in as Eve?" })).toBeVisible();
+    await page.getByRole("link", { name: "Stay" }).click();
+    await page.goto(at("/account"));
+    await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Mika");
   });
 });
 

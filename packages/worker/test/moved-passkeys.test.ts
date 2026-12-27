@@ -189,6 +189,21 @@ describe("the screen for signing in", () => {
     expect(await ask(typed)).toContain("data-passkey");
   });
 
+  it("is so with the other screens that ask who is signed in, and no link is used up by it", async () => {
+    const { key } = await someone("Alex", FORMER, "root");
+    const { next } = (await (await signIn(BEFORE, key)).json()) as { next: string };
+    const ask = async (path: string, site: string) =>
+      SELF.fetch(ORIGIN + path, { headers: { "sec-fetch-dest": "document", "sec-fetch-site": site } });
+    const { pathname } = new URL(next);
+    for (const path of [pathname, "/auth/logout"]) {
+      const first = await ask(path, "none");
+      expect(signsIn(first), path).toBe(false);
+      expect(await first.text(), path).toContain(`data-to="${path}"`);
+    }
+    expect(wordsOf(await (await ask("/auth/logout", "same-origin")).text())).toContain("Signed out");
+    expect(signsIn(await ask(pathname, "same-origin"))).toBe(true);
+  });
+
   it("has one for each of several former hosts", async () => {
     env.FORMER_HOSTS = `${FORMER}, older.example.com, unused.example.com`;
     await someone("Alex", FORMER, "root");

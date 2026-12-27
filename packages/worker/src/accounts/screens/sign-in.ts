@@ -77,6 +77,13 @@ const mayComeFromFormer = (c: Context<AppEnv>): boolean =>
   c.req.header("sec-fetch-site") === "none" &&
   c.req.header("sec-fetch-dest") === "document";
 
+/** For a screen that says another thing to whoever is signed in: a page of ours asks for it once more then, with the cookie. */
+const againFromHere: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!mayComeFromFormer(c)) return next();
+  const visit = visitOf(c);
+  return c.html(goingOn(visit, COMING_IN[visit.lang].opening, c.req.path));
+};
+
 /** A link that does not work any more. Whoever has a passkey can still come in. */
 const ended = (visit: Visit, heading: string, why: string): Html =>
   aloneScreen(visit, {
@@ -181,7 +188,7 @@ auth.post("/logout", unlessSignedOut, signedIn, fromForm, async (c) => {
 });
 
 // Only the form signs out. Whoever is signed in and asks for the address has signed in again elsewhere meanwhile.
-auth.get("/logout", unlessSignedOut, (c) => {
+auth.get("/logout", againFromHere, unlessSignedOut, (c) => {
   const visit = visitOf(c);
   return ledByAnotherSite(c) ? c.html(goingOn(visit, COMING_IN[visit.lang].opening, "/")) : c.redirect("/");
 });
@@ -219,7 +226,7 @@ async function follow(c: Context<AppEnv>, token: string, { asks, agreed }: { ask
 }
 
 // When another site led here, the browser keeps the cookie of its session back, and we do not know who is signed in.
-auth.get("/link/:token", (c) =>
+auth.get("/link/:token", againFromHere, (c) =>
   follow(c, c.req.param("token"), {
     asks: !["none", "same-origin", "same-site"].includes(c.req.header("sec-fetch-site") ?? ""),
   }),
