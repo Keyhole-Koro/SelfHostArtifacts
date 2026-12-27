@@ -183,15 +183,20 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - `rolltop issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
   - A command on issues that was asked for `--json` and fails prints `{ "error": { "code", "message" } }` in one line
     on standard output. The exit code and what is said on standard error are as they were.
-- **The site can move to another address, and the old one goes on leading to it.** Name the old host in `FORMER_HOSTS`.
-  Without that setting nothing is different.
+- **The site can move to another address, and the old one goes on leading to it.** Run `pnpm run deploy`
+  with the new hostname: it asks about the old one, and moves the site only when the new address answers. Without a move
+  nothing is different. The steps, and how to go back, are in
+  [docs/deploy.md](docs/deploy.md#moving-to-another-address).
   - Links to the old address open the same page, issue, comment or public link at the new one. In pages, issues and
     comments they are links to a page of the site as before: with its title, as a paper, and counted under "linked from".
     The texts themselves stay as they were written.
   - Passkeys that were made at the old address sign in at the new one. Signing in has a button for each address while
     somebody has such a passkey. A browser that cannot use it from there asks for it at the old address and comes back
     signed in. Once you are asked whether to create a passkey for the new address, and Account says where each one was made.
-  - Computers that are paired, GitHub's webhooks and links to secrets go on working at the old address.
+  - Computers that are paired go along by themselves: the command says once that the site has moved, and goes on there with
+    the same key, so the vault stays open to it. It takes addresses of pages with the old host and the new one.
+    `rolltop setup --host <new host>` does not pair such a computer again.
+  - GitHub's webhooks and links to secrets go on working at the old address.
   - A tab that was open when the site moved says so and saves nothing. What you wrote stays in it, to be copied.
   - Everybody signs in once more, as a browser keeps that for each address. The same holds for drafts: send yours
     before you move.

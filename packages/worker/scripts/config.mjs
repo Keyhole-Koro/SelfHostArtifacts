@@ -10,6 +10,19 @@ export const LOCAL = "wrangler.local.toml";
 export const VECTOR_INDEX = "artifacts-pages";
 export const VECTOR_DIMENSIONS = 1024;
 
+/** A hostname, as it can be a custom domain. */
+export const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+
+/** The hostnames in a text that has commas between them, as FORMER_HOSTS and the Worker have it. */
+export const hostsIn = (text = "") => [
+  ...new Set(
+    text
+      .split(",")
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean),
+  ),
+];
+
 /**
  * Calls `use` (synchronously) with the path of a JSON file holding `secrets`, for
  * `wrangler secret bulk`, and removes it afterwards, also when `use` throws. The file is created
@@ -32,8 +45,13 @@ function check(name, value, pattern) {
   return value;
 }
 
-export function renderConfig({ host, keep = "0", trash = "30", dbId }) {
-  check("APP_HOST", host, /^[a-z0-9.-]+\.[a-z]{2,}$/);
+/** `former` are the hosts that lead to `host`: where the site was before, or is about to be (move.mjs). */
+export function renderConfig({ host, former = [], keep = "0", trash = "30", dbId }) {
+  check("APP_HOST", host, HOST);
+  const wrong = former.find((name) => !HOST.test(name));
+  if (wrong !== undefined)
+    throw new Error(`FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`);
+  if (former.includes(host)) throw new Error(`FORMER_HOSTS names the present host itself (APP_HOST): "${host}"`);
   check("KEEP_VERSIONS", keep, /^\d+$/);
   check("TRASH_DAYS", trash, /^\d+$/);
   check("D1 database id", dbId, /^[0-9a-f-]{36}$|^<.*>$/);
@@ -41,16 +59,14 @@ export function renderConfig({ host, keep = "0", trash = "30", dbId }) {
     .replace(/^APP_HOST = .*$/m, `APP_HOST = "${host}"`)
     .replace(/^KEEP_VERSIONS = .*$/m, `KEEP_VERSIONS = "${keep}"`)
     .replace(/^TRASH_DAYS = .*$/m, `TRASH_DAYS = "${trash}"`)
+    .replace(/^# FORMER_HOSTS = .*$/m, (example) => (former.length ? `FORMER_HOSTS = "${former.join(", ")}"` : example))
     .replace(/^# Skips sign-in.*\n.*\n/m, "") // comment line + DEV_LOGIN: never in a deployment
     .replace(/^database_id = .*$/m, `database_id = "${dbId}"`)
     .replace(/^# Development defaults[\s\S]*?\n(?=name = )/m, "");
   // Search by meaning: Workers AI embeds the pages into a Vectorize index (src/pages/semantic.ts).
   // Only deployments have them, so tests and wrangler dev search by words alone.
   return `# Generated from wrangler.toml. Not committed: it holds your hostname and account's resource ids.\n${base}
-[[routes]]
-pattern = "${host}"
-custom_domain = true
-
+${[host, ...former].map((name) => `[[routes]]\npattern = "${name}"\ncustom_domain = true\n`).join("\n")}
 [ai]
 binding = "AI"
 

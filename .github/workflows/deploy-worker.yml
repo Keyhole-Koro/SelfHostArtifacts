@@ -1,7 +1,7 @@
 # Deploys the Worker when the publish branch is pushed. Configure once in the repository settings
 # (Settings → Secrets and variables → Actions):
 #   Secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
-#   Variables: APP_HOST, D1_DATABASE_ID (optional: KEEP_VERSIONS, TRASH_DAYS)
+#   Variables: APP_HOST, D1_DATABASE_ID (optional: FORMER_HOSTS, KEEP_VERSIONS, TRASH_DAYS)
 # The Worker's own secrets (session and content keys) stay in Cloudflare and are not touched.
 # Without APP_HOST (e.g. in a fork) the deploy job is skipped.
 name: Deploy Worker
@@ -42,10 +42,17 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # After a move from a terminal the variables may still have the old hostname.
+      - name: Look where the site is now
+        run: node scripts/check-move.mjs
+        env:
+          APP_HOST: ${{ vars.APP_HOST }}
+          FORMER_HOSTS: ${{ vars.FORMER_HOSTS }}
       - name: Write wrangler.local.toml
         run: node scripts/write-config.mjs
         env:
           APP_HOST: ${{ vars.APP_HOST }}
+          FORMER_HOSTS: ${{ vars.FORMER_HOSTS }}
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
           KEEP_VERSIONS: ${{ vars.KEEP_VERSIONS }}
           TRASH_DAYS: ${{ vars.TRASH_DAYS }}
