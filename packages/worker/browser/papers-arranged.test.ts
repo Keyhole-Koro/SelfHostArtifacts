@@ -355,8 +355,18 @@ describe("papers", () => {
     mayLog(/ERR_FAILED/);
     const page = await open(map, mika);
     await page.route(/\/assets\/paper-pip\.js/, (route) => route.abort(), { times: 1 });
+    // "Simple" is ticked by every screen that comes while the other is on its way, such as the one that the tab of the
+    // details asks for once more. Only a press after it has failed asks for it again: the test waits for that.
+    const failed = page.evaluate(
+      () =>
+        new Promise<void>((done) => document.addEventListener("error", () => done(), { capture: true, once: true })),
+    );
     await arrange(page, PAPER_IN_PAPER, SIMPLE);
+    await failed;
+    // The press itself ticks what is pressed. That it has come this time, the screen says when it is drawn again.
     await arrange(page, PAPER_IN_PAPER);
+    await expect.poll(() => page.evaluate(() => "PaperPip" in globalThis)).toBe(true);
+    await expect((await openLine(page, "How papers open")).getByRole("radio", { name: PAPER_IN_PAPER })).toBeChecked();
   });
 
   it("float on when paper-in-paper closes the one they were opened in", async () => {
