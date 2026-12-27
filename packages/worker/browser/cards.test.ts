@@ -323,6 +323,34 @@ describe("a thread that the address names", () => {
   });
 });
 
+describe("a notification of what was said about a passage", () => {
+  for (const [name, screen] of [
+    ["a desk", DESK],
+    ["a tablet", TABLET],
+    ["a phone", PHONE],
+  ] as const)
+    it(`leads to the passage, far down in its page, with the card at it: on ${name}`, async () => {
+      const boat = await published(`Boat on ${name}`, long("The boat is red.", 80));
+      await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+      await say(boat, "Which red?", { quote: "red" });
+      const page = await open("/notifications", mika, screen);
+      await page.locator("main .row.news", { hasText: `Boat on ${name}` }).click();
+      await expect(card(page)).toContainText("Which red?");
+      const mark = marks(inside(page, `Boat on ${name}`));
+      await expect(mark).toBeInViewport({ ratio: 1 });
+      await expect(mark).toHaveClass(/\bon\b/);
+      if (screen !== PHONE) await isUnder(page, card(page), mark);
+      // The words are not under the sheet that a phone has for the card.
+      else expect((await boxOf(mark)).y + (await boxOf(mark)).height).toBeLessThanOrEqual((await boxOf(card(page))).y);
+      // A reload leads there again, and the way back to the notifications.
+      await page.reload();
+      await expect(card(page)).toContainText("Which red?");
+      await expect(mark).toBeInViewport({ ratio: 1 });
+      await page.goBack();
+      await expect(page).toHaveURL(/\/notifications$/);
+    });
+});
+
 describe("words that are selected in a page", () => {
   it("are commented on in a card at the selection, which becomes the card of the thread", async () => {
     const boat = await published("Boat", long("The **boat** is red.\n\nThe buoy is red."));
