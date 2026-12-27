@@ -253,6 +253,26 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(await beside(owner, "comments=1")))).toEqual(to("comments"));
   });
 
+  it("the owner, at the public link: how many pages it links to that a reader of the link cannot open", async () => {
+    const about = async (id: string, headers = {}) =>
+      wordsOf(partOf(panel((await see(`/a/${id}?share=1`, owner, headers)).html), 'data-key="share"'));
+    const closed = "1 page that this one links to stays closed to whoever has only the link.";
+    expect(await about(voyage)).toContain(closed);
+    expect(await about(voyage, { "accept-language": "ja" })).toContain(
+      "ここからリンクしている1ページは、公開リンクだけの人には開けません。",
+    );
+    expect(await about(tides)).not.toContain("stays closed");
+    // It still says so when the link is open, and counts what is in the trash no more.
+    await send(`/a/${voyage}/share`);
+    expect(await about(voyage)).toContain(closed);
+    const old = await text("Old pier");
+    const far = await text("Far shore", { links: [tides, old, voyage] });
+    expect(await about(far)).toContain("3 pages that this one links to stay closed to whoever has only the link.");
+    await send(`/a/${old}/trash`);
+    expect(await about(far)).toContain("2 pages that this one links to stay closed");
+    await send(`/a/${voyage}/share/off`);
+  });
+
   it("an editor: all but the public link, the way to another project, and the trash", async () => {
     const html = await beside(editor);
     expect(forms(panel(html))).toEqual([...to("access", "labels", "order", "parent"), "/watch"].sort());

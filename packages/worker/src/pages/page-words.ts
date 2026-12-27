@@ -129,6 +129,8 @@ export const PAGE_WORDS = inLanguages({
     linkNone: (days: number) =>
       `A link that anyone can open for ${days} days, without signing in. It shows the latest version, and neither older ones nor what is said here.`,
     linkSkips: "It opens the page to people who do not see it here.",
+    linkLeaves: (n: number) =>
+      `${n === 1 ? "1 page that this one links to stays" : `${n} pages that this one links to stay`} closed to whoever has only the link.`,
     shareSet: "It was published together with other pages. The link also opens the pictures and data that they share.",
     until: "Open until",
     makeLink: "Make the link",
@@ -317,6 +319,7 @@ export const PAGE_WORDS = inLanguages({
     linkNone: (days: number) =>
       `ログインせずに${days}日間開けるリンクを作ります。見えるのは最新版だけで、古い版やコメントは見えません。`,
     linkSkips: "ここではこのページを見られない人も、読めるようになります。",
+    linkLeaves: (n: number) => `ここからリンクしている${n}ページは、公開リンクだけの人には開けません。`,
     shareSet: "ほかのページと一緒に公開されました。このリンクで、共有している画像やデータも開けます。",
     until: "期限",
     makeLink: "リンクを作る",
