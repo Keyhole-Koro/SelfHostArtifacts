@@ -1,7 +1,7 @@
 import { issueCreateSchema, issueRef, OPEN_STATES, PRIORITY_NAMES, stateFrom } from "@rolltop/shared";
 import { Hono } from "hono";
 import { projectChangeableBy, projectVisibleTo } from "../../access/access.ts";
-import { fromForm, passkeyed } from "../../accounts/session.ts";
+import { fromForm, once, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
@@ -171,7 +171,7 @@ const labelMenu = (says: string, labels: readonly string[], picked: readonly str
         html`<label class="row"><input${attributes({ type: "checkbox", name: "labels", value: label, checked: picked.includes(label) })}><span class="t">${label}</span></label>`,
     )}${field({ name: "labels", more: { "aria-label": another, placeholder: another, maxlength: 40, autocomplete: "off" } })}</div></details>`;
 
-newScreen.post("/new", passkeyed, fromForm, async (c) => {
+newScreen.post("/new", passkeyed, fromForm, once, async (c) => {
   const { work } = c.var;
   const fields = await formFields(c);
   const project = fields.one("project") ?? "";

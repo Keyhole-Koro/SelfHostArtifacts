@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { fromForm, passkeyed } from "../../accounts/session.ts";
+import { fromForm, once, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields } from "../../core/request.ts";
@@ -18,7 +18,7 @@ commentAnswers.onError((error, c) => {
 });
 
 /** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
-commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
+commentAnswers.post("/a/:id/comments", passkeyed, fromForm, once, async (c) => {
   const page = await pageToSee(c.var.work, c.req.param("id"));
   const fields = await formFields(c);
   const body = fields.one("body")?.trim() ?? "";
