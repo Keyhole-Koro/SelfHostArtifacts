@@ -12,3 +12,9 @@ export const signInAddress = (next: string, from?: typeof FROM_PUBLIC): string =
   `/auth/login?next=${encodeURIComponent(next)}${from ? `&from=${from}` : ""}`;
 
 export const leavingPublic = (next: string): string => `/auth/from-public?next=${encodeURIComponent(next)}`;
+
+/**
+ * What the site shows to whoever has the address, signed in or not: a public link, a secret, an invitation, and the
+ * screens for signing in, of which `leavingPublic` is one. A link to these out of a public page is followed as it is.
+ */
+export const isOpenToAll = (path: string): boolean => /^\/(?:s|secret|invite|auth)\//.test(path);

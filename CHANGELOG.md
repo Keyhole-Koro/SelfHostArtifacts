@@ -195,6 +195,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.
+- A link in a page to another screen of the site, such as an issue or a project, opens that in a tab. Before, the page
+  went blank in its frame. A reader of a public page is told there that this is not public, as for a link to a page; a
+  link to another public page leads to it.
 - Links from other sites open the page, not the screen for signing in. A link to a heading of a page or to a comment
   ends there, also when you have to sign in on the way.
 - After signing in, Back leads to where you were before, not to the screen for signing in again. That screen leads on by

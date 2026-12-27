@@ -4,7 +4,7 @@ import type { Page } from "playwright";
 import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, PHONE, paper } from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";
 import { said } from "./project.ts";
-import { type Person, person, published, shared } from "./seed.ts";
+import { issue, type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -173,6 +173,25 @@ describe("reading a page", () => {
     }
     await Promise.all([page.waitForRequest(/sails\.pdf$/), link("Keep").click()]);
     await expect(page.getByRole("region")).toHaveCount(0);
+  });
+
+  it("opens another screen of the site, which no frame can show, in a tab, and keeps the page", async () => {
+    const key = await issue("Mend the pier");
+    const words = `The [pier](/issues/${key}) and the [harbour](/p/Harbor).`;
+    const html = `<!doctype html><a href="/issues/${key}">pier</a>`;
+    const plan = await published("Harbor plan", words, { project: "Harbor" });
+    for (const [address, title, name, leadsTo] of [
+      [plan, "Harbor plan", "pier", `/issues/${key}`],
+      [plan, "Harbor plan", "harbour", "/p/Harbor"],
+      [await published("Harbor map", html), "Harbor map", "pier", `/issues/${key}`],
+    ] as const) {
+      const page = await open(address, mika);
+      const link = inside(page, title).getByRole("link", { name, exact: true });
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+      await expect(tab).toHaveURL(leadsTo);
+      await expect(tab.getByRole("main")).toBeVisible();
+      await expect(link).toBeVisible();
+    }
   });
 
   const exceptInWebKit = { skip: BROWSER === "webkit" }; // which drags the link itself, whatever is selected

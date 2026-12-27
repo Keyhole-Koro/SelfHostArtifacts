@@ -81,6 +81,27 @@ describe("a public page", () => {
     await expect(inside(tab, "Ropes").getByRole("heading", { name: "Knots" })).toBeInViewport();
   });
 
+  it("says so of every other screen of the site too, and follows another public link as it is", async () => {
+    const ropes = await shared(await published("Ropes", "# Ropes"), mika);
+    const words = `The [pier](/issues/HAR-1), the [harbour](/p/Harbor) and the [ropes](${ropes}).`;
+    const page = await open(await shared(await published("Harbor plan", words), mika));
+    for (const [name, next] of [
+      ["pier", "/issues/HAR-1"],
+      ["harbour", "/p/Harbor"],
+    ] as const) {
+      const tab = await inTab(page, "Harbor plan", name);
+      await expect(tab).toHaveURL(new RegExp(`/auth/login\\?next=${encodeURIComponent(next)}&from=public`));
+      await expect(tab.getByRole("heading", { name: "This link is not public" })).toBeVisible();
+      // A second press leads to the same, and the page is still in its frame.
+      await tab.close();
+      await expect((await inTab(page, "Harbor plan", name)).getByRole("heading")).toHaveText("This link is not public");
+    }
+    const tab = await inTab(page, "Harbor plan", "ropes");
+    await expect(tab).toHaveURL(ropes);
+    await expect(inside(tab, "Ropes").getByRole("heading", { name: "Ropes" })).toBeVisible();
+    await expect(inside(page, "Harbor plan").getByRole("link", { name: "ropes" })).toBeVisible();
+  });
+
   it("says the same in a tab of its own, and in Japanese", async () => {
     const other = await published("Ropes", "# Ropes");
     const link = await shared(await published("Harbor plan", `The [ropes](${other}).`), mika);
