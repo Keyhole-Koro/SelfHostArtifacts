@@ -32,10 +32,13 @@ const FRAMED =
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);
 
-/** What was just done stands in an address for the server alone: a reload would say it again. */
+/**
+ * What was just done stands in an address for the server alone: a reload would say it again. So do the words that the
+ * search has found in a page, which are shown to whoever comes from there, once (ui/screen.ts).
+ */
 function withoutDid(address: URL | string): URL {
   const url = new URL(address);
-  if (url.searchParams.has("did")) url.searchParams.delete("did");
+  for (const once of ["did", "find"]) if (url.searchParams.has(once)) url.searchParams.delete(once);
   return url;
 }
 history.replaceState(history.state, "", withoutDid(location.href));

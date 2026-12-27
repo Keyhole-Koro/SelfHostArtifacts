@@ -72,10 +72,24 @@ export function justDone({ url, viewer }: Pick<Screen, "url" | "viewer">): { wha
   return tag === viewer.tag && what ? { what, about: about.join(".") } : undefined;
 }
 
+/**
+ * Tells the screen of a page the words that were looked for, where the search has led there: the page opens at them, once.
+ * No other address on that screen takes them along, and the address in the browser loses them (ui/frame/turn.browser.ts).
+ */
+const FOUND = "find";
+
+/** The address of something that was found with these words. */
+export const addressOfFound = (path: string, words: string): string =>
+  words ? `${path}?${new URLSearchParams({ [FOUND]: words })}` : path;
+
+/** The words that were looked for by whoever has come here from the search. */
+export const wordsFound = ({ url }: Pick<Screen, "url">): string | undefined =>
+  url.searchParams.get(FOUND)?.slice(0, 200) || undefined;
+
 /** The address that they are at with some words of its query changed; null and "" take one away. */
 export function addressWith(url: URL, changes: Changes): string {
   const query = new URLSearchParams(url.search);
-  query.delete(DID);
+  for (const once of [DID, FOUND]) query.delete(once);
   for (const [name, value] of Object.entries(changes)) {
     if (value === null || value === undefined || value === "") query.delete(name);
     else query.set(name, String(value));

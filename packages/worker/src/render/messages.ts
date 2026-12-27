@@ -89,6 +89,8 @@ export type ToFrame =
    */
   | { type: "artifact:card"; id?: string | undefined; room?: number; below?: boolean; keys?: boolean }
   | { type: "artifact:hash"; hash: string }
+  /** The reader has looked for these words, and comes to the page for them: it shows where they are, once. */
+  | { type: "artifact:find"; words: string[] }
   /** The screen keeps the reader's place in this page, and they were here the last time. */
   | { type: "artifact:spot"; y?: number | undefined }
   | { type: "artifact:carry-off"; off: boolean }

@@ -44,7 +44,9 @@ describe("the screen of the search", () => {
     expect(wordsOf(found)).toContain("Map of the harbour Harbor Where the seven buoys lie, and the pier.");
     expect(marked(found)).toEqual(["seven", "seven", "seven"]);
     expect(linkTo(found, "Ha Paint the buoys")).toBe("/issues/HAR-1");
-    expect(linkTo(found, "Ha Map of the harbour")).toBe(`/a/${map}`);
+    // A page opens at the words that were looked for: its address says them.
+    expect(linkTo(found, "Ha Map of the harbour")).toBe(`/a/${map}?find=seven`);
+    expect(linkTo(await find(" the  Seven"), "Ha Map of the harbour")).toBe(`/a/${map}?find=the+Seven`);
     expect(found).toMatch(/<input type="search" name="q" value="seven"/);
     expect((await see("/search?q=seven")).html).toContain("<title>seven – Search – ");
   });

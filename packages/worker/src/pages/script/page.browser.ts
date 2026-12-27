@@ -8,6 +8,7 @@ import type { Lang } from "../../ui/lang.ts";
 import { draftAt } from "../editor/drafts.browser.ts";
 import { layPapers } from "../papers/papers.browser.ts";
 import { fillIn } from "./filling.browser.ts";
+import { leadToFound } from "./found.browser.ts";
 import "./mentions.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
@@ -27,7 +28,7 @@ function offerNewer(stage: Stage): void {
   });
 }
 
-const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys];
+const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys, leadToFound];
 
 /** Whoever has begun to write in the page, and not saved that, goes on there. */
 function sayBegun(): void {

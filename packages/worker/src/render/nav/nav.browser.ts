@@ -8,6 +8,7 @@
 import { tell } from "../frame/line.browser.ts";
 import { passKeysOn, tellOfTouches } from "../frame/touch.browser.ts";
 import { letLinksBeCarried } from "./carry.browser.ts";
+import { showFound } from "./found.browser.ts";
 import { leadLinks, openLinks, token } from "./links.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
@@ -22,6 +23,7 @@ if (isInFrame && !IS_PUBLIC) {
   tellOfTouches();
   passKeysOn();
   markPassages();
+  showFound();
 } else {
   leadLinks(isInFrame);
 }

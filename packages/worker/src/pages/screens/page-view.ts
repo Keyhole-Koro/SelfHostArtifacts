@@ -4,7 +4,7 @@ import type { Beside, DockPlace, Panes, Step } from "../../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { form, newsCount, time, toast } from "../../ui/parts.ts";
-import { addressAfter, justDone } from "../../ui/screen.ts";
+import { addressAfter, justDone, wordsFound } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { sameWords } from "../comments.ts";
 import { PAGE_WORDS } from "../page-words.ts";
@@ -78,6 +78,7 @@ function opened(shown: PageShown, src: string, card: Piece): Html {
     "data-fill": isLatest && version.entry.endsWith(".md") && may.change,
     "data-say": may.join,
     "data-quotes": JSON.stringify(passages(shown)),
+    "data-find": wordsFound(screen),
     "data-engine": PIP_SCRIPT.url,
   };
   return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}${may.join && newCard(shown)}${comingCard(shown)}${card}`;

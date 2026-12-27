@@ -73,7 +73,7 @@ function offBy({ element, into, at }: Held): number | undefined {
 }
 
 /** What scrolls the element: a box of the page, or the window. */
-function scrollerOf(element: Element): Element | Window {
+export function scrollerOf(element: Element): Element | Window {
   for (let box = element.parentElement; box && !isAll(box); box = box.parentElement)
     if (box.scrollHeight > box.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(box).overflowY)) return box;
   return window;

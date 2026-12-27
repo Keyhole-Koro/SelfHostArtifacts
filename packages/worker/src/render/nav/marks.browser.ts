@@ -44,7 +44,7 @@ const ENDS = /[.,;:!?。、．，！？،؛؟)\]）」』”’]/;
 const LETTER = /[0-9A-Za-z\u00c0-\u024f]/;
 
 /** A text node, and where what a reader sees of it stands in the line. */
-interface Piece {
+export interface Piece {
   node: Text;
   start: number;
   length: number;
@@ -53,14 +53,14 @@ interface Piece {
 }
 
 /** The text of the page in one line. */
-interface Line {
+export interface Line {
   text: string;
   pieces: Piece[];
 }
 
 const BLANK = /\s/;
 
-function read(): Line {
+export function read(): Line {
   const pieces: Piece[] = [];
   let text = "";
   let blank = true;
@@ -92,7 +92,7 @@ function read(): Line {
 }
 
 /** Where in its node the letter is that stands at `index` of the line. */
-function offsetOf({ node, start, lead }: Piece, index: number): number {
+export function offsetOf({ node, start, lead }: Piece, index: number): number {
   let [at, blank] = [start, lead];
   for (let offset = 0; offset < node.length; offset++) {
     const isBlank = BLANK.test(node.data[offset]!);

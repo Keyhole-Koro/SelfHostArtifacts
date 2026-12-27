@@ -11,7 +11,7 @@ import type { RailProject } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { projectSign } from "../../ui/looks.ts";
 import { findField, more, row, time, title } from "../../ui/parts.ts";
-import type { Screen } from "../../ui/screen.ts";
+import { addressOfFound, type Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { excerptAt, type HybridHit, MARK_END, MARK_START, search, splitLabels, wordsOf } from "../search.ts";
 import { SEARCH_WORDS } from "../search-words.ts";
@@ -100,7 +100,8 @@ function drawFound({ pages, issues }: Found, words: string, screen: Screen, proj
   );
   const rowsOfPages = pages.map((page) =>
     row({
-      href: `/a/${page.id}`,
+      // What was found by its words opens at them. What means the same may not have one of them.
+      href: addressOfFound(`/a/${page.id}`, page.match === "meaning" ? "" : splitLabels(words).rest),
       title: page.title,
       sign: projectSign(projects, page.project),
       under: [page.project, page.match === "meaning" && t.meaning],

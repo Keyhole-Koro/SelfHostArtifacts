@@ -106,6 +106,11 @@ describe("the screen of a page", () => {
     expect(html).toMatch(
       new RegExp(`href="/a/${voyage}\\?about=1" data-panel aria-label="This page" aria-expanded="false"`),
     );
+    // Whoever comes from the search is told the words once: no address on the screen takes them along.
+    const found = (await see(`/a/${voyage}?find=the+voyage`)).html;
+    expect(stage(found)).toContain('data-find="the voyage"');
+    expect(found).not.toMatch(/href="[^"]*find=/);
+    expect(stage(html)).not.toContain("data-find");
   });
 
   it("has the pages on the way to it and around it at the left, where that says nothing of pages yet", async () => {
