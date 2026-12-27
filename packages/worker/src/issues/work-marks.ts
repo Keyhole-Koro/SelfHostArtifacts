@@ -21,21 +21,24 @@ const standing = ({ state, stale }: IssueWork): string => (stale ? "stale" : sta
 /**
  * What a row says of the conversations on its issue: the one that needs the reader most, which is the first, and how many
  * others there are. It is no link, as the row is one.
+ *
+ * Of one that has gone silent it says so after the computer's name, apart by a dot. On a card there is no room for both in
+ * a line: what is said goes under the name then, as a whole (`.said`), and the dot is not seen there (issue.css).
  */
 export function workMark(work: readonly IssueWork[], { lang, clock }: Words): Piece {
   const [first, ...others] = work;
   if (!first) return null;
   const t = WORK_WORDS[lang];
+  const light = html`<i aria-hidden="true"></i>`;
+  // The number stays with the last word of the mark: alone on a line it would say nothing.
+  const more = others.length > 0 && html`\u00a0<span class="n">${t.more(others.length)}</span>`;
   const says = first.stale
-    ? t.silent(first.computer, time(first.updated_at, clock))
-    : t.mark[first.state](first.computer);
+    ? html`<span class="who">${light}${first.computer}</span><span class="said"><span class="dot"> · </span>${t.silent(time(first.updated_at, clock))}${more}</span>`
+    : html`${light}${t.mark[first.state](first.computer)}${more}`;
   const all =
     others.length > 0 &&
     work.map((one) => (one.stale ? t.saysSilent(one.computer) : t.says[one.state](one.computer))).join("\n");
-  return html`<span class="at-work ${standing(first)}"${attributes({ title: all })}><i aria-hidden="true"></i>${says}${
-    // The number stays with the last word of the mark: alone on a line it would say nothing.
-    others.length > 0 && html`\u00a0<span class="n">${t.more(others.length)}</span>`
-  }</span>`;
+  return html`<span class="at-work ${standing(first)}"${attributes({ title: all })}>${says}</span>`;
 }
 
 /**

@@ -18,8 +18,8 @@ export const WORK_WORDS = inLanguages({
       working: (computer: string): Html => html`${heard("Working on ")}${computer}`,
       idle: (computer: string): Html => html`${heard("Idle on ")}${computer}`,
     } satisfies Record<WorkState, (computer: string) => Html>,
-    /** Nothing was heard of it for long: nobody knows how it stands. `since` is the time. */
-    silent: (computer: string, since: Html): Html => html`${computer} · no word since ${since}`,
+    /** Nothing was heard of it for long: nobody knows how it stands. It stands after the computer's name; `since` is the time. */
+    silent: (since: Html): Html => html`no word since ${since}`,
     more: (n: number): Html => html`+${n}${heard(" more")}`,
     /** The same in a sentence, for whoever points at a mark that stands for several. */
     says: {
@@ -53,7 +53,7 @@ export const WORK_WORDS = inLanguages({
       working: (computer) => html`${computer}${heard(" で作業中")}`,
       idle: (computer) => html`${computer}${heard(" に置いたまま")}`,
     },
-    silent: (computer, since) => html`${computer} · ${since}から知らせがない`,
+    silent: (since) => html`${since}から知らせがない`,
     more: (n) => html`+${n}${heard("件")}`,
     says: {
       asking: (computer) => `${computer} が質問中`,

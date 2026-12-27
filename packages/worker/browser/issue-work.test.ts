@@ -1,9 +1,10 @@
 /** The conversations that work on issues, as a screen that stays open follows them, and as the keys reach them. */
 import { beforeAll, describe, it } from "@rolltop/testing";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { createDevice, signedJson, type TestDevice } from "../test/support/helpers.ts";
-import { answered, comeBack, expect, open, PHONE } from "./browser.ts";
-import { beside, centre, right, send } from "./project.ts";
+import { env } from "../test/support/runtime.ts";
+import { answered, comeBack, DESK, expect, open, PHONE } from "./browser.ts";
+import { beside, centre, right, send, UPRIGHT } from "./project.ts";
 import { agent, issue, type Person, person } from "./seed.ts";
 
 const DECK = "https://deck.example.com";
@@ -11,10 +12,11 @@ let mika: Person;
 let sam: Person;
 let laptop: TestDevice;
 let desk: TestDevice;
+let tower: TestDevice;
 
 beforeAll(async () => {
   [mika, sam] = [await person("Mika", "root"), await person("Sam")];
-  [laptop, desk] = [await agent(), await createDevice("desk")];
+  [laptop, desk, tower] = [await agent(), await createDevice("desk"), await createDevice("tower")];
 });
 
 /** A computer tells of a conversation on an issue. */
@@ -195,6 +197,61 @@ describe("the issues of all projects", () => {
       await expect(row(page, "Clear the sluice").locator(".at-work")).toHaveClass(/working/);
       expect(await light(row(page, "Clear the sluice")), path).toBe(colour);
       await tell(sluice, { session: "claude:sluice", state: "asking" });
+    }
+  });
+});
+
+describe("a conversation that has gone silent", () => {
+  it("says so after the computer's name in a row, and under it on a card, in one piece and with no dot left over", async () => {
+    const at = { project: "Mooring", key: "MOO" };
+    const hawser = await issue("Splice the hawser", { ...at, state: "backlog" });
+    await tell(hawser, { session: "claude:hawser", state: "asking" }, tower);
+    await env.DB.prepare("update issue_work set heard_at = ? where session = 'claude:hawser'")
+      .bind(new Date(Date.now() - 20 * 36e5).toISOString())
+      .run();
+    for (const [locale, says] of [
+      ["en-US", /^\s*· no word since (yesterday|[\d:]+)$/],
+      ["ja-JP", /^\s*· (昨日|[\d:]+)から知らせがない$/],
+    ] as const) {
+      /** Where the name, the dot and what is said stand in the mark, and how many lines that is said in. */
+      const pieces = async (path: string, screen: object = DESK) => {
+        const page = await open(path, mika, { ...screen, locale });
+        const mark = row(page, "Splice the hawser").locator(".at-work");
+        await expect(mark).toHaveText(/^tower · /);
+        const said = mark.locator("span", { hasText: says });
+        await expect(said).toHaveCount(1);
+        // The boxes of a piece that is broken begin at more than one height.
+        const tops = await said.evaluate((one) => [...one.getClientRects()].map((box) => Math.round(box.top)));
+        const box = async (of: Locator) => (await of.boundingBox())!;
+        return {
+          lines: new Set(tops).size,
+          whole: await box(mark),
+          name: await box(mark.getByText("tower")),
+          dot: await box(mark.getByText("·", { exact: true })),
+          said: await box(said),
+          card: await box(row(page, "Splice the hawser")),
+          // What lies before the edge of the mark is cut off.
+          cut: await mark.evaluate((one) => getComputedStyle(one).overflowX),
+        };
+      };
+      // A row has room for all of it in a line: the dot stands between the name and what is said.
+      const inRow = await pieces("/p/Mooring/issues");
+      expect(inRow.lines, locale).toBe(1);
+      expect(Math.abs(inRow.said.y - inRow.name.y), locale).toBeLessThan(4);
+      expect(inRow.dot.x, locale).toBeGreaterThanOrEqual(inRow.name.x + inRow.name.width - 0.5);
+      expect(inRow.dot.x, locale).toBeGreaterThanOrEqual(inRow.whole.x);
+      // A card has not: what is said stands under the name, at its edge, and the dot before that edge is not drawn.
+      const onCard = await pieces("/p/Mooring/issues?as=board");
+      expect(onCard.lines, locale).toBe(1);
+      expect(onCard.said.y, locale).toBeGreaterThanOrEqual(onCard.name.y + onCard.name.height - 4);
+      expect(onCard.dot.x + onCard.dot.width, locale).toBeLessThanOrEqual(onCard.whole.x + 0.5);
+      expect(onCard.cut, locale).toBe("clip");
+      // Among the cards of all projects on a tablet a line is too short for it: there it is broken, and stays on the card.
+      const narrow = await pieces("/issues?as=board", UPRIGHT);
+      expect(narrow.said.y, locale).toBeGreaterThanOrEqual(narrow.name.y + narrow.name.height - 4);
+      expect(narrow.dot.x + narrow.dot.width, locale).toBeLessThanOrEqual(narrow.whole.x + 0.5);
+      for (const { said, card } of [onCard, narrow])
+        expect(said.x + said.width, locale).toBeLessThanOrEqual(card.x + card.width - 8);
     }
   });
 });

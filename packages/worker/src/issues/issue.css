@@ -389,7 +389,7 @@ small:has(> .marks:empty:only-child) {
   position: relative;
   color: var(--ink-2);
 }
-.at-work > i {
+.at-work i {
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -405,15 +405,37 @@ small:has(> .marks:empty:only-child) {
 .at-work.waiting {
   color: var(--ink);
 }
-.at-work.working > i {
+.at-work.working i {
   background: var(--p);
 }
-.at-work:is(.idle, .stale) > i {
+.at-work:is(.idle, .stale) i {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--ink-3);
 }
-.at-work > .n {
+.at-work .n {
   color: var(--ink-2);
+}
+/* What a mark says after the computer's name, apart by a dot, goes under the name as a whole where there is no room
+   beside it, and is broken only where a line of its own is too short for it. The dot stands in the room before the
+   words, which lies before the edge then, and is cut off. */
+.at-work:has(> .said) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  overflow: clip;
+}
+.at-work > .who {
+  margin-right: 1em;
+}
+.at-work > .said {
+  margin-left: -1em;
+  padding-left: 1em;
+}
+.at-work .dot {
+  display: inline-block;
+  width: 1em;
+  margin-left: -1em;
+  text-align: center;
 }
 /* In a table it stands under the title, which keeps its place beside the sign and the room that it has without a mark:
    by its own width it would go to a line of its own as soon as the cell may wrap. */
