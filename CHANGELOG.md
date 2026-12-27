@@ -59,6 +59,19 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
   Notifications and the list of what happened lead to that card. All comments are still beside the page. Words that
   stand more than once in a page are marked where you selected them.
+- **Issues, as a list or a board**, in the project's own screen.
+  - A project opens as the board again where you chose the board last, in that browser, until you choose the list.
+  - A card that you carried is pale until the site has it, and the numbers of the columns are right at once. If you go
+    on to another issue or another screen meanwhile, "… is now in … · Undo" is said there, and Undo leaves you there.
+    A card whose move you undo comes into sight again in a long column.
+  - Without a mouse: Enter opens an issue beside the list, the next Tab leads into it, and Tab at its end leads on
+    to the next row. Shift+Tab goes the same way back.
+  - Labels that you tick in a menu are saved when the menu closes, in issues and in pages. Escape gives them up.
+  - After the last question is answered, the list says "Nothing waits for your answer." and leads on to the open
+    issues.
+  - "Link an issue" offers "Related to" first, and a key that does not exist is corrected in its field.
+  - "c" begins the next issue from the screen of an issue too, in the same project.
+  - On a phone, the sheet of an issue is pulled down by its title too, not only by the small grip.
 - Answers and undoing take the place of "Are you sure?".
 
 ### Better
