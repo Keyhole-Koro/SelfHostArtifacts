@@ -167,7 +167,8 @@ export async function removePasskey(work: Work, viewer: Viewer, id: string): Pro
     return;
   }
   // It was not there any more, which is as well, or nothing else would let them in.
-  if ((await listPasskeys(work.db, viewer.userId)).some((passkey) => passkey.id === id))
+  const left = await listPasskeys(work.db, viewer.userId);
+  if (left.length <= 1 || left.some((passkey) => passkey.id === id))
     throw new Refusal(400, "last_passkey", "Add another passkey before removing your last one.");
 }
 
