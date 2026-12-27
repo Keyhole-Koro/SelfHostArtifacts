@@ -82,6 +82,10 @@
   color: var(--shu);
   font-weight: 600;
 }
+/* On the darker ground of the row that is open, the red is as easy to read as on the paper. */
+:is(.row[aria-current], .row:active, tr[aria-selected="true"]) .yours {
+  color: color-mix(in srgb, var(--shu) 86%, var(--ink));
+}
 
 /* ---- Tables ---- */
 .tablebox {
