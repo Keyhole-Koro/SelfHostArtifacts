@@ -555,6 +555,10 @@ td .cell {
 .detail .over .tool {
   margin: -9px -12px -9px auto;
 }
+/* Tab leads here from the row: the ring stays within the button, clear of the title below it. */
+.detail .over .stands > summary:focus-visible {
+  outline-offset: -3px;
+}
 .right .detail > h2 {
   font-size: var(--t4);
   line-height: 1.45;
