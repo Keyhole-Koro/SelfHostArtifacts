@@ -106,8 +106,10 @@
 .row:active {
   background: var(--fill-2);
 }
+/* What is open or shown, by a ground that is darker than that of the row under the pointer: one reads down a list with
+   the pointer on one row and another one open. */
 .row[aria-current] {
-  background: var(--fill);
+  background: var(--fill-2);
 }
 .row .t {
   flex: 1;

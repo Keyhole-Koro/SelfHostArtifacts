@@ -1,5 +1,6 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
 import { beforeAll, describe, it } from "@rolltop/testing";
+import type { FrontStep } from "@rolltop/shared";
 import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, DESK, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
@@ -29,6 +30,17 @@ const lightness = (it: Locator): Promise<number> =>
   it.evaluate((element) => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
     for (const drawn of [document.body, element]) {
+      canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
+      canvas.fillRect(0, 0, 1, 1);
+    }
+    return canvas.getImageData(0, 0, 1, 1).data[0] as number;
+  });
+
+/** The same for what lies on the sheet of the centre. */
+const lightnessOnSheet = (it: Locator): Promise<number> =>
+  it.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const drawn of [document.body, element.closest("main")!, element]) {
       canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
       canvas.fillRect(0, 0, 1, 1);
     }
@@ -383,6 +395,36 @@ describe("the page that is open, in the left pane", () => {
     // And by its letters, for whoever does not tell two greys apart.
     await expect(shown.locator(".w")).toHaveCSS("font-weight", "600");
     await expect(pointed.locator(".w")).toHaveCSS("font-weight", "400");
+  });
+});
+
+describe("the issue that is open beside a list", () => {
+  it("is marked more than the row that the pointer is on, in a list and in a table, by day and by night", async () => {
+    await project("Tarn", "TAR");
+    const table: FrontStep = {
+      put: { id: "all", show: "list", of: "issues", as: "table", fields: ["title", "state"] },
+      in: "centre",
+    };
+    await change("Tarn", 0, [table], asked);
+    for (const [address, role] of [
+      ["/p/Tarn/issues?open=TAR-1", "link"],
+      ["/p/Tarn?open=TAR-1", "row"],
+    ] as const) {
+      const page = await open(address, mika);
+      await expect(beside(page, "TAR-1")).toBeVisible();
+      const row = (title: string) => centre(page).getByRole(role, { name: title });
+      const ground = (title: string) => (role === "row" ? row(title).getByRole("cell").first() : row(title));
+      await row("Paint the pier").hover();
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        const [sheet, open, under] = (await Promise.all(
+          [centre(page), ground("Repair the crane"), ground("Paint the pier")].map(lightnessOnSheet),
+        )) as [number, number, number];
+        const said = `${role}, ${colorScheme}`;
+        expect(Math.abs(under - sheet), `${said}: one sees where the pointer is`).toBeGreaterThan(5);
+        expect(Math.abs(open - sheet) - Math.abs(under - sheet), `${said}: the open issue`).toBeGreaterThan(5);
+      }
+    }
   });
 });
 
