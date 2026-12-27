@@ -627,7 +627,7 @@ form[aria-busy="true"] {
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .proj:not(.stays-left) > .left:not(:target, .open),
+  .proj:where(:not(.stays-left)) > .left:not(:target, .open),
   .right:not(.chosen),
   .proj:is(.stays-left, :has(> .left:is(:target, .open))) > .right,
   .has-panel > :is(.left, .right),
