@@ -243,6 +243,27 @@ describe("the page beside its files", () => {
     await expect(page).toHaveURL(`${boat}/edit`);
   });
 
+  it("closes the menu of the files when it is pressed, on its words or beside them", async () => {
+    const boat = await published("Boat", `<h1>Boat</h1>\n<p>It has a red sail.</p>\n<div style="height:300px"></div>`, {
+      files: { "tide.html": "<p>High at noon.</p>" },
+    });
+    const page = await edit(boat);
+    const menu = tools(page).locator("details").first();
+    await expect(preview(page).getByRole("heading", { name: "Boat" })).toBeVisible();
+    for (const press of [
+      () => preview(page).getByText("It has a red sail.").click(),
+      () =>
+        preview(page)
+          .locator("div")
+          .click({ position: { x: 40, y: 200 } }),
+    ]) {
+      await tools(page).locator("summary").click();
+      await expect(menu).toHaveAttribute("open", "");
+      await press();
+      await expect(menu).not.toHaveAttribute("open");
+    }
+  });
+
   it("cannot say by itself that somebody has pressed something in it", async () => {
     const pressed = `{ type: "artifact:pressed", words: "Boat", at: 0, before: 0 }`;
     const words = `<h1>Boat</h1>\n<p>Tide</p>\n<ul></ul>\n<script>setInterval(() => {

@@ -50,7 +50,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **A press does what you pressed.** The second press of a double click or a double tap is not taken by what the first
   one has brought to that spot: not by another screen, not by "Undo" where "Drop it" was under a page, and not by the
   "Settle" of the thread that has moved up, and on a phone not by a row of the Menu's sheet that came up under the
-  thumb. A press beside an open menu only closes the menu. What the pointer rests on stays in its
+  thumb. A press beside an open menu only closes the menu, also a press into the page beside its code in the editor
+  of an HTML page, where the menu of the files stayed open. What the pointer rests on stays in its
   place when the screen follows what agents do. The line with "Undo" stays while the pointer is on it. And when you are
   signed out, a change of state no longer says that what you wrote is kept.
 - **What is said at the lower edge stays its time.** After Back out of the editor, the line that says what became of
