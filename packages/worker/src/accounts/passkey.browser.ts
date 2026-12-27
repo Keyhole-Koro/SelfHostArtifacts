@@ -95,6 +95,13 @@ function whatWentWrong({ name, message }: Error, login: boolean): string {
   return message;
 }
 
+/** Whether anything answers at the host of an address. What it says no other origin gets to see. */
+const isThere = (address: string): Promise<boolean> =>
+  fetch(new URL("/health", address), { mode: "no-cors", credentials: "omit", signal: AbortSignal.timeout(8000) }).then(
+    () => true,
+    () => false,
+  );
+
 on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
   event.preventDefault();
   const { passkey, options = "", verify = "", instead } = form.dataset;
@@ -112,9 +119,13 @@ on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
     if (!window.PublicKeyCredential) throw new Error(t.unknownHere);
     goTo(await (login ? signIn(options, verify) : register(options, verify, name)));
   } catch (error) {
-    // This browser uses no passkeys of a former host here. They can be used there.
-    if (instead && (error as Error).name === "SecurityError") return goTo({ next: instead });
-    said.textContent = whatWentWrong(error as Error, login);
+    let why = error as Error;
+    if (instead && why.name === "SecurityError") {
+      // This browser uses no passkeys of a former host here. They can be used there.
+      if (await isThere(instead)) return goTo({ next: instead });
+      why = new Error(t.silent(new URL(instead).host));
+    }
+    said.textContent = whatWentWrong(why, login);
     setBusy(false);
     button.focus(); // which it has lost
     // Perhaps they have none on this device. How to get one stands below.

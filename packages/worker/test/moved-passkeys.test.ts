@@ -58,6 +58,7 @@ const HERE = "/auth/passkey-here?next=";
 
 beforeEach(async () => {
   env.FORMER_HOSTS = FORMER;
+  env.NEXT_HOST = "";
   env.DEV_LOGIN = "";
   await env.DB.prepare("delete from users").run();
 });
@@ -122,6 +123,7 @@ describe("the screen for signing in", () => {
     const forms = [...html.matchAll(/<form [^>]*data-passkey[\s\S]*?<\/form>/g)].map(([form]) => form);
     return {
       html,
+      csp: res.headers.get("content-security-policy"),
       buttons: forms.map((form) => wordsOf(`>${form}`)),
       asks: forms.map((form) => /data-options="([^"]*)"/.exec(form)![1]!),
       first: forms.map((form) => form.includes("autofocus")),
@@ -142,6 +144,7 @@ describe("the screen for signing in", () => {
     );
     env.FORMER_HOSTS = "";
     const without = await screen();
+    expect(without.csp).not.toContain("connect-src");
     expect(without.buttons).toEqual(buttons);
     expect(without.html).not.toContain("/auth/former");
   });
@@ -151,6 +154,8 @@ describe("the screen for signing in", () => {
     const before = await screen();
     expect(before.buttons).toEqual([OF_FORMER, OF_PRESENT]);
     expect(before.first).toEqual([true, false]);
+    // It may ask whether that host is there, before it leads there.
+    expect(before.csp).toContain(`connect-src 'self' ${BEFORE};`);
     expect(before.asks).toEqual([`${LOGIN}?of=${FORMER}`, LOGIN]);
     expect(before.instead).toEqual([`${BEFORE}/auth/former?next=%2Fa%2Fx`, undefined]);
     expect(wordsOf(before.html)).toContain(
@@ -202,6 +207,25 @@ describe("the screen for signing in", () => {
     }
     expect(wordsOf(await (await ask("/auth/logout", "same-origin")).text())).toContain("Signed out");
     expect(signsIn(await ask(pathname, "same-origin"))).toBe(true);
+  });
+
+  it("is as before while the site is only about to move: nobody can have a passkey of that host yet", async () => {
+    await someone("Alex", null, "root");
+    env.FORMER_HOSTS = "";
+    const without = await screen();
+    env.NEXT_HOST = "next.example.com";
+    const about = await screen();
+    const plain = (html: string) => html.replaceAll(/nonce="[^"]*"/g, "");
+    expect(plain(about.html)).toBe(plain(without.html));
+    // It leads here already, and programs hear of it.
+    const there = await SELF.fetch("https://next.example.com/a/x", { redirect: "manual" });
+    expect([there.status, there.headers.get("location")]).toEqual([302, `${ORIGIN}/a/x`]);
+    const api = await SELF.fetch(`${ORIGIN}/api/v1/artifacts`);
+    expect(api.headers.get("x-rolltop-hosts")).toBe("localhost:8787, next.example.com");
+    expect((await post(ORIGIN, `${LOGIN}?of=next.example.com`, {})).status).toBe(400);
+    env.FORMER_HOSTS = FORMER;
+    expect((await screen()).buttons).toEqual([OF_FORMER, OF_PRESENT]);
+    expect((await screen()).html).not.toContain("next.example.com");
   });
 
   it("has one for each of several former hosts", async () => {

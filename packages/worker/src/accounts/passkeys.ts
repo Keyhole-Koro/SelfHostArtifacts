@@ -56,7 +56,7 @@ export async function registrationOptions(
   { db, config }: Work,
   user: { id: string; name: string },
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
-  const hasMoved = config.origins.length > 1;
+  const hasMoved = config.signInOrigins.length > 1;
   const known = (await listPasskeys(db, user.id)).filter(({ rp_id }) => !hasMoved || rp_id === config.rpId);
   return generateRegistrationOptions({
     rpName: "Rolltop",
@@ -106,7 +106,9 @@ export async function authenticationOptions(
   { config }: Work,
   host?: string,
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
-  const of = [config.origin, ...(isFormer(config) ? [] : config.origins)].find((one) => new URL(one).host === host);
+  const of = [config.origin, ...(isFormer(config) ? [] : config.signInOrigins)].find(
+    (one) => new URL(one).host === host,
+  );
   if (host !== undefined && !of) throw new Refusal(400, "unknown_host", "This site has no such address.");
   return generateAuthenticationOptions({
     rpID: atOrigin(config, of ?? config.origin).rpId,

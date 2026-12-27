@@ -135,6 +135,7 @@ const answersBrowser =
 export function siteAt(host: string, former = "", scheme = "http"): void {
   env.APP_HOST = host;
   env.FORMER_HOSTS = former;
+  env.NEXT_HOST = "";
   ORIGIN = `${scheme}://${host}`;
 }
 

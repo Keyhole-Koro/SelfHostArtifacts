@@ -5,6 +5,7 @@ type Vars = {
   [K in
     | "APP_HOST"
     | "FORMER_HOSTS"
+    | "NEXT_HOST"
     | "DEV_LOGIN"
     | "KEEP_VERSIONS"
     | "TRASH_DAYS"
@@ -60,6 +61,7 @@ describe("loadConfig", () => {
       host: "rolltop.example.com",
       origin: "https://rolltop.example.com",
       origins: ["https://rolltop.example.com"],
+      signInOrigins: ["https://rolltop.example.com"],
       rpId: "rolltop.example.com",
       keepVersions: 0,
       trashDays: 30,
@@ -111,6 +113,23 @@ describe("loadConfig", () => {
       "http://127.0.0.1:8787",
       "https://pages.example.com",
     ]);
+  });
+
+  it("knows the address that the site is about to have, where nobody can have signed in yet", () => {
+    const hosts = {
+      APP_HOST: "pages.example.com",
+      FORMER_HOSTS: "old.example.com",
+      NEXT_HOST: " Rolltop.example.com ",
+    };
+    const signIn = ["https://pages.example.com", "https://old.example.com"];
+    expect(config(hosts)).toMatchObject({ origins: [...signIn, "https://rolltop.example.com"], signInOrigins: signIn });
+    expect(config({ NEXT_HOST: " " }).origins).toEqual(["https://rolltop.example.com"]);
+    for (const wrong of ["https://a.example.com", "a.example.com:443", "a.example.com, b.example.com"])
+      expect(() => config({ NEXT_HOST: wrong }), wrong).toThrow(
+        `NEXT_HOST must be a host name such as "rolltop.example.com", got "${wrong}"`,
+      );
+    for (const taken of ["pages.example.com", "OLD.example.com"])
+      expect(() => config({ ...hosts, NEXT_HOST: taken }), taken).toThrow("NEXT_HOST names a host that the site has");
   });
 
   it("refuses a former address that is no host name, or is the present one", () => {

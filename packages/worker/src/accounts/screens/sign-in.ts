@@ -119,7 +119,8 @@ auth.get("/login", async (c) => {
   const looking = viewer?.sessionKind === "device";
   // Most readers of a public page have nothing to sign in with: for them the button is there, and no more. For all others
   // it is what the screen is for, and has the keys.
-  const { says, forms, elsewhere } = await passkeyButtons(work, visit, next, fromPublic);
+  const { says, forms, elsewhere, reaches } = await passkeyButtons(work, visit, next, fromPublic);
+  c.set("reaches", reaches);
   const why = fromPublic
     ? html`<p>${title(t.ledInside)}</p><p class="soft">${title(t.ifAccount)}</p>`
     : looking && html`<p>${title(t.onlyLooking)}</p>`;

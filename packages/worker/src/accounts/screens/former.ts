@@ -32,6 +32,8 @@ export interface PasskeyButtons {
   forms: Piece;
   /** The ways to the former hosts, for whoever has pressed them in vain. */
   elsewhere: Piece;
+  /** The former hosts that have a button: before the script leads to one, it asks whether that is there. */
+  reaches: readonly string[];
 }
 
 /**
@@ -45,7 +47,7 @@ export async function passkeyButtons(
   isQuiet: boolean,
 ): Promise<PasskeyButtons> {
   const t = COMING_IN[lang];
-  const [, ...former] = config.origins;
+  const [, ...former] = config.signInOrigins;
   const there = former.length ? await passkeyHosts(db) : [];
   const has = former.filter((origin) =>
     there.some(({ rp_id }) => rp_id === null || rp_id === atOrigin(config, origin).rpId),
@@ -71,6 +73,7 @@ export async function passkeyButtons(
       (origin) =>
         html`<p>${title(t.ifMadeAt(hostOf(origin)))}<br><a href="${formerLogin(origin, next)}" data-part>${t.signInAt(hostOf(origin))}</a></p>`,
     ),
+    reaches: has,
   };
 }
 
@@ -79,7 +82,7 @@ const presentRpId = (config: Config): string => atOrigin(config, config.origins[
 
 /** Where somebody goes on to who has signed in with this passkey: `next`, or first to what they are told once. */
 export async function goingOnTo({ db, config }: Work, passkey: PasskeyRow, next: string): Promise<string> {
-  if (config.origins.length === 1 || passkey.told_for === presentRpId(config)) return next;
+  if (config.signInOrigins.length === 1 || passkey.told_for === presentRpId(config)) return next;
   return (await usesFormer({ db, config }, passkey.user_id))
     ? `/auth/passkey-here?next=${encodeURIComponent(next)}`
     : next;
@@ -87,7 +90,7 @@ export async function goingOnTo({ db, config }: Work, passkey: PasskeyRow, next:
 
 /** The former host whose passkey somebody has used last, while they have none of the present host. */
 async function usesFormer({ db, config }: Pick<Work, "db" | "config">, userId: string): Promise<string | undefined> {
-  const [, ...former] = config.origins;
+  const [, ...former] = config.signInOrigins;
   const theirs = await listPasskeys(db, userId);
   if (theirs.some(({ rp_id }) => rp_id === presentRpId(config))) return undefined;
   const [last] = theirs
@@ -101,7 +104,7 @@ export const formerScreens = new Hono<AppEnv>();
 
 formerScreens.get("/former", (c, goOn) => {
   const { config } = c.var;
-  if (config.origins.length === 1) return goOn();
+  if (config.signInOrigins.length === 1) return goOn();
   const next = safeNext(c.req.query("next"), config.origin);
   if (!isFormer(config)) return c.redirect(signInAddress(next));
   const visit = visitOf(c);
@@ -118,7 +121,7 @@ formerScreens.get("/former", (c, goOn) => {
 
 formerScreens.get("/passkey-here", passkeyed, async (c) => {
   const { work, viewer, config } = c.var;
-  if (config.origins.length === 1) return c.notFound();
+  if (config.signInOrigins.length === 1) return c.notFound();
   const next = safeNext(c.req.query("next"), config.origin);
   const isTold = (await listPasskeys(work.db, viewer.userId)).every(({ told_for }) => told_for === config.rpId);
   const host = isTold ? undefined : await usesFormer(work, viewer.userId);

@@ -18,6 +18,7 @@ TRASH_DAYS = "30"
 # Where the site was before, if it has moved: host names, separated by commas. Each needs a route of its own to this Worker.
 # They lead to APP_HOST, and passkeys, computers and webhooks of theirs go on working.
 # FORMER_HOSTS = "pages.example.com"
+# `pnpm run deploy` adds NEXT_HOST while it moves the site: that host leads to APP_HOST before the two change places.
 # Skips sign-in and signs in as the owner. Refused unless APP_HOST is localhost.
 DEV_LOGIN = "true"
 

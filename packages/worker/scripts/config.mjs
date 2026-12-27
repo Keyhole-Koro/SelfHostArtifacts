@@ -46,13 +46,15 @@ function check(name, value, pattern) {
   return value;
 }
 
-/** `former` are the hosts that lead to `host`: where the site was before, or is about to be (move.mjs). */
-export function renderConfig({ host, former = [], keep = "0", trash = "30", dbId }) {
+/** Others lead to `host` too: `former`, where the site was before, and `next`, where it is about to be (move.mjs). */
+export function renderConfig({ host, former = [], next, keep = "0", trash = "30", dbId }) {
   if (!isHost(host)) throw new Error(`APP_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
   const wrong = former.find((name) => !isHost(name));
   if (wrong !== undefined)
     throw new Error(`FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`);
   if (former.includes(host)) throw new Error(`FORMER_HOSTS names the present host itself (APP_HOST): "${host}"`);
+  if (next && (!isHost(next) || [host, ...former].includes(next)))
+    throw new Error(`NEXT_HOST must be another host name, got "${next}"`);
   check("KEEP_VERSIONS", keep, /^\d+$/);
   check("TRASH_DAYS", trash, /^\d+$/);
   check("D1 database id", dbId, /^[0-9a-f-]{36}$|^<.*>$/);
@@ -60,14 +62,19 @@ export function renderConfig({ host, former = [], keep = "0", trash = "30", dbId
     .replace(/^APP_HOST = .*$/m, `APP_HOST = "${host}"`)
     .replace(/^KEEP_VERSIONS = .*$/m, `KEEP_VERSIONS = "${keep}"`)
     .replace(/^TRASH_DAYS = .*$/m, `TRASH_DAYS = "${trash}"`)
-    .replace(/^# FORMER_HOSTS = .*$/m, (example) => (former.length ? `FORMER_HOSTS = "${former.join(", ")}"` : example))
+    .replace(/^# FORMER_HOSTS = .*$/m, (example) =>
+      [
+        former.length ? `FORMER_HOSTS = "${former.join(", ")}"` : example,
+        ...(next ? [`NEXT_HOST = "${next}"`] : []),
+      ].join("\n"),
+    )
     .replace(/^# Skips sign-in.*\n.*\n/m, "") // comment line + DEV_LOGIN: never in a deployment
     .replace(/^database_id = .*$/m, `database_id = "${dbId}"`)
     .replace(/^# Development defaults[\s\S]*?\n(?=name = )/m, "");
   // Search by meaning: Workers AI embeds the pages into a Vectorize index (src/pages/semantic.ts).
   // Only deployments have them, so tests and wrangler dev search by words alone.
   return `# Generated from wrangler.toml. Not committed: it holds your hostname and account's resource ids.\n${base}
-${[host, ...former].map((name) => `[[routes]]\npattern = "${name}"\ncustom_domain = true\n`).join("\n")}
+${[host, ...former, ...(next ? [next] : [])].map((name) => `[[routes]]\npattern = "${name}"\ncustom_domain = true\n`).join("\n")}
 [ai]
 binding = "AI"
 

@@ -111,6 +111,19 @@ describe("a passkey from before the site moved", () => {
     );
   });
 
+  it("leads nowhere when nothing answers at the address that it is of", inChromium, async () => {
+    const tides = await moveWithPasskey();
+    env.FORMER_HOSTS = `${BEFORE}, older.example.com`; // of which the browser finds nothing
+    await page.goto(`https://${NOW}${tides}`);
+    await button("Use a passkey of older.example.com").click();
+    await expect(page.getByRole("alert").filter({ hasText: "older.example.com" })).toHaveText(
+      "This browser uses a passkey of older.example.com only at that address, and it does not answer now. Try again later, or sign in with another passkey.",
+    );
+    expect(new URL(page.url()).host).toBe(NOW);
+    await button(`Use a passkey of ${BEFORE}`).click();
+    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
+  });
+
   it("is found by the link below when the button has found none", inChromium, async () => {
     const tides = await moveWithPasskey();
     await page.goto(`https://${NOW}${tides}#low-water`);

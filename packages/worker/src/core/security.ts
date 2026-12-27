@@ -10,6 +10,7 @@ export const pageSecurity: MiddlewareHandler<AppEnv> = async (c, next) => {
   const nonce = randomToken();
   c.set("nonce", nonce);
   await next();
+  const { reaches = [] } = c.var;
   c.header(
     "content-security-policy",
     [
@@ -17,6 +18,7 @@ export const pageSecurity: MiddlewareHandler<AppEnv> = async (c, next) => {
       `script-src 'self' 'nonce-${nonce}'`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
+      ...(reaches.length ? [`connect-src 'self' ${reaches.join(" ")}`] : []),
       "frame-src 'self'",
       "form-action 'self'",
       "frame-ancestors 'none'",

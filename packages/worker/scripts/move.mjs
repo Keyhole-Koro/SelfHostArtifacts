@@ -6,38 +6,70 @@
 import { hostsIn } from "./config.mjs";
 
 /** How long it is waited for: a certificate takes a minute as a rule. */
-const [TRIES, PAUSE_MS] = [60, 5000];
+const [WAIT_MS, PAUSE_MS] = [5 * 60_000, 5000];
 
-/** The host at which the site is that answers at `host`: that one, or the one it leads to. Undefined: no site answers. */
-export async function standsAt(host) {
-  try {
-    const answer = await fetch(`https://${host}/health`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    if (answer.status === 200) return (await answer.text()) === "ok" ? host : undefined;
-    return /^https:\/\/([^/]+)\/health$/.exec(answer.headers.get("location") ?? "")?.[1];
-  } catch {
-    return undefined; // no such name, no certificate, no answer
-  }
+/** What `host` answers. Undefined: no such name, no certificate, no answer. */
+const askAt = (host, path) =>
+  fetch(`https://${host}${path}`, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+
+/** Where the site is that has given this answer to /health at `host`: there, or where it leads. Undefined: it is no site. */
+async function placeIn(answer, host) {
+  if (answer?.status === 200) return (await answer.text().catch(() => "")) === "ok" ? host : undefined;
+  return /^https:\/\/([^/]+)\/health$/.exec(answer?.headers.get("location") ?? "")?.[1];
+}
+
+/** The host at which the site is that answers at `host`. Undefined: none answers. */
+export const standsAt = async (host) => placeIn(await askAt(host, "/health"), host);
+
+/** The other hosts of the site that is at `host`, as it names them itself with every answer of its API, also a refusal. */
+async function othersOf(host) {
+  const answer = await askAt(host, "/api/v1/artifacts");
+  return answer && hostsIn(answer.headers.get("x-rolltop-hosts") ?? "").filter((name) => name !== host);
 }
 
 /** Waits until `host` leads to `present`. False: it did not in all that time. */
 export async function comesToLeadTo(present, host) {
-  for (let i = 0; i < TRIES; i++) {
+  for (const until = Date.now() + WAIT_MS; Date.now() < until; ) {
     await new Promise((goOn) => setTimeout(goOn, PAUSE_MS));
     if ((await standsAt(host)) === present) return true;
   }
   return false;
 }
 
-/** Why a deploy that puts the site at `host` must not go on, if that is so. It has nobody to ask, and makes no move by itself. */
-export async function wrongMove(host, formerHosts) {
+const BY_HAND = "A site is moved from a terminal: pnpm run deploy.";
+const formerIs = (hosts) => (hosts.length ? `set FORMER_HOSTS to ${hosts.join(", ")}` : "delete FORMER_HOSTS");
+
+/**
+ * Why a deploy with these settings must not go on, if that is so: it has nobody to ask, and changes no address of the site.
+ * `hasPeople` says whether the site's database has any, for when nothing on the internet tells where the site is.
+ */
+export async function wrongMove(host, formerHosts, hasPeople) {
   const former = hostsIn(formerHosts);
-  const now = await standsAt(host);
-  if (now && now !== host && !former.includes(now))
-    return `The site is at ${now} now, and this would take it back to ${host}. In the variables of this repository, set APP_HOST to ${now} and FORMER_HOSTS to ${[host, ...former].join(", ")}. If it is to go back, name ${now} in FORMER_HOSTS.`;
-  if (now) return undefined;
-  for (const old of former)
-    if ((await standsAt(old)) === old)
-      return `${host} does not lead to ${old} yet, and with this deploy every old address would lead to a host that does not answer. Move the site from a terminal: pnpm run deploy.`;
+  const answer = await askAt(host, "/health");
+  const now = await placeIn(answer, host);
+  if (now && now !== host) {
+    const others = (await othersOf(now)) ?? [host, ...former.filter((name) => name !== now)];
+    return `The site is at ${now} now, and this would move it to ${host}. If it has moved, set APP_HOST to ${now} and ${formerIs(others)} in the variables of this repository. If it is to be at ${host}, move it from a terminal: pnpm run deploy.`;
+  }
+  if (now) {
+    const others = await othersOf(host);
+    if (!others) return `The site at ${host} did not say which addresses it has. Run this again.`;
+    const [ends] = others.filter((name) => !former.includes(name));
+    if (ends)
+      return `${ends} leads to the site as well, and would end with this deploy. If the site was there before, ${formerIs(others)} in the variables of this repository. If it is about to move there, finish that from a terminal first: pnpm run deploy. If it is to end: pnpm run deploy --give-up ${ends}.`;
+    const [comes] = former.filter((name) => !others.includes(name));
+    if (comes)
+      return `${comes} is no address of the site, and would become one with this deploy. In the variables of this repository, ${formerIs(others)}. ${BY_HAND}`;
+    return undefined;
+  }
+  for (const name of former) {
+    const at = await standsAt(name);
+    if (at && at !== host)
+      return `The site is at ${at}, and nothing answers at ${host}, where every old address would lead with this deploy. ${BY_HAND}`;
+  }
+  // One that is there and fails may be mended by this deploy.
+  if (answer?.status !== 500 && hasPeople())
+    return `Nothing answers at ${host}, but the site's database is not empty: the site is at another address, which would end with this deploy, or cannot be reached. ${BY_HAND}`;
   return undefined;
 }
 
@@ -51,8 +83,9 @@ const people = (n) =>
 export async function givesUp(yesOrNo, host, count) {
   const n = count?.();
   console.log(`
-Then links to ${host} end, computers paired with it have to be pointed to the other address by hand, GitHub's webhooks
-to it fail, and passkeys made there do not work any more${n === undefined ? "" : `: ${people(n)}`}. For yourself: pnpm run deploy --owner-link`);
+Links to ${host} end, computers paired with it have to be pointed to the other address by hand, GitHub's webhooks
+to it fail, and passkeys made there do not work any more${n === undefined ? "" : `: ${people(n)}`}.
+If you are locked out yourself, pnpm run deploy --owner-link prints a link that lets you in.`);
   return yesOrNo(`Really give up ${host}?`, "no");
 }
 

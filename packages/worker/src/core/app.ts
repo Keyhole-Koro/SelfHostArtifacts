@@ -36,6 +36,8 @@ export interface AppEnv {
     work: Work;
     /** CSP nonce for inline scripts on our own pages. */
     nonce: string;
+    /** Other origins of the site that a script of this page asks whether they are there. */
+    reaches?: readonly string[];
     /** Set where a script of our pages asks, which a refusal answers with JSON (core/refusal.ts). */
     forScript?: boolean;
   };

@@ -9,6 +9,8 @@ export interface Env {
   APP_HOST: string;
   /** The hosts at which the site was before, separated by commas. They go on leading to APP_HOST (src/site/moved.ts). */
   FORMER_HOSTS?: string;
+  /** The host to which the site is about to move. It leads to APP_HOST already (scripts/move.mjs). */
+  NEXT_HOST?: string;
   KEEP_VERSIONS?: string;
   TRASH_DAYS?: string;
   /** "true" skips sign-in and signs in as the owner. Refused unless APP_HOST is localhost. */
@@ -23,6 +25,8 @@ export interface Config {
   origin: string;
   /** Every origin that is or was the site's own, the present one first: a text may name any of them. */
   origins: readonly string[];
+  /** Those at which people can have signed in: not the one to which the site is only about to move. */
+  signInOrigins: readonly string[];
   /** Host name without the port: the WebAuthn relying party id. */
   rpId: string;
   keepVersions: number;
@@ -45,12 +49,12 @@ function nonNegativeInt(value: string | undefined, fallback: number, name: strin
 const originOf = (host: string): string => `${isLocalHost(host) ? "http" : "https"}://${host}`;
 const rpIdOf = (host: string): string => host.replace(/:\d+$/, "");
 
-/** The site has moved, and this is a host at which it was before. */
+/** This is not the host where the site is, but one at which it was before, or is about to be. */
 export const isFormer = ({ origin, origins }: Config): boolean => origin !== origins[0];
 
 /** The hosts for which passkeys are made that sign in here, as a passkey has them: without a port. */
 export const rpIdsOf = (config: Config): string[] =>
-  isFormer(config) ? [config.rpId] : config.origins.map((origin) => atOrigin(config, origin).rpId);
+  isFormer(config) ? [config.rpId] : config.signInOrigins.map((origin) => atOrigin(config, origin).rpId);
 
 /** The same site, asked at one of its `origins`. */
 export function atOrigin(config: Config, origin: string): Config {
@@ -76,6 +80,15 @@ function formerHosts(value: string | undefined, present: string): string[] {
   return hosts;
 }
 
+function nextHost(value: string | undefined, taken: string[]): string[] {
+  const host = value?.trim().toLowerCase();
+  if (!host) return [];
+  if (!HOST.test(host) || !isAsNamed(host))
+    throw new Error(`NEXT_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
+  if (taken.includes(host)) throw new Error(`NEXT_HOST names a host that the site has already: "${host}"`);
+  return [host];
+}
+
 export function loadConfig(env: Env): Config {
   const host = env.APP_HOST?.trim().toLowerCase();
   if (!host) throw new Error("APP_HOST is not set");
@@ -87,10 +100,12 @@ export function loadConfig(env: Env): Config {
   if (!env.SESSION_SECRET || !env.CONTENT_TOKEN_SECRET) {
     throw new Error("SESSION_SECRET and CONTENT_TOKEN_SECRET must be set (wrangler secret put)");
   }
+  const hosts = [host, ...formerHosts(env.FORMER_HOSTS, host)];
   return {
     host,
     origin: originOf(host),
-    origins: [host, ...formerHosts(env.FORMER_HOSTS, host)].map(originOf),
+    origins: [...hosts, ...nextHost(env.NEXT_HOST, hosts)].map(originOf),
+    signInOrigins: hosts.map(originOf),
     rpId: rpIdOf(host),
     keepVersions: nonNegativeInt(env.KEEP_VERSIONS, 0, "KEEP_VERSIONS"),
     trashDays: nonNegativeInt(env.TRASH_DAYS, 30, "TRASH_DAYS"),

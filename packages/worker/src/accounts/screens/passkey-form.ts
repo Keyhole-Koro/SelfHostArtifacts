@@ -7,7 +7,8 @@ export const PASSKEY_SCRIPT = asset("passkey.js", script);
 
 /**
  * A form that signs in with a passkey, or makes a new one. Our script gets the options from the site, asks the device, and
- * sends its answer. `instead` is where it goes when the browser cannot use passkeys of that host here. Before the script is there the form does nothing: that is what "dialog" means outside of one.
+ * sends its answer. `instead` is where it goes when the browser cannot use passkeys of that host here. Before the script
+ * is there the form does nothing: that is what "dialog" means outside of one.
  */
 export const passkeyForm = (
   passkey: "login" | "register",

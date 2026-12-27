@@ -9,12 +9,12 @@
 //
 // Another hostname than the last time moves the site (move.mjs).
 
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { hostsIn, isHost, LOCAL, renderConfig, VECTOR_DIMENSIONS, VECTOR_INDEX, withSecretsFile } from "./config.mjs";
 import { asksToLeadOn, comesToLeadTo, givesUp, standsAt } from "./move.mjs";
+import { count, DB_NAME, wrangler } from "./wrangler.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const OWNER_LINK = process.argv.includes("--owner-link");
@@ -22,7 +22,6 @@ const GIVE_UP = process.argv.includes("--give-up")
   ? (process.argv[process.argv.indexOf("--give-up") + 1] ?? "").toLowerCase()
   : undefined;
 const OWNER_LINK_DAYS = 1;
-const DB_NAME = "artifacts";
 const BUCKET = "artifacts-blobs";
 
 const rl = createInterface({ input: process.stdin, terminal: false });
@@ -44,32 +43,18 @@ async function yesOrNo(question, fallback) {
   }
 }
 
-function wrangler(args, opts = {}) {
-  return execFileSync("npx", ["wrangler", ...args], {
-    encoding: "utf8",
-    stdio: opts.inherit ? "inherit" : "pipe",
-    input: opts.input,
-  });
-}
-
 function previous() {
   if (!existsSync(LOCAL)) return {};
   const text = readFileSync(LOCAL, "utf8");
   const get = (key) => new RegExp(`^${key} = "([^"]*)"`, "m").exec(text)?.[1];
-  const former = hostsIn(get("FORMER_HOSTS"));
   return {
     host: get("APP_HOST"),
-    former,
+    former: hostsIn(get("FORMER_HOSTS")),
+    next: get("NEXT_HOST"),
     keep: get("KEEP_VERSIONS"),
     trash: get("TRASH_DAYS"),
     dbId: get("database_id"),
   };
-}
-
-/** The answer to a question to the database that has one row with a number `n`. */
-function count(sql) {
-  const args = ["d1", "execute", DB_NAME, "--remote", "-c", LOCAL, "--json", "--command", sql];
-  return JSON.parse(wrangler(args))[0].results[0].n;
 }
 
 /** How many people have a passkey, but none that is known to be for one of `hosts`. */
@@ -133,10 +118,18 @@ async function main() {
   let former = (prev.former ?? []).filter((name) => name !== host);
   const lost = DRY_RUN ? undefined : () => withoutPasskeyFor([host, ...former.filter((name) => name !== GIVE_UP)]);
   if (old && (await asksToLeadOn(yesOrNo, old, host, lost))) former = [old, ...former];
+  // The host to which it was to move the last time, when that was not to be yet.
+  let next = prev.next === host ? undefined : prev.next;
+  if (old && next) {
+    console.log(`\n${next}, to which the site has not moved, does not lead here any more.`);
+    next = undefined;
+  }
   if (GIVE_UP !== undefined) {
     if (!GIVE_UP) throw new Error("Name the hostname to give up: pnpm run deploy --give-up pages.example.com");
-    if (!former.includes(GIVE_UP)) throw new Error(`${GIVE_UP} does not lead here.`);
-    if (!(await givesUp(yesOrNo, GIVE_UP, lost))) throw new Error("Nothing was changed.");
+    if (GIVE_UP !== next && !former.includes(GIVE_UP)) throw new Error(`${GIVE_UP} does not lead here.`);
+    if (!(await givesUp(yesOrNo, GIVE_UP, GIVE_UP === next ? undefined : lost)))
+      throw new Error("Nothing was changed.");
+    if (GIVE_UP === next) next = undefined;
     former = former.filter((name) => name !== GIVE_UP);
   }
 
@@ -153,7 +146,7 @@ async function main() {
     console.log(`D1 database ${DB_NAME}: ${dbId}`);
   }
 
-  const toml = renderConfig({ host, former, keep, trash, dbId });
+  const toml = renderConfig({ host, former, next, keep, trash, dbId });
   if (DRY_RUN) {
     if (old)
       console.log(`
@@ -163,9 +156,14 @@ It would be deployed twice: first with ${host} leading to ${old}, and once that 
   }
   // What was prepared the last time need not be done again. A name that is new is not looked up before Cloudflare has it:
   // that there is none would be remembered on the way for a while.
-  const isPrepared = !old || (prev.former.includes(host) && (await standsAt(host)) === old);
-  const others = [...new Set([...former, ...(prev.former ?? [])])].filter((name) => name !== old && name !== host);
-  writeFileSync(LOCAL, isPrepared ? toml : renderConfig({ host: old, former: [host, ...others], keep, trash, dbId }));
+  const isKnown = [prev.next, ...(prev.former ?? [])].includes(host);
+  const isPrepared = !old || (isKnown && (await standsAt(host)) === old);
+  if (isPrepared) writeFileSync(LOCAL, toml);
+  else {
+    const before = [...new Set([...(prev.former ?? []), ...former])].filter((name) => name !== old);
+    const about = before.includes(host) ? undefined : host;
+    writeFileSync(LOCAL, renderConfig({ host: old, former: before, next: about, keep, trash, dbId }));
+  }
 
   if (!wrangler(["r2", "bucket", "list"]).includes(BUCKET)) {
     wrangler(["r2", "bucket", "create", BUCKET], { inherit: true });
@@ -218,6 +216,7 @@ Open this link to create the owner's passkey (works once, for ${OWNER_LINK_DAYS}
 
   console.log(`\nDeployed: https://${host}`);
   for (const name of former) console.log(`https://${name} leads there.`);
+  if (next) console.log(`It has not moved to ${next} yet. To go on with that, run this again with that hostname.`);
   if (old && former.includes(old))
     console.log(`
 Computers that are paired already need nothing: the command hears of the move by itself, and one from before 1.0 goes

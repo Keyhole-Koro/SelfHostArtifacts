@@ -28,6 +28,7 @@ case "$*" in
   *"d1 list"*) echo '[{"name":"artifacts","uuid":"${ID}"}]' ;;
   *"rp_id"*) [ -e no-column ] && exit 1; echo '[{"results":[{"n":2}]}]' ;;
   *"from passkeys"*) echo '[{"results":[{"n":3}]}]' ;;
+  *"sqlite_master"*) [ -e deployed-0 ] && n=1 || n=0; echo '[{"results":[{"n":'$n'}]}]' ;;
   *"from users"*) echo '[{"results":[{"n":1}]}]' ;;
   *"r2 bucket list"*) echo artifacts-blobs ;;
   *"vectorize list"*) echo artifacts-pages ;;
@@ -35,19 +36,32 @@ case "$*" in
   *"wrangler deploy"*) cp wrangler.local.toml "deployed-$(ls | grep -c deployed-)" ;;
 esac
 `;
-/** The hosts of the last deploy answer, but those named in the file \`asleep\`. Nobody waits. */
+/**
+ * The hosts of the last deploy answer, but those named in the file `asleep`; those in `slow` keep whoever asks waiting
+ * for 10 seconds, in vain. Nobody waits here: only the clock goes on.
+ */
 const INTERNET = `
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
-const wait = globalThis.setTimeout;
-globalThis.setTimeout = (then, ms, ...more) => wait(then, 0, ...more);
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+const [wait, began] = [globalThis.setTimeout, Date.now()];
+let gone = 0;
+const pass = (ms) => writeFileSync("waited", String((gone += ms) / 1000));
+Date.now = () => began + gone;
+globalThis.setTimeout = (then, ms, ...more) => (pass(ms), wait(then, 0, ...more));
+const names = (file, host) => existsSync(file) && readFileSync(file, "utf8").includes(host);
 globalThis.fetch = async (address) => {
   const { host, pathname } = new URL(address);
   appendFileSync("fetched", host + "\\n");
   const last = readdirSync(".").filter((name) => name.startsWith("deployed-")).sort().at(-1);
-  if (!last || (existsSync("asleep") && readFileSync("asleep", "utf8").includes(host))) throw new TypeError("fetch failed");
+  if (names("slow", host)) pass(10_000);
+  if (!last || names("slow", host) || names("asleep", host)) throw new TypeError("fetch failed");
   const of = (name) => new RegExp("^" + name + ' = "(.*)"', "m").exec(readFileSync(last, "utf8"))?.[1] ?? "";
-  if (host === of("APP_HOST")) return new Response("ok");
-  if (!of("FORMER_HOSTS").split(", ").includes(host)) throw new TypeError("fetch failed");
+  const hosts = [of("APP_HOST"), ...of("FORMER_HOSTS").split(", "), of("NEXT_HOST")].filter(Boolean);
+  if (!hosts.includes(host)) throw new TypeError("fetch failed");
+  if (names("broken", host)) return new Response("The server failed.", { status: 500 });
+  // As on the site: a refusal of the API names the hosts too, when there is more than one.
+  if (pathname.startsWith("/api/v1/"))
+    return new Response(null, { status: 401, headers: hosts.length > 1 ? { "x-rolltop-hosts": hosts.join(", ") } : {} });
+  if (host === hosts[0]) return new Response("ok");
   return new Response(null, { status: 302, headers: { location: "https://" + of("APP_HOST") + pathname } });
 };
 `;
@@ -87,11 +101,12 @@ const deploy = (host: string, more: string[] = [], ...args: string[]) =>
 
 const lines = (file: string) =>
   existsSync(join(folder, file)) ? readFileSync(join(folder, file), "utf8").trim().split("\n") : [];
-/** What a file with settings says of the hosts. */
+/** What a file with settings says of the hosts. `next`: the one to which the site is about to move. */
 function hostsIn(text: string) {
   const value = (name: string) => new RegExp(`^${name} = "(.*)"`, "m").exec(text)?.[1];
   const routes = [...text.matchAll(/^\[\[routes\]\]\npattern = "(.*)"\ncustom_domain = true$/gm)].map((m) => m[1]);
-  return { at: value("APP_HOST"), former: value("FORMER_HOSTS"), routes };
+  const next = value("NEXT_HOST");
+  return { at: value("APP_HOST"), former: value("FORMER_HOSTS"), ...(next && { next }), routes };
 }
 const deployed = () =>
   readdirSync(folder)
@@ -102,7 +117,8 @@ const local = () => hostsIn(readFileSync(join(folder, "wrangler.local.toml"), "u
 
 const AT_OLD = { at: OLD, former: undefined, routes: [OLD] };
 const MOVED = { at: NEW, former: OLD, routes: [NEW, OLD] };
-const PREPARED = { at: OLD, former: NEW, routes: [OLD, NEW] };
+const PREPARED = { at: OLD, former: undefined, next: NEW, routes: [OLD, NEW] };
+const BACK = { at: OLD, former: NEW, routes: [OLD, NEW] };
 
 describe("a site that stays where it is", () => {
   it("is deployed once, and nothing is asked or said of other addresses", async () => {
@@ -158,20 +174,47 @@ describe("a site that moves", () => {
     expect(deployed()).toEqual([AT_OLD, PREPARED]);
     expect(local()).toEqual(PREPARED);
 
+    // Whoever only brings the site up to date meanwhile leaves that as it is.
+    expect(await deploy("")).toMatchObject({ code: 0 });
+    expect(local()).toEqual(PREPARED);
+
     writeFileSync(join(folder, "asleep"), "");
     expect(await deploy(NEW)).toMatchObject({ code: 0 });
     // It leads on already, so that need not be deployed again.
-    expect(deployed().slice(2)).toEqual([MOVED]);
+    expect(deployed().slice(3)).toEqual([MOVED]);
     expect(local()).toEqual(MOVED);
+  });
+
+  it("is waited for for five minutes, also where each question goes unanswered for a while", async () => {
+    for (const how of ["asleep", "slow"]) {
+      writeFileSync(join(folder, how), NEW);
+      expect((await deploy(NEW)).code).toBe(1);
+      const waited = Number(lines("waited")[0]);
+      expect(waited, how).toBeGreaterThanOrEqual(300);
+      expect(waited, how).toBeLessThan(320);
+    }
+  });
+
+  it("can be called off, or go elsewhere, before it has moved", async () => {
+    writeFileSync(join(folder, "asleep"), NEW);
+    await deploy(NEW);
+    const other = await deploy(OLDER, ["yes"], "--dry-run");
+    expect(hostsIn(other.said)).toEqual({ at: OLDER, former: OLD, routes: [OLDER, OLD] });
+    expect(other.said).toContain(`${NEW}, to which the site has not moved, does not lead here any more.`);
+    const { code, said } = await deploy("", ["yes"], "--give-up", NEW);
+    expect(code, said).toBe(0);
+    expect(said).toContain(`Links to ${NEW} end`);
+    expect(said).not.toContain("have no other");
+    expect(deployed().slice(2)).toEqual([AT_OLD]);
   });
 
   it("moves back the same way, and on to a third address", async () => {
     await deploy(NEW);
     expect(await deploy(OLD)).toMatchObject({ code: 0 });
-    expect(deployed().slice(3)).toEqual([PREPARED]);
+    expect(deployed().slice(3)).toEqual([BACK]);
     expect(await deploy(OLDER)).toMatchObject({ code: 0 });
     expect(deployed().slice(4)).toEqual([
-      { at: OLD, former: `${OLDER}, ${NEW}`, routes: [OLD, OLDER, NEW] },
+      { at: OLD, former: NEW, next: OLDER, routes: [OLD, NEW, OLDER] },
       { at: OLDER, former: `${OLD}, ${NEW}`, routes: [OLDER, OLD, NEW] },
     ]);
   });
@@ -183,7 +226,11 @@ describe("a site that moves", () => {
     expect(hostsIn(kept.said)).toEqual(MOVED);
 
     const { said } = await deploy(NEW, ["no", "yes"]);
-    expect(said).toContain("passkeys made there do not work any more: 2 people have no other");
+    expect(said).toContain(`\nLinks to ${OLD} end, computers paired with it`);
+    expect(said).toContain("passkeys made there do not work any more: 2 people have no other.\n");
+    expect(said).toContain(
+      "If you are locked out yourself, pnpm run deploy --owner-link prints a link that lets you in.",
+    );
     expect(deployed().slice(1)).toEqual([PREPARED, { at: NEW, former: undefined, routes: [NEW] }]);
     expect(said).not.toContain("leads there");
     expect(said).toContain(`rolltop setup --host ${NEW}`);
@@ -251,24 +298,59 @@ describe("deploying from GitHub", () => {
       });
   });
 
-  it("does not undo a move that was made from a terminal", async () => {
+  it("goes on where the site stays as it is", async () => {
     expect(await check(OLD), "the first deploy of all").toMatchObject({ code: 0 });
     await deploy(OLD);
-    expect(await check(OLD)).toMatchObject({ code: 0 });
+    expect(await check(OLD)).toMatchObject({ code: 0, said: "" });
     await deploy(NEW);
-    const { code, said } = await check(OLD);
-    expect(code).toBe(1);
-    expect(said).toContain(`The site is at ${NEW} now, and this would take it back to ${OLD}.`);
-    expect(said).toContain(`APP_HOST to ${NEW} and FORMER_HOSTS to ${OLD}`);
-    expect(await check(NEW, OLD)).toMatchObject({ code: 0 });
-    expect(await check(OLD, NEW), "somebody means it").toMatchObject({ code: 0 });
+    expect(await check(NEW, OLD)).toMatchObject({ code: 0, said: "" });
+    await deploy("", ["yes"], "--give-up", OLD);
+    expect(await check(NEW), "it was given up from a terminal").toMatchObject({ code: 0, said: "" });
+    // One that has failed is mended by the next.
+    writeFileSync(join(folder, "broken"), NEW);
+    expect(await check(NEW)).toMatchObject({ code: 0 });
+  });
+
+  /** What stops it: each has to say what is so, and what to do. */
+  const stops = async (ran: Promise<Ran>, ...says: string[]) => {
+    const { code, said } = await ran;
+    expect([code, said]).toEqual([1, expect.stringContaining(says[0]!)]);
+    for (const one of says) expect(said).toContain(one);
+  };
+  const set = (host: string, former: string) => `set APP_HOST to ${host} and set ${former}`;
+
+  it("does not undo a move that was made from a terminal, nor make one back", async () => {
+    await deploy(OLD);
+    await deploy(NEW);
+    await stops(check(OLD), `The site is at ${NEW} now`, set(NEW, `FORMER_HOSTS to ${OLD}`));
+    await stops(check(OLD, NEW), `The site is at ${NEW} now`, "pnpm run deploy");
+    // It has gone back, and the variables have not.
+    await deploy(OLD);
+    await stops(check(NEW, OLD), `The site is at ${OLD} now`, set(OLD, `FORMER_HOSTS to ${NEW}`));
+    await stops(check(NEW), `The site is at ${OLD} now`);
+    expect(await check(OLD, NEW)).toMatchObject({ code: 0 });
+  });
+
+  it("lets no address end, and brings none back, that the variables have wrong", async () => {
+    await deploy(OLD);
+    await deploy(NEW);
+    await stops(check(NEW), `${OLD} leads to the site as well`, `set FORMER_HOSTS to ${OLD}`, `--give-up ${OLD}`);
+    await stops(check(NEW, `${OLD}, ${OLDER}`), `${OLDER} is no address of the site`, `set FORMER_HOSTS to ${OLD}`);
+    await deploy("", ["yes"], "--give-up", OLD);
+    await stops(check(NEW, OLD), `${OLD} is no address of the site`, "delete FORMER_HOSTS");
+  });
+
+  it("waits while a move is under way", async () => {
+    await deploy(OLD);
+    writeFileSync(join(folder, "asleep"), NEW);
+    await deploy(NEW);
+    await stops(check(OLD), `${NEW} leads to the site as well`, "pnpm run deploy");
   });
 
   it("does not move the site to an address that nobody has prepared", async () => {
     await deploy(OLD);
-    const { code, said } = await check(NEW, OLD);
-    expect(code).toBe(1);
-    expect(said).toContain(`${NEW} does not lead to ${OLD} yet`);
-    expect(said).toContain("pnpm run deploy");
+    await stops(check(NEW, OLD), `The site is at ${OLD}, and nothing answers at ${NEW}`, "pnpm run deploy");
+    // As one did before there were former hosts. Nothing on the internet says where the site is, but its database is there.
+    await stops(check(NEW), `Nothing answers at ${NEW}`, "is not empty", "pnpm run deploy");
   });
 });
