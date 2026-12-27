@@ -164,6 +164,19 @@ describe("the trash", () => {
     expect([await parentOf(log), await parentOf(days[0]!), await parentOf(days[1]!)]).toEqual([null, null, log]);
   });
 
+  it("takes the id in a page's address for a name and nothing else, on the way back to that page", async () => {
+    const other = await page("Wharf", "Ropes");
+    // Signs that mean something in a pattern: the way back is the trash, as for every address that is not the page's.
+    for (const id of ["x)", "(", ".*", `x|a/${other}`]) {
+      const sent = await send(`/settings/trash/pages/${encodeURIComponent(id)}/restore`, { back: `/a/${other}` });
+      expect([id, sent.status, sent.to.split("?")[0]]).toEqual([id, 303, "/settings/trash"]);
+    }
+    const mine = await page("Wharf", "Nets");
+    await send(`/a/${mine}/trash`);
+    const sent = await send(`/settings/trash/pages/${mine}/restore`, { back: `/a/${mine}?about=1` });
+    expect(sent.to).toBe(`/a/${mine}?about=1`);
+  });
+
   it("knows what is not there any more", async () => {
     expect(await send("/settings/trash/issues/0000000000000000/restore")).toMatchObject({
       status: 404,
