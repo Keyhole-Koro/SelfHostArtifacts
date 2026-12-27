@@ -12,6 +12,7 @@ import { find } from "../../ui/dom.browser.ts";
 import { isBegun, keepWith, keptWith, restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { morph } from "../../ui/frame/morph.browser.ts";
+import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo, showPart } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
@@ -307,14 +308,22 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (old && !card()) stepped = false;
     showMeant();
     // The address names a thread that has no place in the page.
-    if (id && !drawn && !card()) toPanel(id);
+    // The screen with all of them is on its way: there it is shown.
+    if (id && !drawn && !card()) {
+      wasRead = at === id;
+      toPanel(id);
+      return;
+    }
     if (!awaited) return;
     const comment = document.getElementById(awaited.slice(1));
     if (!comment) return;
     const fold = comment.closest("details");
     if (fold) fold.open = true;
+    // Its card was open a moment ago: somebody else has settled it.
+    if (fold && wasRead) say(t.threadSettled);
     showPart(awaited);
     awaited = "";
+    wasRead = false;
   }
   // With the screen comes what the server has drawn for its address. A version that is opened later says nothing new of
   // the thread: the page tells where the passage is in it, or that it is gone.
@@ -333,6 +342,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
       { capture: true, signal: stage.over },
     );
 
+  /** The thread that is shown beside the page was read in its card until now. */
+  let wasRead = false;
   /** Shows a thread among all of them, beside the page: the answer in it that is meant, or its beginning. */
   function toPanel(thread: string): void {
     awaited = `#c-${(thread === named() && meant()) || thread}`;

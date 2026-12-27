@@ -525,6 +525,14 @@
 .quoting .tool {
   margin: -9px -10px -9px auto;
 }
+/* A thread that was settled while it was read stands where it stood (script/settled.browser.ts), under a line that says
+   so. When all that are settled stand so, nothing is folded away. */
+.talk > .settled-line + .comment {
+  margin-top: 2px;
+}
+.talk > .fold:not(:has(> .comment)) {
+  display: none;
+}
 .thread-end {
   margin: 8px 0 -8px -10px;
 }

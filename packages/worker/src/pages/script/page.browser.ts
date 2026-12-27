@@ -11,6 +11,7 @@ import { fillIn } from "./filling.browser.ts";
 import "./mentions.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
+import { keepSettled } from "./settled.browser.ts";
 import { Stage, takeKeys } from "./stage.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
@@ -43,6 +44,7 @@ document.addEventListener(DRAFTS, sayBegun);
 let stage: Stage | undefined;
 function look(): void {
   sayBegun();
+  keepSettled();
   const box = document.querySelector<HTMLElement>(".stage");
   if (stage && stage.box !== box) {
     stage.end();

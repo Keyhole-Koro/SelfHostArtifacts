@@ -11,6 +11,10 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     comments: (n: number) => `${n} comment${n === 1 ? "" : "s"}`,
     /** The button that leads to the editor, when there is something there that is not saved yet. */
     goOn: "Go on writing",
+    /** Above a thread that somebody has settled since the reader saw it open, or began to answer in it. */
+    settledMeanwhile: "Settled meanwhile",
+    /** The card of a thread has gone, for somebody has settled the thread: it is shown among the comments. */
+    threadSettled: "This thread was settled meanwhile",
 
     // What is filled in on the page
     saving: "Saving…",
@@ -54,6 +58,8 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     onThis: "ここにコメント",
     comments: (n) => `コメント${n}件`,
     goOn: "続きを書く",
+    settledMeanwhile: "この間に済みになりました",
+    threadSettled: "このやりとりは、この間に済みになりました",
 
     saving: "保存中…",
     saved: "保存しました",

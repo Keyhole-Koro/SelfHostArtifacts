@@ -181,6 +181,38 @@ describe("a marked passage", () => {
     await expect(card(page).getByRole("button", { name: "Settle" })).toBeFocused();
   });
 
+  it("says that its thread was settled meanwhile, and shows what one has just answered in it among the comments", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const first = await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika);
+    await marks(inside(page, "Boat")).click();
+    await card(page).getByRole("textbox").fill("Is it dry?");
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${boat.slice("/a/".length)}/comments`, {
+      body: "It is.",
+      reply_to: first,
+      resolve: true,
+    });
+    await card(page).getByRole("textbox").press("Control+Enter");
+    // A thread that is settled has no card: it is read beside the page, with the others that are settled.
+    await expect(card(page)).toBeHidden();
+    await expect(beside(page).getByText("Is it dry?")).toBeInViewport();
+    await expect(beside(page).getByText("It is.")).toBeVisible();
+    await expect(said(page)).toContainText("This thread was settled meanwhile");
+    // So it is for whoever only reads it there when it is settled.
+    const other = await say(boat, "Why red?", { quote: "red" });
+    await page.goto(`${boat}?thread=${other}`);
+    await expect(card(page)).toContainText("Why red?");
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${boat.slice("/a/".length)}/comments`, {
+      body: "Because.",
+      reply_to: other,
+      resolve: true,
+    });
+    await comeBack(page);
+    await expect(beside(page).getByText("Because.")).toBeInViewport();
+    await expect(said(page)).toContainText("This thread was settled meanwhile");
+    await expect(card(page)).toBeHidden();
+  });
+
   it("is reached and pressed with the keyboard, and Escape gives the keys back to it", async () => {
     const boat = await published("Boat", "The boat is red.");
     await say(boat, "Which red?", { quote: "red" });

@@ -289,6 +289,73 @@ describe("comments", () => {
     await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 
+  it("stay where one reads them, with a word, when somebody settles them meanwhile", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const ids: string[] = [];
+    for (const words of ["First.", "Second.", "Third."])
+      ids.push(((await (await say(boat, words)).json()) as { id: string }).id);
+    const page = await open(`${boat}?comments=1`, mika);
+    const about = (words: string) => thread(page).filter({ hasText: words }).first();
+    const top = async (words: string) => (await about(words).boundingBox())!.y;
+    /** The lines that say so, each above its thread. */
+    const lines = beside(page).getByText("Settled meanwhile");
+    const lineAt = async (nth: number) => (await lines.nth(nth).boundingBox())!.y;
+    await expect(about("Second.")).toBeVisible();
+    await answer(boat, ids[1]!, "Done: it is repainted.", { resolve: true });
+    await comeBack(page);
+    // The answer for which one has waited is where one looked: between the same two threads, and it says what it is.
+    await expect(page.getByText("Done: it is repainted.")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    expect(await lineAt(0)).toBeLessThan(await top("Second."));
+    expect(await top("Second.")).toBeLessThan(await top("First."));
+    // It is the only one that is settled: nothing is folded away.
+    await expect(beside(page).getByText("1 settled")).toBeHidden();
+    // It stays there when the screen is drawn anew.
+    await say(boat, "Fourth.");
+    await comeBack(page);
+    await expect(about("Fourth.")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    expect(await top("Second.")).toBeLessThan(await top("First."));
+    // From there it is opened again, and settled by oneself it goes to the others that are.
+    await about("Second.").getByRole("button", { name: "Open again" }).click();
+    await expect(said(page)).toContainText("Opened again");
+    await expect(lines).toHaveCount(0);
+    await about("Second.").getByRole("button", { name: "Settle" }).click();
+    await expect(beside(page).getByText("1 settled")).toBeVisible();
+    await expect(page.getByText("Done: it is repainted.")).toBeHidden();
+
+    // An answer of one's own to a thread that was settled while one wrote it is read where it was written.
+    await about("First.").getByText("Reply", { exact: true }).click();
+    await page.keyboard.type("Is it dry?");
+    await answer(boat, ids[0]!, "It is.", { resolve: true });
+    await page.keyboard.press("Control+Enter");
+    await expect(page.getByText("Is it dry?")).toBeInViewport();
+    await expect(lines).toHaveCount(1);
+    expect(await lineAt(0)).toBeLessThan(await top("First."));
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    await expect(page.getByText("It is.")).toBeVisible();
+
+    // What one has begun to write in a thread is not folded away with it either, also on the next visit.
+    await about("Third.").getByText("Reply", { exact: true }).click();
+    await page.keyboard.type("Half a thought");
+    await answer(boat, ids[2]!, "No need.", { resolve: true });
+    await page.reload();
+    await expect(about("Third.").getByRole("textbox")).toHaveValue("Half a thought");
+    await expect(about("Third.").getByRole("textbox")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    // The others are with those that are settled by then.
+    await expect(beside(page).getByText("3 settled")).toBeVisible();
+    await expect(page.getByText("Is it dry?")).toBeHidden();
+    // With nothing begun in it any more, it is with them on the visit after that.
+    await about("Third.").getByRole("textbox").fill("");
+    await page.reload();
+    await expect(beside(page).getByText("3 settled")).toBeVisible();
+    await expect(lines).toHaveCount(0);
+    await expect(about("Third.")).toBeHidden();
+  });
+
   it("come in while the page is open, and mark their passages", async () => {
     const boat = await published("Boat", "The boat is red.", { project: "Quay" });
     const page = await open(`${boat}?comments=1`, mika);
