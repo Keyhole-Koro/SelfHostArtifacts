@@ -34,6 +34,17 @@ describe("filling in a page", () => {
     await expect(trip.getByRole("listitem").filter({ hasText: "Rope" }).getByRole("checkbox")).not.toBeChecked();
   });
 
+  it("has a box to tick for a task that has no words yet, and not the letters of one", async () => {
+    const address = await published("Notes", "Things to do:\n\n- [ ] Oil\n- [ ]\n");
+    const page = await open(address, mika);
+    const boxes = inside(page, "Notes").getByRole("checkbox");
+    await expect(boxes).toHaveCount(2);
+    await expect(inside(page, "Notes").getByRole("list")).toHaveText("Oil");
+    await boxes.nth(1).check();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect.poll(() => stored(address), { timeout: 10_000 }).toBe("Things to do:\n\n- [ ] Oil\n- [x]\n");
+  });
+
   it("goes to the next box with Enter, but not with the one that ends a word", async () => {
     const page = await open(await list(), mika);
     const [bread, salt] = ["Bread", "Salt"].map((name) => inside(page, "Trip").getByRole("textbox", { name }));

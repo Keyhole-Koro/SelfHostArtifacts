@@ -172,6 +172,16 @@ Text {{field}} end
     expect(withMarks(md, fieldsIn(md), "77")).toBe("- [ ] \ue000770\ue001box \ue000771\ue001\n");
   });
 
+  it("takes a task without words for a box too, as the editor leaves it, and marks it so that it is drawn as one", () => {
+    const md = "- [ ]\n1. [x]\r\n- [ ]x\n> - [ ]";
+    expect(valuesIn(md)).toEqual([false, true, false]);
+    // The renderer draws a box only where something stands behind it: a blank and the mark do.
+    expect(withMarks(md, fieldsIn(md), "7")).toBe(
+      "- [ ] \ue00070\ue001\n1. [x] \ue00071\ue001\r\n- [ ]x\n> - [ ] \ue00072\ue001",
+    );
+    expect(withValues(md, fieldsIn(md), new Map([[0, true]]))).toBe("- [x]\n1. [x]\r\n- [ ]x\n> - [ ]");
+  });
+
   it("offers filling in on the latest version of a Markdown page, to the people who may edit it", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

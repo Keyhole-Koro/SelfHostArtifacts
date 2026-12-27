@@ -93,6 +93,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   address of a link that happens to have them.
 - A page with its panel open in a window of 1100 to 1279 px keeps the places of its project (Top, Issues, Pages) as
   a line above it. The panel takes the room of the left pane there, and there was no way to another place.
+- A task that has no words yet ("- [ ]" at the end of its line, as the editor and the templates of meeting notes
+  leave it) is a box to tick where the page is read, and in the description of an issue. It showed the letters "[ ]".
 - Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
   under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was

@@ -1,7 +1,8 @@
 /** Task boxes in the description of an issue: "- [ ] Paint the boat". */
 import { linesOutsideCode } from "./code-blocks.ts";
 
-const BOX = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])(\]\s+)(.*)$/s;
+/** A box without words behind it is one too: the editor leaves "- [ ]" where a task is still to be written. */
+const BOX = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])(\](?:\s+|$))(.*)$/s;
 
 interface TaskBox {
   /** Its line in the text, from 0. */
