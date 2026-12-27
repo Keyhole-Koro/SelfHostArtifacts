@@ -156,6 +156,49 @@ describe("comments", () => {
     await expect(field(page)).toHaveValue("");
   });
 
+  it("keep the keys in the list when one of them is settled, opened again or deleted with the keyboard", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (const words of ["First.", "Second.", "Third.", "Fourth."]) await say(boat, words);
+    const page = await open(`${boat}?comments=1`, mika);
+    const about = (words: string) => thread(page).filter({ hasText: words });
+    const settle = (words: string) => about(words).getByRole("button", { name: "Settle" });
+    // The newest is first. The one below takes the place of the one that goes.
+    await settle("Third.").focus();
+    await page.keyboard.press("Enter");
+    await expect(said(page)).toContainText("Settled");
+    await expect(settle("Second.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(settle("First.")).toBeFocused();
+    // The last of the list: the one above it.
+    await page.keyboard.press("Enter");
+    await expect(about("First.")).toBeHidden();
+    await expect(settle("Fourth.")).toBeFocused();
+
+    // Among those that are settled it is the same, and the last of them is where it has gone.
+    await beside(page).getByText("3 settled").click();
+    const reopen = (words: string) => about(words).getByRole("button", { name: "Open again" });
+    await reopen("Third.").focus();
+    await page.keyboard.press("Enter");
+    await expect(said(page)).toContainText("Opened again");
+    await expect(reopen("Second.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(reopen("First.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(settle("First.")).toBeFocused();
+
+    // What is deleted leaves the keys at the menu of the next one.
+    const menu = (words: string) => about(words).getByLabel("What can be done with the comment by laptop");
+    await menu("Third.").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(about("Third.").getByRole("button", { name: "Delete" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(about("Third.")).toHaveCount(0);
+    await expect(menu("Second.")).toBeFocused();
+  });
+
   it("tell somebody who is named with @", async () => {
     await person("Nils");
     const noa = await person("Noa");

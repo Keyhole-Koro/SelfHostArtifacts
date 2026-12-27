@@ -165,6 +165,22 @@ describe("a marked passage", () => {
     await expect(marks(text)).toHaveAttribute("data-says", "");
   });
 
+  it("keeps the keys in its card when one of several threads there is settled with them", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (const words of ["Which red?", "Why red?", "How red?"]) await say(boat, words, { quote: "red" });
+    const page = await open(boat, mika);
+    await marks(inside(page, "Boat")).click();
+    const about = (words: string) => card(page).getByRole("article").filter({ hasText: words });
+    await about("Which red?").getByRole("button", { name: "Settle" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(card(page).getByRole("article")).toHaveCount(2);
+    await expect(about("Why red?").getByRole("button", { name: "Settle" })).toBeFocused();
+    // The one that is left alone has it at the top of the card.
+    await page.keyboard.press("Enter");
+    await expect(card(page).getByRole("article")).toHaveCount(1);
+    await expect(card(page).getByRole("button", { name: "Settle" })).toBeFocused();
+  });
+
   it("is reached and pressed with the keyboard, and Escape gives the keys back to it", async () => {
     const boat = await published("Boat", "The boat is red.");
     await say(boat, "Which red?", { quote: "red" });

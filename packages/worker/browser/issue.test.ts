@@ -262,6 +262,33 @@ describe("an issue", () => {
     expect(await caret()).toEqual([31, 31]);
   });
 
+  it("keeps the keys among its comments when one of them is deleted with the keyboard", async () => {
+    const key = await issue("Paint the mast");
+    const api = `/api/v1/issues/${key}/comments`;
+    const first = (await (await signedJson(await agent(), "POST", api, { body: "Red or blue?" })).json()) as {
+      id: string;
+    };
+    for (const body of ["Red.", "Blue."]) await signedJson(await agent(), "POST", api, { body, reply_to: first.id });
+    const page = await open(`/issues/${key}`, mika);
+    const menu = (words: string) =>
+      article(page, words).last().getByLabel("What can be done with the comment of laptop").last();
+    const remove = async (words: string) => {
+      await menu(words).focus();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await expect(article(page, words).last().getByRole("button", { name: "Delete" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(article(page, words)).toHaveCount(0);
+    };
+    // The next answer; then, with the last one gone, what it answered.
+    await remove("Red.");
+    await expect(menu("Blue.")).toBeFocused();
+    await remove("Blue.");
+    await expect(menu("Red or blue?")).toBeFocused();
+  });
+
   it("gets labels, known ones and new ones, and loses them", async () => {
     await issue("Paint the boat", { labels: ["outside"] });
     const page = await see("Mend the sail");
