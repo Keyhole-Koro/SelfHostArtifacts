@@ -73,6 +73,15 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await SCREENS["Signing in"]!(page);
     await page.locator("#no-passkey summary").click();
   },
+  "Signing in, the old address is silent": async (page) => {
+    await window.clearCookies();
+    await withPasskeys("older.example.com");
+    move();
+    env.FORMER_HOSTS = `${BEFORE}, older.example.com`; // of which the browser finds nothing
+    await page.goto(`https://${NOW}/auth/login`);
+    await page.locator("form[data-passkey] button").first().click();
+    await expect(page.locator(".trouble").first()).not.toBeEmpty();
+  },
   "Signing in with a new passkey": async (page) => {
     await window.clearCookies();
     await withPasskeys(BEFORE, NOW);

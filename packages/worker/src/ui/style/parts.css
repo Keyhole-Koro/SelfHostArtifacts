@@ -379,11 +379,4 @@ a.fact[target] {
   .toast > :not(p) {
     margin-block: 4px;
   }
-  /* A long button stands under the words, which would get narrow beside it. */
-  .toast:has(> .long) {
-    display: grid;
-    justify-items: start;
-    gap: 0;
-    padding: 2px 18px 16px;
-  }
 }

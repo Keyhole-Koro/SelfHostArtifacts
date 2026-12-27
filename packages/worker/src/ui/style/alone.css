@@ -78,6 +78,11 @@
   height: 32px;
   font-size: var(--t2);
 }
+@media (pointer: coarse) {
+  .alone .named > .btn {
+    height: 40px;
+  }
+}
 .alone .named + textarea {
   min-height: 44px;
   max-height: 40vh;
