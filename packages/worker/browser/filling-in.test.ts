@@ -1,9 +1,9 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
 import { beforeAll, describe, it } from "@rolltop/testing";
-import { expect, hold, inside, mayLog, open } from "./browser.ts";
+import { expect, hold, inside, mayLog, open, signIn } from "./browser.ts";
 import { strip } from "./page.ts";
 import { left, said } from "./project.ts";
-import { type Person, person, published, stored } from "./seed.ts";
+import { elsewhere, type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -261,7 +261,7 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     await expect(eggs).toBeChecked();
   });
 
-  it("keeps what was filled in while the site cannot be reached, or the person is signed out", async () => {
+  it("keeps what was filled in while the site cannot be reached", async () => {
     mayLog(/Failed to load resource/);
     const page = await open(await list(), mika);
     const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
@@ -272,12 +272,45 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await page.context().setOffline(false);
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  });
 
+  it("keeps what was filled in when the person is signed out, and saves it once they have signed in, here or in another tab", async () => {
+    mayLog(/Failed to load resource/);
+    const address = await list();
+    const page = await open(address, mika);
+    const [bread, salt] = ["Bread", "Salt"].map((name) => inside(page, "Trip").getByRole("textbox", { name }));
+    await expect(bread!).toBeVisible();
     await page.context().unrouteAll(); // or Playwright would hold back a request that outlives the page and is redirected
     await page.context().clearCookies();
-    await bread.fill("Noa");
-    await expect(page.getByText("Not saved: you are signed out.")).toBeVisible();
-    await expect(bread).toHaveValue("Noa");
+    await bread!.fill("Mio");
+    const kept =
+      "Not saved: you are signed out. What you filled in is kept on this device, and is saved once you have signed in.";
+    await expect(strip(page)).toHaveText(`${kept}Sign inTry again`);
+    // What is written afterwards is kept as well: nothing has stopped.
+    await salt!.fill("Rin");
+    await expect(strip(page)).toHaveText(`${kept}Sign inTry again`);
+    // Signing in here leads away from the page, and back to it.
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/auth\/login\?next=/);
+    await signIn(page.context(), await elsewhere(mika));
+    await page.goto(address);
+    await expect(bread!).toHaveValue("Mio");
+    await expect(salt!).toHaveValue("Rin");
+    await expect(strip(page)).toHaveText("Saved");
+    expect(await stored(address)).toContain("| Bread | {{field: Mio}} |\n| Salt | {{field: Rin}} |");
+    // It is saved once: the next time that the page is opened, nothing of it is sent again.
+    await page.reload();
+    await expect(bread!).toHaveValue("Mio");
+    await expect(strip(page)).toHaveText("");
+
+    // Whoever signs in in another tab goes on where they are.
+    await page.context().clearCookies();
+    await bread!.fill("Mio and Noa");
+    await expect(strip(page)).toHaveText(`${kept}Sign inTry again`);
+    await signIn(page.context(), await elsewhere(mika));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(strip(page)).toHaveText("Saved");
+    await expect.poll(() => stored(address)).toContain("| Bread | {{field: Mio and Noa}} |");
   });
 
   it("is for who may change the page; others see what was filled in", async () => {

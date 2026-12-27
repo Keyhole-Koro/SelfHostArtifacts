@@ -6,6 +6,10 @@
  *
  * Only where somebody else has filled in the same field, the line asks which one stays. Until the reader has said so,
  * what they wrote there waits in the page, nothing is saved over what the other one wrote, and all else is saved as ever.
+ *
+ * Whoever is signed out meanwhile loses nothing: what they have filled in is kept on this device, as a comment or the
+ * text of an editor is, and is saved once they have signed in: at the next press where they are, if that was in
+ * another tab, or when the page is opened again.
  */
 
 import { fieldsIn, filledInto, withValues } from "../../render/doc/fields.ts";
@@ -14,7 +18,8 @@ import type { Arrived, HeldField, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { type Answer, isSignedOut, post } from "../../ui/reach.browser.ts";
+import { type Answer, isSignedOut, post, signInAt } from "../../ui/reach.browser.ts";
+import { draftAt, dropDraft, keepDraft } from "../editor/drafts.browser.ts";
 import type { Open, Stage } from "./stage.browser.ts";
 import type { Line } from "./strip.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
@@ -35,6 +40,8 @@ const saveAll = () => {
 };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) saveAll();
+  // Whoever has signed in in another tab meanwhile looks at this one again.
+  else for (const one of fillings) one.lookAgain();
 });
 addEventListener("pagehide", saveAll);
 addEventListener("online", saveAll);
@@ -62,6 +69,11 @@ function readIn(answer: Answer | undefined): Saved {
   } catch {
     return {}; // Something between here and the site has answered.
   }
+}
+
+/** What is kept on this device of a text that could not be saved: the text with what was filled in. */
+interface KeptText {
+  markdown: string;
 }
 
 /** A value as it is named in a line: the whole of it stands in the version that has it. */
@@ -96,6 +108,12 @@ class Filling {
   #by = "";
   /** What the page tells next is saved without waiting for more: the reader has waited for it already. */
   #isDue = false;
+  /** Under this name the device keeps what could not be saved because the reader was signed out. Empty: it keeps nothing. */
+  readonly #name: string;
+  /** The reader is signed out, as far as the site has said: what waits is kept on this device. */
+  #isOut = false;
+  /** What was kept so before the page was opened, and the version that it was filled into. It is saved first. */
+  #before: { base: number; markdown: string } | undefined;
 
   constructor(stage: Stage, open: Open) {
     this.#stage = stage;
@@ -112,11 +130,23 @@ class Filling {
     this.#tell = takeLine(frame, token, (message) => this.#hear(message), reopened, over);
     this.#tell({ type: "artifact:fill-on", version: this.#base });
     over.addEventListener("abort", () => this.#leave());
+    this.#name = stage.box.dataset["fillKept"] ?? "";
+    const before = this.#name ? draftAt<KeptText>(this.#name) : undefined;
+    if (before?.body) {
+      this.#before = { base: before.base, markdown: before.body.markdown };
+      void this.save();
+    }
   }
 
   /** The browser may give up what is on its way, or it is not even that. */
   get mayBeLost(): boolean {
+    // What the device keeps for a reader who is signed out is not lost with the tab.
+    if (this.#isOut && !this.#before) return false;
     return this.#text !== undefined || (this.#isSaving && !this.#isSure);
+  }
+  /** The reader looks at the page again. If they have signed in elsewhere meanwhile, what waits can go. */
+  lookAgain(): void {
+    if (this.#isOut && !this.#isLeft) void this.save();
   }
   get #isLeft(): boolean {
     return this.#open.over.aborted;
@@ -144,7 +174,8 @@ class Filling {
     if (count) {
       fillings.add(this);
       this.#text = markdown;
-      this.#sayHow({ words: t.saving, isUrgent: true });
+      if (this.#isOut && !this.#before) this.#keep(markdown);
+      else this.#sayHow({ words: t.saving, isUrgent: true });
       this.#later(this.#isDue ? 0 : PAUSE);
     } else {
       this.#text = undefined;
@@ -184,10 +215,12 @@ class Filling {
 
   async save(): Promise<void> {
     clearTimeout(this.#timer);
-    const markdown = this.#text;
+    // What was kept before the page was opened goes first. What is filled in meanwhile is a change of what it makes.
+    const before = this.#before;
+    const markdown = before?.markdown ?? this.#text;
     if (markdown === undefined || this.#isSaving || this.#isStopped) return;
-    const body = JSON.stringify({ base_version: this.#base, markdown, merge: true, autosave: true });
-    this.#text = undefined;
+    const body = JSON.stringify({ base_version: before?.base ?? this.#base, markdown, merge: true, autosave: true });
+    if (!before) this.#text = undefined;
     this.#isSaving = true;
     this.#isSure = new Blob([body]).size < SURE;
     this.#sayHow({ words: t.saving, isUrgent: true });
@@ -198,7 +231,10 @@ class Filling {
     }));
     this.#isSaving = false;
     const saved = readIn(answer);
-    if (answer?.ok && saved.version) this.#saved(saved.version, markdown, saved.markdown);
+    if (answer?.ok && saved.version) {
+      this.#kept();
+      this.#saved(saved.version, markdown, saved.markdown);
+    } else if (before) this.#notBrought(answer, saved, markdown);
     else this.#failed(answer, saved, markdown);
     if (this.#isLeft && !this.mayBeLost) fillings.delete(this);
   }
@@ -245,13 +281,61 @@ class Filling {
     // Another save has landed in the same instant. The next one is merged with it.
     if (answer?.status === 409 && by === undefined && this.#races++ < 2) this.#later(0);
     else if (answer?.status === 409) this.#stop(t.clash(Number(current_version), by ?? ""));
-    else if (answer && isSignedOut(answer)) this.#stop(t.signedOut, () => location.reload());
+    else if (answer && isSignedOut(answer)) this.#signedOut(this.#text);
     else if (!this.#isLeft) this.#say({ words: error ?? t.unreachable, act, isUrgent: true });
     else if (answer) this.#lose();
     else {
       say(t.left(this.#title));
       this.#later(AGAIN);
     }
+  }
+
+  // --- Signed out meanwhile ---
+
+  /**
+   * Nothing stops: the device keeps the text, and the next save goes when the reader has signed in. Where it can keep
+   * nothing, they are told to take along what they wrote, as before.
+   */
+  #signedOut(markdown: string): void {
+    if (!this.#keep(markdown)) {
+      this.#stop(t.signedOut, () => location.reload());
+      return;
+    }
+    this.#isOut = true;
+    const signIn = { says: t.signIn, does: () => location.assign(signInAt()) };
+    const again = { says: t.tryAgain, does: () => this.save() };
+    if (this.#isLeft) say(t.keptFor(this.#title));
+    else this.#say({ words: t.signedOutKept, act: signIn, or: again, isUrgent: true });
+  }
+
+  /** Keeps the text on this device. False: it can keep nothing. */
+  #keep(markdown: string): boolean {
+    if (!this.#name) return false;
+    const base = this.#before?.base ?? this.#base;
+    keepDraft(this.#name, { base, at: Date.now(), body: { markdown } satisfies KeptText });
+    return draftAt(this.#name) !== undefined;
+  }
+
+  /** It is saved: the device has nothing to keep any more. */
+  #kept(): void {
+    if (this.#name && (this.#isOut || this.#before)) dropDraft(this.#name);
+    this.#isOut = false;
+    this.#before = undefined;
+  }
+
+  /**
+   * What was kept before the page was opened could not be saved. The fields of the page do not show it, so nothing can
+   * be asked about them: where somebody else has written the same since, the reader takes the text along.
+   */
+  #notBrought(answer: Answer | undefined, { error, by }: Saved, markdown: string): void {
+    const act = { says: t.tryAgain, does: () => this.save() };
+    if (answer?.status === 409 && by === undefined && this.#races++ < 2) this.#later(0);
+    else if (answer && isSignedOut(answer)) this.#signedOut(markdown);
+    else if (answer?.status === 409 || (answer && this.#isLeft)) {
+      this.#kept();
+      sayWithCopy(t.lost(this.#title), markdown);
+    } else if (!this.#isLeft) this.#say({ words: error ?? t.unreachable, act, isUrgent: true });
+    else this.#later(AGAIN);
   }
 
   /**

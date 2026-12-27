@@ -12,7 +12,7 @@ import { paperTemplate } from "../papers/template.ts";
 import { shareActive } from "../share.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
-import { besideAddress, draftName, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
+import { besideAddress, draftName, fillName, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
 import { comingCard, newCard } from "./page-talk.ts";
 import { stage } from "./stage.ts";
 
@@ -81,6 +81,8 @@ function opened(shown: PageShown, src: string, card: Piece): Html {
     "data-quotes": JSON.stringify(passages(shown)),
     "data-find": wordsFound(screen),
     "data-engine": PIP_SCRIPT.url,
+    // Under this name their browser keeps what they have filled in, when it could not be saved (script/filling.browser.ts).
+    "data-fill-kept": isLatest && version.entry.endsWith(".md") && may.change && fillName(screen.viewer, page.id),
   };
   return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}${may.join && newCard(shown)}${comingCard(shown)}${card}`;
 }

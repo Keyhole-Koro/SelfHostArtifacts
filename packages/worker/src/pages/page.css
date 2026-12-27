@@ -343,6 +343,12 @@
 .strip:has(.btn + .btn) p {
   flex: 1 1 20em;
 }
+/* On a phone there is never room for both beside the words: one alone would stay there, and the other one go below. */
+@media (max-width: 700px) {
+  .strip:has(.btn + .btn) p {
+    flex-basis: 100%;
+  }
+}
 
 /* ---- Around it ---- */
 .branch .ic {

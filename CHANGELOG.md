@@ -223,6 +223,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   mine", "Take Mika’s"); what was typed stays in the field meanwhile, and all other fields are saved as ever. Whoever
   writes on in a field while their own save of it is on its way, on a slow line, is asked nothing: the rest is saved
   next, also for somebody who has left the page meanwhile.
+- Whoever fills in a page after their session has run out loses nothing: what they filled in is kept on the device, as
+  a comment is, and is saved once they have signed in, in the same tab or in another one. Before, they were told to
+  copy it by hand, and found the fields empty after signing in.
 - A page that comes back from the trash has the pages under it again that stood there when it went, as far as they are
   still where it left them. Before, they stayed one step up.
 - An issue that a pull request closed is not opened again by importing from Linear once more.
