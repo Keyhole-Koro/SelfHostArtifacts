@@ -3,13 +3,17 @@ import { all, elementOf, on } from "../dom.browser.ts";
 
 const LINES = ".facts, .foot, .chips, .tabs, .tools";
 
+/** The left pane, whose places stay at its top (style/frame.css): something of it has gone under them. */
+const UNDER = ".left";
+
 export function fades(): void {
   for (const line of all(LINES)) {
     line.classList.toggle("goes-on", line.scrollLeft + line.clientWidth < line.scrollWidth - 2);
     line.classList.toggle("came-from", line.scrollLeft > 2);
   }
+  for (const pane of all(UNDER)) pane.classList.toggle("went-under", pane.scrollTop > 2);
 }
-document.addEventListener("scroll", (event) => elementOf(event.target)?.matches(LINES) && fades(), true);
+document.addEventListener("scroll", (event) => elementOf(event.target)?.matches(`${LINES}, ${UNDER}`) && fades(), true);
 // What the keys lead to. The browser leaves it where it is as long as a part of it is in sight.
 on("focusin", `:is(${LINES}) :focus-visible`, (one) => one.scrollIntoView({ block: "nearest", inline: "nearest" }));
 

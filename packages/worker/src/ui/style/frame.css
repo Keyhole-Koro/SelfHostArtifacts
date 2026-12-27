@@ -551,6 +551,32 @@ form[aria-busy="true"] {
   .has-left:not(.folded-left) .tabs {
     display: none;
   }
+  /* In the pane they stay at its top, and a long list goes by under them: the ways out of a page far down are there.
+     What comes into sight by itself, or with the keys, comes to rest below them. */
+  .left > .places {
+    position: sticky;
+    z-index: 1;
+    /* From the edge of the pane: what sticks keeps the distance of the pane's padding otherwise, and rows would show there. */
+    top: -13px;
+    margin-top: -13px;
+    padding-top: 13px;
+    background: var(--ground);
+  }
+  /* What has gone under them fades out there. At the top of the list nothing has, and the first row is whole. */
+  .left.went-under > .places::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 8px;
+    background: linear-gradient(var(--ground), transparent);
+    pointer-events: none;
+  }
+  .left:has(> .places) {
+    scroll-padding-top: calc(13px + 2 * 44px + 8px);
+  }
+  .left:has(> .places > :nth-child(3)) {
+    scroll-padding-top: calc(13px + 3 * 44px + 8px);
+  }
   /* The way goes on from the place that is marked in the line, and does not name it again. */
   .proj:is(:not(.has-left), .folded-left)
     .tabs:has([aria-current])

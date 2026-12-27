@@ -307,6 +307,37 @@ describe("the page that is open, in the left pane", () => {
   });
 });
 
+describe("the places of a project, at the top of the left pane", () => {
+  it("stay there while a long list goes by under them, and what is open comes to rest below them", async () => {
+    await project("Reef", "REE");
+    const charts: string[] = [];
+    for (let k = 1; k <= 30; k++)
+      charts.push(await published(`Chart ${k + 10}`, `# Chart ${k + 10}\n\nSheet ${k}.`, { project: "Reef" }));
+    const page = await open(charts[0]!, mika);
+    const issues = places(page).getByRole("link", { name: /^Issues/ });
+    const tree = left(page).getByRole("navigation", { name: "Pages" });
+    const edges = async (what: Locator) => {
+      const { y, height } = (await what.boundingBox())!;
+      return [y, y + height] as const;
+    };
+    // A page far down the list: chosen in it, and come to from elsewhere.
+    const shown = tree.locator("[aria-current]");
+    for (const arrive of [() => follow(left(page), /^Chart 40$/), () => page.goto(charts[27]!)]) {
+      await arrive();
+      await expect(shown).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => left(page).evaluate((pane) => pane.scrollTop)).toBeGreaterThan(200);
+      await expect(issues).toBeInViewport({ ratio: 1 });
+      expect((await edges(shown))[0]).toBeGreaterThanOrEqual((await edges(places(page)))[1]);
+    }
+    // With the keys one comes to a row that is under them, and sees it.
+    const above = tree.getByRole("link").nth(3);
+    await above.focus();
+    expect((await edges(above))[0]).toBeGreaterThanOrEqual((await edges(places(page)))[1]);
+    await issues.click();
+    await expect(heading(page, "Issues")).toBeVisible();
+  });
+});
+
 describe("the left pane of an upright tablet", () => {
   it("is closed by its button, also when it was a sheet before the screen was turned", async () => {
     await project("Marina", "MAR");
