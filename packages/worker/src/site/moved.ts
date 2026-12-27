@@ -79,17 +79,31 @@ const inFrame = (c: Context<AppEnv>, present: string, there: string): Response =
   });
 
 /** What people write in the forms of the site, and the texts that its scripts send. */
-const WRITTEN = ["title", "name", "description", "body"] as const;
-const SENT = [...WRITTEN, "markdown", "text", "files"];
+const WRITTEN = ["title", "name", "description", "body", "markdown", "source", "link", "link_title", "other"] as const;
+const SENT = [...WRITTEN, "text", "files"];
 /** More than this is no form that somebody has filled in. */
 const MAX_BYTES = 8 * 1024 * 1024;
 
+/** The body of a request. Nobody has to be signed in to send one here, so no more of it is read than a form can have. */
+async function bodyOf({ body }: Request): Promise<Blob | undefined> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let bytes = 0;
+  if (body)
+    for await (const part of body) {
+      bytes += part.byteLength;
+      if (bytes > MAX_BYTES) return undefined; // which ends the reading
+      parts.push(part);
+    }
+  return new Blob(parts);
+}
+
 /** What came along, if it is a form or JSON. */
 async function sentIn({ req }: Context<AppEnv>): Promise<Record<string, unknown>> {
-  if (Number(req.header("content-length") ?? 0) > MAX_BYTES) return {};
+  const type = req.header("content-type") ?? "";
   try {
-    const sent = req.header("content-type")?.startsWith("application/json") ? await req.json() : await req.parseBody();
-    return sent && typeof sent === "object" ? sent : {};
+    const body = new Response(await bodyOf(req.raw), { headers: { "content-type": type } });
+    const sent = type.startsWith("application/json") ? await body.json() : Object.fromEntries(await body.formData());
+    return sent && typeof sent === "object" ? { ...sent } : {};
   } catch {
     return {}; // Whatever it was, it is not saved.
   }

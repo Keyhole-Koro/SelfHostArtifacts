@@ -290,6 +290,33 @@ describe("a tab that was open when the site moved", () => {
     expect(policy(res)).toBe(policy(ours));
   });
 
+  it("gives back what people write in the short fields too, and a text that was sent without a script", async () => {
+    const page = async (fields: Record<string, string>) => (await sends("/issues/HAR-1", fields, VISIT)).text();
+    const link = await page({ link: "https://harbor.example/tide", link_title: "The table" });
+    expect(link).toMatch(/>Address<\/label>.*>\n?https:\/\/harbor\.example\/tide<\/textarea>/s);
+    expect(link).toMatch(/>Title of the link<\/label>.*>\n?The table<\/textarea>/s);
+    expect(await page({ link_kind: "blocks", other: "HAR-7" })).toMatch(/>Issue<\/label>.*>\n?HAR-7<\/textarea>/s);
+    for (const name of ["markdown", "source"])
+      expect(await page({ [name]: "# Late" })).toMatch(/>Text<\/label>.*>\n?# Late<\/textarea>/s);
+  });
+
+  it("is not read any further than somebody could have written", async () => {
+    let read = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(to) {
+        read += 1;
+        if (read > 64) to.close();
+        else to.enqueue(new Uint8Array(1024 * 1024).fill(97));
+      },
+    });
+    const headers = { ...VISIT, origin: BEFORE, "content-type": "application/x-www-form-urlencoded" };
+    const more = { method: "POST", body: endless, duplex: "half" };
+    const res = await ask(`/a/${tides}/comments`, headers, more as RequestInit);
+    expect(res.status).toBe(410);
+    expect(wordsOf(await res.text())).toContain("Nothing was changed.");
+    expect(read).toBeLessThan(12);
+  });
+
   it("repeats nothing that another site has sent, and says so where nothing was written", async () => {
     const foreign = await sends("/new", { title: "Buy now" }, { ...VISIT, origin: "https://evil.example" });
     const html = await foreign.text();
