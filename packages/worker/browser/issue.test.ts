@@ -221,6 +221,47 @@ describe("an issue", () => {
     await expect(reply).toBeFocused();
   });
 
+  it("has the caret at the end of a comment that one corrects, and Escape leaves it as it was", async () => {
+    const page = await see("Name the ferry");
+    await comment(page).fill("What about Lantern?\n\nOr Anchor.");
+    await press(page, "Comment");
+    const mine = article(page, "What about Lantern?").first();
+    const ways = mine.getByLabel("What can be done with the comment of You");
+    const edit = async () => {
+      await ways.click();
+      await follow(mine, "Edit");
+      await expect(field).toBeFocused();
+    };
+    const field = mine.getByRole("textbox", { name: "Comment" });
+    const caret = () => field.evaluate((one: HTMLTextAreaElement) => [one.selectionStart, one.selectionEnd]);
+    await edit();
+    // One mostly adds to it, or mends its last words.
+    expect(await caret()).toEqual([31, 31]);
+    await page.keyboard.type(" Or Buoy.");
+    await expect(field).toHaveValue("What about Lantern?\n\nOr Anchor. Or Buoy.");
+    // Something is written: Escape throws nothing away.
+    await page.keyboard.press("Escape");
+    await expect(field).toBeVisible();
+    await follow(mine, "Cancel");
+    await expect(field).toBeHidden();
+    await expect(ways).toBeFocused();
+
+    // Nothing is changed: Escape is Cancel, and the keys are where they came from.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    expect(await caret()).toEqual([31, 31]);
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+    await expect(mine.getByRole("paragraph").first()).toHaveText("What about Lantern?");
+    await expect(ways).toBeFocused();
+    // The page was loaded with the field in it: the caret is at the end there too.
+    await page.goto(`${new URL(page.url()).pathname}?edit=${(await mine.getAttribute("id"))!.slice(2)}`);
+    await expect(field).toBeFocused();
+    expect(await caret()).toEqual([31, 31]);
+  });
+
   it("gets labels, known ones and new ones, and loses them", async () => {
     await issue("Paint the boat", { labels: ["outside"] });
     const page = await see("Mend the sail");
