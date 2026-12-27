@@ -8,6 +8,7 @@ import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { chooseNext, chosenNext, standAs } from "./chosen.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { glide } from "./glide.browser.ts";
+import { tickNext } from "./menus.browser.ts";
 import { morph } from "./morph.browser.ts";
 import { sayLineOf } from "./said.browser.ts";
 import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.ts";
@@ -168,10 +169,11 @@ const wroteIn = (form: HTMLFormElement): boolean => all<Field>("[data-draft]", f
 
 /**
  * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
- * on the form does nothing until its answer is there, but for another value of a menu: that is sent then.
+ * on the form does nothing until its answer is there, but for another value of a menu, or what is ticked in one by then:
+ * that is sent then.
  */
 export async function send(form: HTMLFormElement, button: HTMLElement | null): Promise<void> {
-  if (form.ariaBusy === "true") return void chooseNext(form, button);
+  if (form.ariaBusy === "true") return void (chooseNext(form, button) || tickNext(form));
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
   // What was pressed looks so until the answer is there: the button, or the value of a menu that has closed with it.
   const signal = ask(location.href, standAs(form, button) ?? button);

@@ -147,6 +147,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Without a mouse: Enter opens an issue beside the list, the next Tab leads into it, and Tab at its end leads on
     to the next row. Shift+Tab goes the same way back.
   - Labels that you tick in a menu are saved when the menu closes, in issues and in pages. Escape gives them up.
+    What you tick after opening the menu again, while the first ones are still on their way, is saved after them.
   - After the last question is answered, the list says "Nothing waits for your answer." and leads on to the open
     issues.
   - "Link an issue" offers "Related to" first, and a key that does not exist is corrected in its field.

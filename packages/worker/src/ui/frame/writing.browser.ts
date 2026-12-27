@@ -5,6 +5,7 @@
 import { all, type Field, isConverting, on } from "../dom.browser.ts";
 import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
+import { keepTicks } from "./menus.browser.ts";
 
 keepFit();
 on("input", "[data-draft]", (field: Field) => {
@@ -36,6 +37,8 @@ let writeAgain = nothing;
  * If the form took back what was sent before it, those words stand in their field again.
  */
 export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
+  // What they have ticked in its menu since is put back when the screen shows what has arrived (menus.browser.ts).
+  if (keepTicks(form, sent)) return;
   if (form.matches(AGAIN)) again(form, sent);
   if (form.closest(".toast")) writeAgain();
   writeAgain = nothing;

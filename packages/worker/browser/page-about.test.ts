@@ -1,7 +1,7 @@
 /** What a person does with a page beside it: label it, move it, say who sees it, hand it to others. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
-import { DESK, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { DESK, expect, hold, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { beside, openBeside, openLine, textOf } from "./page.ts";
 import { follow, left, press, said, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
@@ -99,6 +99,60 @@ describe("what is known of a page", () => {
     await page.keyboard.press("Escape");
     await labels.click();
     await expect(page.getByRole("checkbox", { name: "summer" }), "Escape gives up").toBeChecked();
+    await expect(labels).toHaveText("plants, summer");
+  });
+
+  it("has the labels, too, that are ticked while those of the same menu are still on their way", async () => {
+    await published("Field", "Peas.", { labels: ["plants", "beds", "summer"] });
+    const garden = await published("Garden", "Beans.", { labels: ["summer"] });
+    const page = await open(garden, mika);
+    await openBeside(page, "Details");
+    const labels = beside(page).getByLabel(/^Labels/);
+    const tick = (name: string) => page.getByRole("checkbox", { name });
+    // A press beside the menu only closes it. (A page tells of a press in it no more than twice a second.)
+    const besideIt = () => page.getByRole("banner").click({ position: { x: 4, y: 4 } });
+    await labels.click();
+    await tick("plants").check();
+    let goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await expect(tick("plants")).toBeHidden();
+    // On a slow line there is time to open it again, and to go on.
+    await labels.click();
+    await tick("beds").check();
+    await tick("summer").uncheck();
+    await besideIt();
+    await expect(tick("beds")).toBeHidden();
+    goOn();
+    await expect(labels).toHaveText("beds, plants");
+    await page.reload();
+    await expect(labels).toHaveText("beds, plants");
+
+    // The answer may come while the menu is open again: what is ticked there stays, and counts when the menu closes.
+    await labels.click();
+    await tick("plants").uncheck();
+    goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await labels.click();
+    await tick("summer").check();
+    goOn();
+    await expect(labels).toHaveText("beds");
+    await expect(tick("summer")).toBeChecked();
+    await expect(tick("beds")).toBeChecked();
+    await expect(tick("plants")).not.toBeChecked();
+    await besideIt();
+    await expect(labels).toHaveText("beds, summer");
+
+    // The button, pressed while the form is on its way, sends what is ticked by then after it.
+    await labels.click();
+    await tick("beds").uncheck();
+    goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await labels.click();
+    await tick("plants").check();
+    await press(beside(page), "Save");
+    goOn();
+    await expect(labels).toHaveText("plants, summer");
+    await page.reload();
     await expect(labels).toHaveText("plants, summer");
   });
 
