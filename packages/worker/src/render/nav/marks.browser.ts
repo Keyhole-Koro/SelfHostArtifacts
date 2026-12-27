@@ -173,6 +173,13 @@ export function passageAt(range: Range, longest: number): { part: Part; text: st
   return { part, text: line.text.slice(...part) };
 }
 
+/** The passage with these words, where they stand first: where it is in the line, and its words as the page has them. */
+export function passageOf(words: string): { part: Part; text: string } | undefined {
+  const line = read();
+  const part = find(line, words);
+  return part && { part, text: line.text.slice(...part) };
+}
+
 /** What is marked: the threads on the same words, and what their marker says. */
 interface Passage {
   part: Part;

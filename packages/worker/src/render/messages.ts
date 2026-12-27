@@ -84,8 +84,17 @@ export type ToFrame =
    * A card is open at the passage of this thread, or at what is selected (DRAFT), until another one is named or none: the
    * page marks it stronger and tells where it is (artifact:place). The card needs `room` beside the passage; `below` it
    * is a sheet that covers so much of the page's lower edge. When it closes, the `keys` may go back to the passage.
+   * `words` are those of a comment that was begun: where nothing is selected, as in a page that has loaded anew, they
+   * are the passage.
    */
-  | { type: "artifact:card"; id?: string | undefined; room?: number; below?: boolean; keys?: boolean }
+  | {
+      type: "artifact:card";
+      id?: string | undefined;
+      room?: number;
+      below?: boolean;
+      keys?: boolean;
+      words?: string | undefined;
+    }
   | { type: "artifact:hash"; hash: string }
   /** The keys are the page's again, after a press on the screen around it: they go on in what had them before. */
   | { type: "artifact:keys" }

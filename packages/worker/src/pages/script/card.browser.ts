@@ -9,7 +9,7 @@
  */
 import { type Box, DRAFT, LONGEST, type Quote } from "../../render/messages.ts";
 import { find } from "../../ui/dom.browser.ts";
-import { restoreDrafts } from "../../ui/drafts.browser.ts";
+import { isBegun, keepWith, keptWith, restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { morph } from "../../ui/frame/morph.browser.ts";
 import { goTo, showPart } from "../../ui/go.browser.ts";
@@ -109,6 +109,14 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   };
   const highest = () => Math.min(HIGHEST, Math.round(stage.open.frame.offsetHeight * SHARE));
 
+  /** The card in which somebody begins a thread, as the server keeps it ready (screens/page-talk.ts). */
+  const NEW = "template[data-new-card]";
+  const newOne = (): HTMLElement => find(".remark", document.importNode(find<HTMLTemplateElement>(NEW).content, true));
+  const quoteIn = (one: HTMLElement) => find<HTMLInputElement>("input[name=quote]", one);
+  const fieldIn = (one: HTMLElement) => find<HTMLTextAreaElement>("textarea", one);
+  /** Under this name the passage is kept beside what is written about it, until that is sent or put away. */
+  const PASSAGE = "passage";
+
   // --- Where it is ---
 
   /** Tells the page at which passage the card is, and how much room it needs there. */
@@ -121,7 +129,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     const now = JSON.stringify([id, room, below]);
     if (now === toldPage) return;
     toldPage = now;
-    stage.tell({ type: "artifact:card", id, room, below, ...(keys && { keys }) });
+    const words = one && id === DRAFT ? quoteIn(one).value : undefined;
+    stage.tell({ type: "artifact:card", id, room, below, ...(words && { words }), ...(keys && { keys }) });
   }
 
   /** Puts the card under the last line of its passage, or above the passage where there is no room under it. */
@@ -220,6 +229,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   stage.when("ready", () => {
     hears = true;
     tellPage();
+    goOn();
   });
 
   // --- What is in it ---
@@ -230,6 +240,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (old === one) return;
     const hadFocus = !!old?.contains(document.activeElement);
     if (!old) before = document.activeElement;
+    // What was begun in it is kept, for the next passage. This passage is not its passage any more.
+    if (old && threadOf(old) === DRAFT) keepWith(fieldIn(old), PASSAGE);
     old?.remove();
     [place, side, shows] = [undefined, "under", false];
     keyboard?.abort();
@@ -371,13 +383,13 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   );
 
   function write(words: string): void {
-    const { content } = find<HTMLTemplateElement>("template[data-new-card]");
-    const one = find(".remark", document.importNode(content, true));
-    find<HTMLInputElement>("input[name=quote]", one).value = words;
+    const one = newOne();
+    quoteIn(one).value = words;
     find<HTMLInputElement>("input[name=back]", one).value = addressWith(null);
     wanted = undefined;
     put(one);
-    find("textarea", one).focus({ preventScroll: true });
+    keepWith(fieldIn(one), PASSAGE, words);
+    fieldIn(one).focus({ preventScroll: true });
     // It stands in the place of the card that the address names, and so the address names none.
     if (named()) goTo(addressWith(null), "replace");
     if (!phone.matches || stepped) return;
@@ -389,8 +401,22 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   stage.hears("artifact:passage", ({ text }) => {
     const one = card();
     if (!one || threadOf(one) !== DRAFT || typeof text !== "string" || !text.trim()) return;
-    find<HTMLInputElement>("input[name=quote]", one).value = text.slice(0, LONGEST);
+    quoteIn(one).value = text.slice(0, LONGEST);
+    keepWith(fieldIn(one), PASSAGE, quoteIn(one).value);
   });
+  /**
+   * Whoever has begun to write about a passage, and has loaded the page anew or been elsewhere since, goes on where they
+   * were: the card stands at the passage again, with what they wrote. What they have put away does not come by itself.
+   */
+  function goOn(): void {
+    if (card() || named() || !document.querySelector(NEW)) return;
+    const field = fieldIn(newOne());
+    const words = keptWith(field, PASSAGE);
+    if (!words) return;
+    // Nothing is written about it: there is nothing to go on with.
+    if (isBegun(field.dataset["draft"]!)) write(words);
+    else keepWith(field, PASSAGE);
+  }
   // The way back, or forward: the card goes at once, like every sheet. What else is new the server says a moment later.
   addEventListener(
     "popstate",

@@ -413,6 +413,48 @@ describe("words that are selected in a page", () => {
     await press(page, "Comment here");
     await expect(newCard(page).getByRole("textbox")).toHaveValue("Is it?");
   });
+  it("have what was begun about them again, at the same words, when the page is loaded anew or come back to", async () => {
+    const other = await published("Sail", "The sail is white.");
+    const boat = await published("Boat", long(`The **boat** is red.\n\nThe buoy is red.\n\n[Sail](${other})`));
+    const page = await open(boat, mika);
+    const text = inside(page, "Boat");
+    const begun = newCard(page).getByRole("textbox");
+    await text.getByText("The buoy is red.").click({ clickCount: 3 });
+    await press(page, "Comment here");
+    await begun.fill("Half a thought");
+    await begun.press("Space");
+    await isUnderDraft(page, marks(text));
+
+    await page.reload();
+    await expect(begun).toHaveValue("Half a thought ");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await isUnderDraft(page, marks(text));
+    await expect(page).not.toHaveURL(/thread=/);
+
+    // Another page, and the way back.
+    await page.goto(other);
+    await expect(inside(page, "Sail").getByText("The sail is white.")).toBeVisible();
+    await expect(newCard(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(begun).toHaveValue("Half a thought ");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await begun.pressSequentially("about the buoy.");
+    await press(newCard(page), "Send");
+    await expect(card(page)).toContainText("Half a thought about the buoy.");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await isUnder(page, card(page), marks(text));
+
+    // What somebody has put away stays away: the words are kept for the next passage, and no card comes by itself.
+    await card(page).getByRole("link", { name: "Close" }).click();
+    await text.getByText("The boat is red.").click({ clickCount: 3, position: { x: 4, y: 8 } });
+    await press(page, "Comment here");
+    await begun.fill("Another one");
+    await page.keyboard.press("Escape");
+    await expect(newCard(page)).toBeHidden();
+    await page.reload();
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await expect(newCard(page)).toHaveCount(0);
+  });
 });
 
 /** The card in which somebody begins a thread stands under what they have selected. */
@@ -987,13 +1029,18 @@ describe("on a phone, the way back", () => {
     await page.getByRole("button", { name: "Comment here" }).tap();
     await newCard(page).getByRole("textbox").fill("Is it?");
     await page.reload();
-    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
-    await select(page, "Boat", "buoy is green");
-    await page.getByRole("button", { name: "Comment here" }).tap();
+    // It is there again, at its passage, with what was written (see "have what was begun about them again").
     await expect(newCard(page).getByRole("textbox")).toHaveValue("Is it?");
+    await expect(marks(inside(page, "Boat"))).toHaveText("buoy is green");
     await page.goBack();
     await expect(newCard(page)).toBeHidden();
+    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${boat}$`));
+    // The way back has put it away: it does not come by itself any more.
+    await page.reload();
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await expect(newCard(page)).toHaveCount(0);
+    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
   });
 });
 

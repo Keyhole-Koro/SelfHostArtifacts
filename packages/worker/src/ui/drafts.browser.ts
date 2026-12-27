@@ -22,6 +22,15 @@ export function keepDraft(field: Field): void {
   else keep(nameOf(field), base ? JSON.stringify({ text: field.value, base: base.value }) : field.value);
 }
 
+/**
+ * What belongs to what is begun in a field, and is kept beside it: the passage that a comment is about. Nothing forgets
+ * it. Whoever keeps it says when it is not so any more.
+ */
+export function keepWith(field: Field, what: string, value?: string): void {
+  keep(`${nameOf(field)}:${what}`, value);
+}
+export const keptWith = (field: Field, what: string): string | null => kept(`${nameOf(field)}:${what}`);
+
 /** What it returns makes drafts of them again, where nothing else was begun since. */
 export function forgetDrafts(form: HTMLFormElement): () => void {
   const drafts = all<Field>("[data-draft]", form).map((field) => [nameOf(field), kept(nameOf(field))] as const);
