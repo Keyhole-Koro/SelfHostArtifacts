@@ -432,3 +432,60 @@ describe("comments", () => {
     await expect(inside(page, "Boat").locator("mark")).toBeInViewport();
   });
 });
+
+describe("the place in a page", () => {
+  const rows = (from: number) => Array.from({ length: 60 }, (_, n) => `Row ${from + n} of the log.`);
+  const written = [...rows(1), "The buoy is red.", ...rows(61)];
+  const kinds = {
+    HTML: `<!doctype html><title>Log</title>${written.map((row) => `<p>${row}</p>`).join("")}`,
+    Markdown: written.join("\n\n"),
+  };
+  for (const [kind, source] of Object.entries(kinds))
+    for (const [size, on] of Object.entries({ "a desk": undefined, "a phone": PHONE }))
+      it(`stays while one comments, answers, settles, opens again and deletes: ${kind} on ${size}`, async () => {
+        const log = await published("Log", source);
+        await say(log, "Since when?", "The buoy is red.");
+        const page = await open(`${log}?comments=1`, mika, on);
+        const text = inside(page, "Log");
+        await expect(text.locator("mark")).toHaveText("The buoy is red.");
+        // Far down, and with something in the page that would be gone if it were loaded anew.
+        const were = await text.getByText("Row 90 of").evaluate((row) => {
+          row.scrollIntoView({ block: "start", behavior: "instant" });
+          document.documentElement.dataset["stays"] = "yes";
+          return scrollY;
+        });
+        expect(were).toBeGreaterThan(1000);
+        const isThere = async () =>
+          expect(await text.locator("html").evaluate((html) => [scrollY, html.dataset["stays"]])).toEqual([
+            were,
+            "yes",
+          ]);
+
+        await field(page).fill("A long night.");
+        await press(beside(page), "Send");
+        const mine = thread(page).filter({ hasText: "A long night." }).first();
+        await expect(mine).toBeVisible();
+        await isThere();
+        await mine.getByText("Reply", { exact: true }).click();
+        await mine.getByRole("textbox", { name: "Add to this" }).fill("And a cold one.");
+        await press(mine, "Send");
+        await expect(mine).toContainText("And a cold one.");
+        await isThere();
+
+        // The thread at the passage: its mark goes and comes, far from what one reads.
+        const theirs = thread(page).filter({ hasText: "Since when?" }).first();
+        await press(theirs, "Settle");
+        await expect(text.locator("mark")).toHaveCount(0);
+        await isThere();
+        await beside(page).getByText("1 settled").click();
+        await press(theirs, "Open again");
+        await expect(text.locator("mark")).toHaveText("The buoy is red.");
+        await isThere();
+
+        await mine.getByLabel("What can be done with the comment by You").first().click();
+        await mine.getByText("Delete", { exact: true }).first().click();
+        await press(mine, "Delete");
+        await expect(mine).toHaveCount(0);
+        await isThere();
+      });
+});
