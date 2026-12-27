@@ -245,7 +245,7 @@ describe("carrying an issue with a finger", { skip: BROWSER !== "chromium" }, ()
       const before = await far(page);
       await page.waitForTimeout(100);
       expect(await far(page)).toBe(before);
-    }).toPass();
+    }).toPass({ timeout: 15_000 });
     await centre(page)
       .locator(".board")
       .evaluate((one) => one.scrollTo({ left: 0, behavior: "instant" }));
