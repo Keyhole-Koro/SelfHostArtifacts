@@ -120,6 +120,11 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   const fieldIn = (one: HTMLElement) => find<HTMLTextAreaElement>("textarea", one);
   /** Under this name the passage is kept beside what is written about it, until that is sent or put away. */
   const PASSAGE = "passage";
+  /** And under this one, that more was selected than a passage can be: the card says so (`.cut` in page-talk.ts). */
+  const CUT = "cut";
+  const sayCut = (one: HTMLElement) => {
+    find(".cut", one).hidden = !keptWith(fieldIn(one), CUT);
+  };
 
   // --- Where it is ---
 
@@ -245,7 +250,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     const hadFocus = !!old?.contains(document.activeElement);
     if (!old) before = document.activeElement;
     // What was begun in it is kept, for the next passage. This passage is not its passage any more.
-    if (old && threadOf(old) === DRAFT) keepWith(fieldIn(old), PASSAGE);
+    if (old && threadOf(old) === DRAFT) for (const what of [PASSAGE, CUT]) keepWith(fieldIn(old), what);
     old?.remove();
     [place, side, shows] = [undefined, "under", false];
     keyboard?.abort();
@@ -434,11 +439,14 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   }
   // The page has marked more than was selected, where only so the words are found at their place: the comment is about
   // what is marked.
-  stage.hears("artifact:passage", ({ text }) => {
+  stage.hears("artifact:passage", ({ text, cut }) => {
     const one = card();
     if (!one || threadOf(one) !== DRAFT || typeof text !== "string" || !text.trim()) return;
     quoteIn(one).value = text.slice(0, LONGEST);
     keepWith(fieldIn(one), PASSAGE, quoteIn(one).value);
+    // The page says it of what was just selected. Of words that were kept, it is known from then.
+    if (typeof cut === "boolean") keepWith(fieldIn(one), CUT, cut ? "1" : undefined);
+    sayCut(one);
   });
   /**
    * Whoever has begun to write about a passage, and has loaded the page anew or been elsewhere since, goes on where they
@@ -451,7 +459,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (!words) return;
     // Nothing is written about it: there is nothing to go on with.
     if (isBegun(field.dataset["draft"]!)) write(words);
-    else keepWith(field, PASSAGE);
+    else for (const what of [PASSAGE, CUT]) keepWith(field, what);
   }
   // The way back, or forward: the card goes at once, like every sheet. What else is new the server says a moment later.
   addEventListener(

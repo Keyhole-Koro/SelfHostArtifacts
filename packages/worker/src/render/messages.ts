@@ -54,9 +54,11 @@ export type FromFrame =
   | { type: "artifact:comment"; id: string }
   /**
    * The words that the reader is about to comment on, as the page has marked them: more than was selected, where the
-   * same words stand earlier in the page too. A passage is kept by its words, and found where they stand first.
+   * same words stand earlier in the page too. A passage is kept by its words, and found where they stand first. More
+   * was selected than a passage can be long (`LONGEST`): it is `cut`. Without that, nothing is known of it: the reader
+   * goes on with words that the screen has kept.
    */
-  | { type: "artifact:passage"; text: string }
+  | { type: "artifact:passage"; text: string; cut?: boolean }
   /**
    * Where the passage of the open card is now: its last line, and how far up its first one begins. Without all of
    * them the passage is not in the page.

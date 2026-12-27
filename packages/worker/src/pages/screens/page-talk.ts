@@ -6,7 +6,14 @@ import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { form, title } from "../../ui/parts.ts";
 import { addressAfter, addressWith, type Screen } from "../../ui/screen.ts";
-import { type ListedComment, MAX_COMMENT_CHARS, mayDelete, maySettle, type Thread } from "../comments.ts";
+import {
+  type ListedComment,
+  MAX_COMMENT_CHARS,
+  MAX_QUOTE_CHARS,
+  mayDelete,
+  maySettle,
+  type Thread,
+} from "../comments.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import { PAGE_SCRIPT_WORDS } from "../script/words.ts";
 import { whoSaid } from "../who.ts";
@@ -120,7 +127,9 @@ export function newCard(shown: PageShown): Html {
     { back: "", quote: "", mentions: "" },
     write(screen, { says: t.writeHere, draft: `${aboutPage(page)}:passage` }),
   );
-  const inner = html`<header><h2>${t.newComment}</h2>${closes(shown)}</header><footer>${field}</footer>`;
+  // The script shows the line when more was selected than a passage can be.
+  const cut = html`<p class="soft cut" hidden>${title(t.cutPassage(MAX_QUOTE_CHARS))}</p>`;
+  const inner = html`<header><h2>${t.newComment}</h2>${closes(shown)}</header><footer>${cut}${field}</footer>`;
   return html`<template data-new-card>${card(shown, DRAFT, t.newComment, inner)}</template>`;
 }
 
@@ -194,7 +203,7 @@ function draw(shown: TalkShown, thread: Thread, one: ListedComment, inCard?: InC
   const quote =
     !inCard &&
     one.quote &&
-    html`<button type="button" class="passage" data-passage="${one.id}" title="${t.showQuote}"><q>${one.quote}</q></button>`;
+    html`<button type="button" class="passage" data-passage="${one.id}" title="${t.showQuote}"><span><q>${one.quote}</q></span></button>`;
   // With the first comment of a thread in a card, the thread goes from the card.
   const gone = inCard && !one.reply_to ? { thread: inCard.after, answer: null } : {};
   const remove =

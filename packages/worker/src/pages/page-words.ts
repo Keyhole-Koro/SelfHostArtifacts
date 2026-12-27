@@ -221,6 +221,9 @@ export const PAGE_WORDS = inLanguages({
     marked: (n: number) => ` (${n} comment${n === 1 ? "" : "s"})`,
     newComment: "New comment",
     writeHere: "Comment on these words",
+    /** Under the field of a new comment, when more was selected than a passage can be long. */
+    cutPassage: (most: number) =>
+      `Only the first ${most} characters of what you selected are marked: a comment is about that many at most.`,
 
     // What was just done
     did: {
@@ -388,6 +391,8 @@ export const PAGE_WORDS = inLanguages({
     marked: (n: number) => `（コメント${n}件）`,
     newComment: "新しいコメント",
     writeHere: "この言葉にコメントする",
+    cutPassage: (most: number) =>
+      `選んだ範囲のうち、印が付くのは最初の${most}文字だけです。コメントできる範囲は${most}文字までです。`,
 
     did: {
       saved: "保存しました",

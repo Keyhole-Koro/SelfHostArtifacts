@@ -130,9 +130,10 @@ function press(pressed: HTMLElement, event: Event): void {
  */
 function begin(): Part | undefined {
   const selected = currentRange() ?? picked;
-  const passage = selected ? passageAt(selected, LONGEST) : passageOf(begun);
+  const chosen = selected && passageAt(selected, LONGEST);
+  const passage = selected ? chosen : passageOf(begun);
   getSelection()?.removeAllRanges();
-  if (passage) tell({ type: "artifact:passage", text: passage.text });
+  if (passage) tell({ type: "artifact:passage", text: passage.text, ...(chosen && { cut: chosen.cut }) });
   return passage?.part;
 }
 

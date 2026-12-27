@@ -507,6 +507,15 @@
   margin: 11px -3px 6px;
   text-align: start;
 }
+/* Beside the page it is three lines at most, and shows where it goes on: all of it is marked in the page. A button
+   itself is no such box in Safari. */
+.passage > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 .passage::after {
   content: "";
   position: absolute;

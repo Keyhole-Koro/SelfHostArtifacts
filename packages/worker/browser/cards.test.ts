@@ -493,6 +493,48 @@ describe("words that are selected in a page", () => {
     }
   });
 
+  it("say so when they are longer than a passage can be, and are not shown whole beside the page", async () => {
+    const long = `${"The tide comes in and the ferry waits at the quay. ".repeat(14)}Then it leaves.`;
+    const tides = await published("Tides", `A short line.\n\n${long}\n\nThe end.`);
+    const page = await open(tides, mika);
+    const text = inside(page, "Tides");
+    const cut = newCard(page).getByText("Only the first 500 characters");
+    // A passage that fits says nothing of it.
+    await text.getByText("A short line.").click({ clickCount: 3 });
+    await press(page, "Comment here");
+    await expect(newCard(page).getByRole("textbox")).toBeFocused();
+    await expect(cut).toBeHidden();
+    await newCard(page).getByRole("link", { name: "Close" }).last().click();
+    await expect(newCard(page)).toBeHidden();
+    // One that is longer is marked as far as it goes, and the card says that it is not all.
+    const paragraph = text.locator("p").filter({ hasText: "The tide comes in" });
+    await paragraph.click({ clickCount: 3, position: { x: 8, y: 8 } });
+    await press(page, "Comment here");
+    await expect(cut).toBeVisible();
+    await expect(async () => {
+      const words = (await marks(paragraph).allTextContents()).join("");
+      expect(words.length).toBeGreaterThan(450);
+      expect(words.length).toBeLessThanOrEqual(500);
+    }).toPass({ timeout: 15_000 });
+    // It still says so when the page is loaded anew with the comment begun.
+    await newCard(page).getByRole("textbox").fill("All of this?");
+    await page.reload();
+    await expect(newCard(page).getByRole("textbox")).toHaveValue("All of this?");
+    await expect(cut).toBeVisible();
+    await press(newCard(page), "Send");
+    await expect(card(page)).toContainText("All of this?");
+
+    // Beside the page a passage is three lines at most, and shows that it goes on.
+    await card(page).getByRole("link", { name: "Close" }).click();
+    await page.getByRole("link", { name: "Comments 1" }).click();
+    const passage = beside(page).locator("button.passage");
+    await expect(passage).toBeVisible();
+    expect((await boxOf(passage)).height).toBeLessThanOrEqual(3 * 22 + 2);
+    await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await passage.click();
+    await expect(marks(paragraph).first()).toBeInViewport();
+  });
+
   it("are not marked any more when the card is closed without a comment, and what was written is kept", async () => {
     const boat = await published("Boat", "The boat is red.");
     const page = await open(boat, mika);
