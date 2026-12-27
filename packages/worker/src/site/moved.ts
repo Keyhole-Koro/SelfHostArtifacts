@@ -17,8 +17,8 @@ import { visitOf } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
 import { MOVED_WORDS } from "./moved-words.ts";
 
-/** What goes on here: for programs, for the screens of secrets, and what those load. */
-const GOES_ON = /^\/(?:api\/v1|hooks|secret|assets)\//;
+/** What goes on here: for programs, for the screens of secrets, for signing in with a passkey of this host, and what they load. */
+const GOES_ON = /^\/(?:api\/v1|hooks|secret|assets|auth\/passkey\/login)\/|^\/auth\/former$/;
 
 const FRAMES = new Set(["iframe", "frame", "embed", "object"]);
 

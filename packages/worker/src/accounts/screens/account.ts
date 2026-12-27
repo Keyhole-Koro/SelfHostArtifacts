@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Viewer } from "../../core/app.ts";
+import { rpIdsOf } from "../../core/env.ts";
+import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields, jsonBody } from "../../core/request.ts";
 import type { Work } from "../../core/work.ts";
@@ -43,7 +45,7 @@ accountScreen.get("/settings", passkeyed, (c) =>
 );
 accountScreen.get(HERE, passkeyed, (c) => settings(c, "account", (screen) => account(c.var.work, screen)));
 
-async function account({ db }: Work, screen: Screen): Promise<Settings> {
+async function account({ db, config }: Work, screen: Screen): Promise<Settings> {
   const { viewer, lang } = screen;
   const [passkeys, others] = await Promise.all([
     listPasskeys(db, viewer.userId),
@@ -52,7 +54,7 @@ async function account({ db }: Work, screen: Screen): Promise<Settings> {
   return {
     body: [
       nameSection(screen),
-      passkeysSection(screen, passkeys),
+      passkeysSection(screen, passkeys, rpIdsOf(config)),
       browsersSection(screen, others),
       phoneSection(screen),
     ],
@@ -77,20 +79,22 @@ accountScreen.post("/account/name", passkeyed, fromForm, async (c) => {
 
 // --- Passkeys ---
 
-function passkeysSection(screen: Screen, passkeys: readonly PasskeyRow[]): Html {
+function passkeysSection(screen: Screen, passkeys: readonly PasskeyRow[], [own, ...former]: readonly string[]): Html {
   const { lang, clock } = screen;
   const t = ACCOUNT_WORDS[lang];
-  const lines = passkeys.map(({ id, label, created_at, last_used_at }) =>
+  const signsIn = (host: string | null) => host === null || host === own || former.includes(host);
+  const lines = passkeys.map(({ id, label, created_at, last_used_at, rp_id }) =>
     item({
       sign: icon("key", 18),
       title: label,
       under: [
         html`${t.added} ${time(created_at, clock)}`,
         last_used_at ? html`${t.lastUsed} ${time(last_used_at, clock)}` : t.notUsed,
+        rp_id && rp_id !== own && (signsIn(rp_id) ? t.madeAt(rp_id) : t.madeElsewhere(rp_id)),
       ],
-      // The last one stays: without any there is no way back in.
+      // The last one that signs in stays: without any there is no way back in.
       acts:
-        passkeys.length > 1 &&
+        passkeys.some((other) => other.id !== id && signsIn(other.rp_id)) &&
         sure(screen, {
           does: t.remove,
           to: label,
@@ -120,7 +124,9 @@ accountScreen.post("/account/passkeys/verify", passkeyed, fromScript, async (c) 
     throw new Refusal(400, "too_late", "The request took too long. Try again.");
   const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
   await addPasskey(c.var.work, c.var.viewer, await verifyRegistration(c.var.work, ceremony, response));
-  return c.json({ next: addressIn(c, HERE, "added") });
+  // Another screen of ours may have asked for it, with where it goes on from there (former.ts).
+  const next = c.req.query("next");
+  return c.json({ next: next === undefined ? addressIn(c, HERE, "added") : safeNext(next, c.var.config.origin) });
 });
 
 accountScreen.post("/account/passkeys/:id/remove", passkeyed, fromForm, async (c) => {

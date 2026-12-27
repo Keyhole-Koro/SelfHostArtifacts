@@ -12,6 +12,7 @@ import {
   insertLoginLink,
   type LinkForPerson,
   linkWithPerson,
+  type PasskeyRow,
   revokeDevice,
   useLoginLink,
 } from "./store.ts";
@@ -19,7 +20,8 @@ import { makeOwner } from "./users.ts";
 
 /**
  * Links that sign a browser in, once and within two minutes: from a computer that is paired (`rolltop open`), and for a
- * phone, from a browser that is signed in.
+ * phone, from a browser that is signed in. A passkey that was used at a former address of the site makes one too, for the
+ * same browser: that is how it gets to the present one signed in.
  */
 
 export const LOGIN_LINK_SECONDS = 120;
@@ -48,6 +50,14 @@ export async function linkForPhone(work: Work, { userId, sessionId }: Viewer): P
   const token = await createLink(work, { sessionId }, userId, "/account#passkeys", "full");
   await audit(work, "auth.phone_link_create", { type: "user", id: userId });
   return token;
+}
+
+/** Leads from a former address of the site, where somebody has used a passkey, to the present one. */
+export async function linkToPresent(work: Work, { id, user_id }: PasskeyRow, next: string): Promise<string> {
+  const token = await createLink(work, { passkeyId: id }, user_id, next, "full");
+  const { host, origins } = work.config;
+  await audit(work, "auth.passkey_link_create", { type: "user", id: user_id }, { metadata: { host } });
+  return `${origins[0]}/auth/link/${token}`;
 }
 
 /** Signs in as whoever approved the computer, but only to look: its key is no passkey. */

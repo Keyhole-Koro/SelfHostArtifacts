@@ -1,6 +1,6 @@
 import type { Role, SessionKind, Viewer } from "../core/app.ts";
 import { daysBefore } from "../core/days.ts";
-import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, among, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import { forgetWorkOf } from "../issues/work.ts";
 import { revokeDeviceMembers } from "../vault/store/members.ts";
 
@@ -76,9 +76,13 @@ export interface PasskeyRow {
   label: string;
   created_at: string;
   last_used_at: string | null;
+  /** The host that it was made for, without a port. Null: made before that was noted. */
+  rp_id: string | null;
+  /** When its owner was told, once, that one for the host where the site is now is good to have. */
+  told_at: string | null;
 }
 
-export type NewPasskey = Omit<PasskeyRow, "last_used_at">;
+export type NewPasskey = Omit<PasskeyRow, "last_used_at" | "told_at">;
 
 export const listPasskeys = (db: D1Database, userId: string): Promise<PasskeyRow[]> =>
   all(db, sql`select * from passkeys where user_id = ${userId} order by created_at`);
@@ -88,8 +92,8 @@ export const passkeyById = (db: D1Database, id: string): Promise<PasskeyRow | un
 
 /** Adds the passkey if there is its user, and not this passkey already. */
 const newPasskey = (p: NewPasskey, asLongAs: Sql = sql`true`): Sql =>
-  sql`insert into passkeys (id, user_id, public_key, counter, transports, label, created_at)
-    select ${p.id}, id, ${p.public_key}, ${p.counter}, ${p.transports}, ${p.label}, ${p.created_at}
+  sql`insert into passkeys (id, user_id, public_key, counter, transports, label, created_at, rp_id)
+    select ${p.id}, id, ${p.public_key}, ${p.counter}, ${p.transports}, ${p.label}, ${p.created_at}, ${p.rp_id}
     from users where id = ${p.user_id} and ${asLongAs} on conflict (id) do nothing`;
 
 /** Whether a browser is still signed in. What it asked for before it was signed out may arrive after that. */
@@ -100,17 +104,36 @@ export async function insertPasskey(db: D1Database, viewer: Session, passkey: Ne
   return (await run(db, newPasskey(passkey, signedInStill(viewer)))) > 0;
 }
 
-export async function markPasskeyUsed(db: D1Database, id: string, counter: number, now: string): Promise<void> {
-  await run(db, sql`update passkeys set counter = ${counter}, last_used_at = ${now} where id = ${id}`);
+export async function markPasskeyUsed(
+  db: D1Database,
+  { id, counter, rp_id }: Pick<PasskeyRow, "id" | "counter" | "rp_id">,
+  now: string,
+): Promise<void> {
+  await run(
+    db,
+    sql`update passkeys set counter = ${counter}, last_used_at = ${now}, rp_id = ${rp_id} where id = ${id}`,
+  );
+}
+
+/** For which hosts there are passkeys. `owner`: an owner has one. */
+export const passkeyHosts = (db: D1Database): Promise<{ rp_id: string | null; owner: number }[]> =>
+  all(
+    db,
+    sql`select p.rp_id, max(u.role = 'root') as owner from passkeys p join users u on u.id = p.user_id group by p.rp_id`,
+  );
+
+/** It is the person who was told, whichever of their passkeys it was about. */
+export async function markTold(db: D1Database, userId: string, now: string): Promise<void> {
+  await run(db, sql`update passkeys set told_at = ${now} where user_id = ${userId} and told_at is null`);
 }
 
 /**
  * Removes a passkey and ends the other sessions, for which passkey one came from is not known. False, and nothing is
- * done, when it is the last one, or not theirs.
+ * done, when it is not theirs, or none is left without it that signs in: one of `hosts`, or of a host that is not known.
  */
-export async function deletePasskey(db: D1Database, viewer: Session, id: string): Promise<boolean> {
+export async function deletePasskey(db: D1Database, viewer: Session, id: string, hosts: string[]): Promise<boolean> {
   const theirs = sql`select 1 from passkeys where user_id = ${viewer.userId}`;
-  const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id})`;
+  const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id} and (rp_id is null or rp_id in ${among(hosts)}))`;
   const [, , removed = 0] = await batch(db, [
     // First, for the condition holds only as long as the passkey is there.
     sql`${otherSessions(viewer)} and ${removable}`,
@@ -238,10 +261,10 @@ export const linkWithPerson = (db: D1Database, tokenHash: string, now: string): 
       where token_hash = ${tokenHash} and ${works(now)}`,
   );
 
-/** Who asks for a link: a browser that is signed in, or a computer. */
-export type Asking = { sessionId: string } | { deviceId: string };
+/** Who asks for a link: a browser that is signed in, a computer, or a passkey at a former address of the site. */
+export type Asking = { sessionId: string } | { deviceId: string } | { passkeyId: string };
 
-/** False, and there is no link, when the browser was signed out or the computer revoked meanwhile. */
+/** False, and there is no link, when the browser was signed out meanwhile, or the computer or the passkey removed. */
 export async function insertLoginLink(
   db: D1Database,
   link: Omit<LoginLinkRow, "used_at">,
@@ -250,7 +273,9 @@ export async function insertLoginLink(
   const still =
     "sessionId" in by
       ? signedInStill({ userId: link.user_id, sessionId: by.sessionId })
-      : sql`exists (select 1 from devices where id = ${by.deviceId} and revoked_at is null)`;
+      : "deviceId" in by
+        ? sql`exists (select 1 from devices where id = ${by.deviceId} and revoked_at is null)`
+        : sql`exists (select 1 from passkeys where id = ${by.passkeyId} and user_id = ${link.user_id})`;
   const made = await run(
     db,
     sql`insert into login_links (token_hash, user_id, next, expires_at, session_kind)

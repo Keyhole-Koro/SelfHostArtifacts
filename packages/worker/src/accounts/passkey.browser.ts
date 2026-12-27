@@ -5,7 +5,7 @@
  * one into the other themselves (parseCreationOptionsFromJSON, toJSON), but Safari only since 18.4, so we do it here.
  */
 import { base64url, fromBase64url } from "../core/encoding.ts";
-import { csrf, find, on } from "../ui/dom.browser.ts";
+import { all, csrf, find, on } from "../ui/dom.browser.ts";
 import type { Lang } from "../ui/lang.ts";
 import { withPart } from "../ui/part.browser.ts";
 import { PASSKEY_WORDS } from "./passkey-words.ts";
@@ -97,21 +97,30 @@ function whatWentWrong({ name, message }: Error, login: boolean): string {
 
 on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
   event.preventDefault();
-  const { passkey, options = "", verify = "" } = form.dataset;
+  const { passkey, options = "", verify = "", instead } = form.dataset;
   const login = passkey === "login";
   const name = new FormData(form).get("name")?.toString();
   const button = find<HTMLButtonElement>("button", form);
   const said = find(".trouble", form);
-  button.disabled = true;
-  said.textContent = "";
+  // Of a site that has moved there may be several, and the browser asks for one passkey at a time.
+  const setBusy = (is: boolean) => {
+    for (const one of all<HTMLButtonElement>("form[data-passkey] button")) one.disabled = is;
+  };
+  setBusy(true);
+  for (const one of all("form[data-passkey] .trouble")) one.textContent = "";
   try {
     if (!window.PublicKeyCredential) throw new Error(t.unknownHere);
     goTo(await (login ? signIn(options, verify) : register(options, verify, name)));
   } catch (error) {
+    // This browser uses no passkeys of a former host here. They can be used there.
+    if (instead && (error as Error).name === "SecurityError") return goTo({ next: instead });
     said.textContent = whatWentWrong(error as Error, login);
-    button.disabled = false;
+    setBusy(false);
     button.focus(); // which it has lost
     // Perhaps they have none on this device. How to get one stands below.
     if (said.textContent === t.notUsed) document.querySelector("#no-passkey")?.setAttribute("open", "");
   }
 });
+
+// Links that go on to where the person wanted to be take the part of that screen along too.
+for (const link of all<HTMLAnchorElement>("a[data-part]")) link.href = withPart(link.href).href;

@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
+import { atOrigin, isFormer, rpIdsOf } from "../core/env.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import type { Ceremony } from "./ceremony.ts";
@@ -47,11 +48,16 @@ const logged =
   (reason: unknown): undefined =>
     void console.warn(what, String(reason));
 
-/** For navigator.credentials.create(). */
+/**
+ * For navigator.credentials.create(). A device that has one for a former host of the site may well make one for this one,
+ * so those are not named to it. Of a passkey whose host is not known it is supposed that it is a former one.
+ */
 export async function registrationOptions(
   { db, config }: Work,
   user: { id: string; name: string },
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  const hasMoved = config.origins.length > 1;
+  const known = (await listPasskeys(db, user.id)).filter(({ rp_id }) => !hasMoved || rp_id === config.rpId);
   return generateRegistrationOptions({
     rpName: "Rolltop",
     rpID: config.rpId,
@@ -59,7 +65,7 @@ export async function registrationOptions(
     userDisplayName: user.name,
     userID: utf8(user.id),
     attestationType: "none",
-    excludeCredentials: (await listPasskeys(db, user.id)).map(credentialOf),
+    excludeCredentials: known.map(credentialOf),
     // Discoverable, so signing in needs no user name.
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
@@ -88,14 +94,31 @@ export async function verifyRegistration(
     transports: transports ? JSON.stringify(transports) : null,
     label: passkeyLabel(request.userAgent ?? ""),
     created_at: new Date().toISOString(),
+    rp_id: config.rpId,
   };
 }
 
-/** For navigator.credentials.get(). */
-export const authenticationOptions = ({ config }: Work): Promise<PublicKeyCredentialRequestOptionsJSON> =>
-  generateAuthenticationOptions({ rpID: config.rpId, userVerification: "required" });
+/**
+ * For navigator.credentials.get(): a browser can be asked for the passkeys of one host at a time. `host`, with its port,
+ * is that of the site itself, or one at which it was before, unless that is where it is asked.
+ */
+export async function authenticationOptions(
+  { config }: Work,
+  host?: string,
+): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  const of = [config.origin, ...(isFormer(config) ? [] : config.origins)].find((one) => new URL(one).host === host);
+  if (host !== undefined && !of) throw new Refusal(400, "unknown_host", "This site has no such address.");
+  return generateAuthenticationOptions({
+    rpID: atOrigin(config, of ?? config.origin).rpId,
+    userVerification: "required",
+  });
+}
 
-/** The passkey that signed the challenge, if it is one of ours. */
+/**
+ * The passkey that signed the challenge, if it is one of ours. The page that asked was always one of the host where this
+ * is asked. What is signed says for which host the passkey is: here those of the former hosts sign in too, and there
+ * only their own do, so that a former host can do nothing with a passkey of this one.
+ */
 export async function verifyAuthentication(
   { db, config }: Work,
   { challenge, exp }: Ceremony,
@@ -108,7 +131,7 @@ export async function verifyAuthentication(
     response,
     expectedChallenge: challenge,
     expectedOrigin: config.origin,
-    expectedRPID: config.rpId,
+    expectedRPID: rpIdsOf(config),
     credential: {
       ...credentialOf(passkey),
       publicKey: fromBase64url(passkey.public_key),
@@ -121,8 +144,9 @@ export async function verifyAuthentication(
   // manager always says 0.
   if (!(await isFirstTime(db, `passkey:${challenge}`, new Date(exp * 1000).toISOString())))
     throw new Refusal(409, "answered", "This sign-in was used already. Try again.");
-  await markPasskeyUsed(db, passkey.id, answer.authenticationInfo.newCounter, new Date().toISOString());
-  return passkey;
+  const { newCounter: counter, rpID: rp_id } = answer.authenticationInfo;
+  await markPasskeyUsed(db, { id: passkey.id, counter, rp_id }, new Date().toISOString());
+  return { ...passkey, counter, rp_id };
 }
 
 /** Adds one to those of somebody who is signed in. */
@@ -137,13 +161,13 @@ export async function addPasskey(work: Work, viewer: Viewer, passkey: NewPasskey
 
 /** Removes one, and ends the sessions in all other browsers: one of them may have come in with it. */
 export async function removePasskey(work: Work, viewer: Viewer, id: string): Promise<void> {
-  if (await deletePasskey(work.db, viewer, id)) {
+  if (await deletePasskey(work.db, viewer, id, rpIdsOf(work.config))) {
     const metadata = { otherSessionsRevoked: true };
     await audit(work, "passkey.remove", { type: "user", id: viewer.userId }, { metadata });
     return;
   }
-  // It was not there any more, which is as well, or it is all that they have.
-  if ((await listPasskeys(work.db, viewer.userId)).length <= 1)
+  // It was not there any more, which is as well, or nothing else would let them in.
+  if ((await listPasskeys(work.db, viewer.userId)).some((passkey) => passkey.id === id))
     throw new Refusal(400, "last_passkey", "Add another passkey before removing your last one.");
 }
 

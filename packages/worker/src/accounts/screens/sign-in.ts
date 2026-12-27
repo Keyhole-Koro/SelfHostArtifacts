@@ -2,6 +2,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import type { AppEnv, SessionKind, Viewer } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
+import { isFormer } from "../../core/env.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
 import { formFields, jsonBody } from "../../core/request.ts";
@@ -15,7 +16,7 @@ import { type Visit, visitOf } from "../../ui/screen.ts";
 import { FROM_PUBLIC, signInAddress } from "../../ui/sign-in-address.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { acceptInvite, inviteBehind } from "../invites.ts";
-import { linkBehind, useLink } from "../login-links.ts";
+import { linkBehind, linkToPresent, useLink } from "../login-links.ts";
 import {
   authenticationOptions,
   authenticationSchema,
@@ -29,6 +30,7 @@ import { currentViewer, endSession, fromForm, sameOrigin, signedIn, startSession
 import { firstOwner } from "../store.ts";
 import { makeOwner, nameFrom, newUserId } from "../users.ts";
 import { ACCOUNT_REFUSED, COMING_IN } from "../words.ts";
+import { formerScreens, goingOnTo, passkeyButtons } from "./former.ts";
 import { PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
 
 /**
@@ -100,25 +102,15 @@ auth.get("/login", async (c) => {
   const looking = viewer?.sessionKind === "device";
   // Most readers of a public page have nothing to sign in with: for them the button is there, and no more. For all others
   // it is what the screen is for, and has the keys.
-  const button = fromPublic
-    ? html`<button class="btn">${t.withPasskey}</button>`
-    : html`<button class="btn go" autofocus>${t.withPasskey}</button>`;
-  const form = passkeyForm(
-    "login",
-    {
-      options: "/auth/passkey/login/options",
-      verify: `/auth/passkey/login/verify?next=${encodeURIComponent(next)}`,
-    },
-    button,
-  );
+  const { says, forms, elsewhere } = await passkeyButtons(work, visit, next, fromPublic);
   const why = fromPublic
     ? html`<p>${title(t.ledInside)}</p><p class="soft">${title(t.ifAccount)}</p>`
     : looking && html`<p>${title(t.onlyLooking)}</p>`;
   return c.html(
     aloneScreen(visit, {
       heading: fromPublic ? t.notPublic : t.signIn,
-      inner: html`${why}${form}`,
-      under: html`<details id="no-passkey"><summary>${t.noPasskey}${icon("down", 16)}</summary><p>${title(t.ifInvited)}</p><p>${title(t.ifKnown)}</p></details>`,
+      inner: html`${why}${says}${forms}`,
+      under: html`<details id="no-passkey"><summary>${t.noPasskey}${icon("down", 16)}</summary><p>${title(t.ifInvited)}</p><p>${title(t.ifKnown)}</p>${elsewhere}</details>`,
       scripts: [PASSKEY_SCRIPT],
     }),
   );
@@ -133,7 +125,7 @@ auth.get("/from-public", (c) => {
 });
 
 auth.post("/passkey/login/options", forScript, sameOrigin, async (c) => {
-  const options = await authenticationOptions(c.var.work);
+  const options = await authenticationOptions(c.var.work, c.req.query("of"));
   await beginCeremony(c, { kind: "login" }, options.challenge);
   return c.json(options);
 });
@@ -142,10 +134,16 @@ auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "login") throw new Refusal(400, "too_late", "The sign-in took too long. Try again.");
   const { response } = await jsonBody(c, authenticationSchema, NOT_VERIFIED);
-  const { user_id } = await verifyAuthentication(c.var.work, ceremony, response);
-  await signIn(c, user_id, "full", "passkey");
-  return c.json({ next: safeNext(c.req.query("next"), c.var.config.origin) });
+  const { work, config } = c.var;
+  const passkey = await verifyAuthentication(work, ceremony, response);
+  const next = await goingOnTo(work, passkey, safeNext(c.req.query("next"), config.origin));
+  // Nobody is signed in at a former host: a link leads them to the present one.
+  if (isFormer(config)) return c.json({ next: await linkToPresent(work, passkey, next) });
+  await signIn(c, passkey.user_id, "full", "passkey");
+  return c.json({ next });
 });
+
+auth.route("/", formerScreens);
 
 // --- Out again ---
 

@@ -9,7 +9,7 @@ export type AuditResult = "success" | "denied" | "error";
 /** All that is written down. The settings have words for each (settings/log-words.ts). */
 export type AuditAction =
   | `artifact.${"create" | "update" | "move" | "labels" | "access" | "restrict" | "external_access_revoke" | "trash" | "restore"}`
-  | `auth.${"login" | "logout" | "device_link_create" | "phone_link_create"}`
+  | `auth.${"login" | "logout" | "device_link_create" | "passkey_link_create" | "phone_link_create"}`
   | `comment.${"create" | "delete"}`
   | `device.${"approve" | "deny" | "revoke"}`
   | `front.${"propose" | "accept" | "refuse" | "reopen" | "change"}`

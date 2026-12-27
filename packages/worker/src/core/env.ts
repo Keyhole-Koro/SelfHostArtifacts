@@ -45,6 +45,13 @@ function nonNegativeInt(value: string | undefined, fallback: number, name: strin
 const originOf = (host: string): string => `${isLocalHost(host) ? "http" : "https"}://${host}`;
 const rpIdOf = (host: string): string => host.replace(/:\d+$/, "");
 
+/** The site has moved, and this is a host at which it was before. */
+export const isFormer = ({ origin, origins }: Config): boolean => origin !== origins[0];
+
+/** The hosts for which passkeys are made that sign in here, as a passkey has them: without a port. */
+export const rpIdsOf = (config: Config): string[] =>
+  isFormer(config) ? [config.rpId] : config.origins.map((origin) => atOrigin(config, origin).rpId);
+
 /** The same site, asked at one of its `origins`. */
 export function atOrigin(config: Config, origin: string): Config {
   const { host } = new URL(origin);
