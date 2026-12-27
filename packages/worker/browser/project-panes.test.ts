@@ -398,6 +398,29 @@ describe("the page that is open, in the left pane", () => {
   });
 });
 
+describe("the first page of the tree, under the places", () => {
+  it("has a ground of its own, clear of the place above it, and a ring that shows as a whole", async () => {
+    await project("Mole", "MOL");
+    await published("Tides", "# Tides\n\nHigh water is at noon.", { project: "Mole" });
+    const page = await open("/p/Mole/pages", mika);
+    await follow(centre(page), "Tides");
+    const tree = left(page).getByRole("navigation", { name: "Pages" });
+    const first = tree.getByRole("link").first();
+    const place = places(page).getByRole("link", { name: /^Pages/ });
+    await first.hover();
+    const [above, row] = [(await place.boundingBox())!, (await first.boundingBox())!];
+    expect(row.y - (above.y + above.height), "between the place and the row").toBeGreaterThanOrEqual(2);
+    await place.focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    const ring = await first.evaluate((it) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(it);
+      return Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+    });
+    expect(row.y - ring, "the upper edge of the ring").toBeGreaterThanOrEqual(above.y + above.height);
+  });
+});
+
 describe("the issue that is open beside a list", () => {
   it("is marked more than the row that the pointer is on, in a list and in a table, by day and by night", async () => {
     await project("Tarn", "TAR");
