@@ -16,7 +16,7 @@ import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo, showPart, stepHere } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
-import { readerActs, type Stage } from "./stage.browser.ts";
+import { isReaders, readerActs, type Stage } from "./stage.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
 const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
@@ -517,9 +517,10 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     },
     { capture: true, signal: stage.over },
   );
-  // Escape closes it also when the keys go to the page, and so does a press anywhere else in the page.
+  // Escape closes it also when the keys go to the page, and so does a press anywhere else in the page. The page says
+  // both, which is anybody's: neither closes the card under the hands of whoever writes in it.
   stage.hears("artifact:key", ({ key }) => {
-    if (key === "Escape") close();
+    if (key === "Escape" && isReaders(stage.open.frame)) close();
   });
   stage.hears("artifact:elsewhere", () => {
     if (readerActs()) close();

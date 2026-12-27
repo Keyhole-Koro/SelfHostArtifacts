@@ -1,14 +1,16 @@
 import { hear, tell } from "./line.browser.ts";
 
 /**
- * Tells the screen that the reader is at work in this frame, for paper-in-paper's layout gives more room to that paper.
- * It is told when the pointer is let go, so that the paper does not move under a click.
+ * Tells the screen that the reader is at work in this frame, for paper-in-paper's layout gives more room to that paper,
+ * and a key that the page says counts only then (Escape). It is told when the pointer is let go, so that the paper does
+ * not move under a click: each time, for the reader may have pressed something on the screen since the last one. Of
+ * a key that is held down, a few times a second are enough.
  */
 export function tellOfTouches(): void {
   let last = 0;
-  const touched = () => {
+  const touched = (event: Event) => {
     const now = Date.now();
-    if (now - last < 400) return;
+    if ((event as KeyboardEvent).repeat && now - last < 400) return;
     last = now;
     tell({ type: "artifact:touch" });
   };

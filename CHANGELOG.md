@@ -56,6 +56,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   menu, the panel, the paper used last) also after a click into the text of a page or of a paper. Coming back to search
   results that you had scrolled, the keys are not in the field above, out of sight. After "Got it", "Float" and "Put
   back" the keys are not lost.
+  - A page cannot close what you have opened by saying "Escape" itself: its word counts only once you have pressed
+    something in the page after your last press on the screen around it. So the comments, a menu or a paper that you
+    open stay open until you turn to the page, whatever the page does. Escape as the very first key in a page that you
+    have not touched yet closes nothing beside it for that reason; after a click in it or any other key it does.
 - **Your place is kept.** The lines that you were reading stay where they are when a link opens a paper beside the page,
   when the paper closes, when the comments or details open beside it, and when a phone or a tablet is turned: the link
   that you pressed stays under the pointer. An older version of a page opens at the lines that you were reading, and so
