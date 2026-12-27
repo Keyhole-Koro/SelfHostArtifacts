@@ -137,6 +137,8 @@ export const COMMENTS = {
   deleteThread: "Delete this thread and its replies?",
   deleteReply: "Delete this reply?",
   newComment: "New comment",
+  unreachable: "The site cannot be reached. What you wrote is still here.",
+  failed: (status: string) => `It did not work (${status}). Try again.`,
 };
 
 /** The panels in the page's ⋯ menu. */

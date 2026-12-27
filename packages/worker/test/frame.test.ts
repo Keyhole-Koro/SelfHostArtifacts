@@ -10,7 +10,7 @@ type Who = { cookie: string; csrf: string; userId: string };
  * Opens one of our pages as `who`; what its scripts send to `watch` is kept, with the answers of the site.
  * before: called for each of those, and may answer in place of the site.
  */
-async function open(path: string, who: Who, watch: string, before?: () => Response | undefined): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
+async function open(path: string, who: Who, watch: string, before?: () => Response | undefined, more: Record<string, unknown> = {}): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
   const sent: any[] = [];
   const html = await (await browserGet(path, who.cookie)).text();
   const tab = openTab(html, `${ORIGIN}${path}`, async (url, init) => {
@@ -20,7 +20,7 @@ async function open(path: string, who: Who, watch: string, before?: () => Respon
       if (instead) return instead;
     }
     return SELF.fetch(new URL(url, `${ORIGIN}${path}`).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: who.cookie, origin: ORIGIN } });
-  });
+  }, more);
   const frame = tab.root.querySelector("iframe")!;
   return { tab, frame, token: tokenOf(frame.getAttribute("src")!), sent };
 }
@@ -230,6 +230,87 @@ describe("a page and the document in its frame", () => {
     for (const other of [mdFirst.token, "another-token"]) expect(await now.say(other)).toEqual({ sentTo: [], marked: 0 });
   });
 
+  it("sends, settles and deletes a comment without opening the page again, so the page in the frame stays as it is", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const { body } = await publish(device, { "index.html": "<p>The ring holds thirty-two slots.</p>" }, { title: "Read far down" });
+    const said: string[] = [];
+    const { tab, frame, token } = await open(`/a/${body.id}`, owner, "/lease", undefined, { alert: (text: string) => said.push(text) });
+    const { got, went } = frame.contentWindow!;
+    const panel = tab.get("comments");
+    /** Sends a form of the panel as its button does; says whether the browser was kept from sending it, which opens the page again. */
+    const send = async (form: El) => {
+      let kept = false;
+      form.fire("submit", { defaultPrevented: false, preventDefault: () => (kept = true) });
+      await tab.tick(0);
+      return kept;
+    };
+    /** The page in the frame answers "artifact:ready?" as nav.js does; returns the passages it is told then. */
+    const marked = async () => {
+      expect(got.splice(0).filter((m) => m.type === "artifact:ready?").length).toBe(1);
+      tab.message({ type: "artifact:ready", token }, frame.contentWindow);
+      await tab.tick(0);
+      return got.splice(0).filter((m) => m.type === "artifact:highlight").flatMap((m) => m.quotes.map((q: { text: string }) => q.text));
+    };
+    const threads = () => panel.querySelectorAll("article").map((x) => [x.querySelector(".c-body")!.textContent, x.classList.contains("settled")]);
+    got.splice(0);
+
+    // A comment on a passage: it shows beside the page, is counted and marked, and its writer watches the page.
+    tab.get("c-quote").value = "thirty-two slots";
+    tab.get("c-body").value = "Is it 32?";
+    expect(await send(tab.get("c-body").form!)).toBe(true);
+    expect(threads()).toEqual([["Is it 32?", false]]);
+    expect(tab.get("comments-toggle").querySelector(".count")!.textContent).toBe("1");
+    expect(tab.root.querySelectorAll("[data-watch] button").map((b) => b.textContent)).toEqual(["✓ Watching", "✓ Watching"]);
+    expect(await marked()).toEqual(["thirty-two slots"]);
+    expect([tab.get("c-body").value, tab.get("c-quote").value]).toEqual(["", ""]);
+    // A reply, in the form that came with the answer; then the thread is settled, and its passage no longer marked.
+    const reply = panel.querySelector("article details form")!;
+    reply.querySelector("textarea")!.value = "Yes, 32.";
+    expect(await send(reply)).toBe(true);
+    expect(panel.querySelectorAll(".c-body").map((b) => b.textContent)).toEqual(["Is it 32?", "Yes, 32."]);
+    expect(await marked()).toEqual(["thirty-two slots"]);
+    expect(await send(panel.querySelector("article form.inline")!)).toBe(true);
+    expect(threads()).toEqual([["Is it 32?", true]]);
+    expect(tab.get("comments-toggle").querySelector(".count")).toBe(null);
+    expect(await marked()).toEqual([]);
+    // What the site refuses is said, and what was written stays; a form the reader takes back (data-confirm) is not sent.
+    tab.get("c-body").value = "Not sent";
+    tab.get("c-body").form!.querySelector('input[name="csrf"]')!.value = "stale";
+    expect(await send(tab.get("c-body").form!)).toBe(true);
+    expect(said).toEqual(["The form expired. Go back and reload the page."]);
+    expect(tab.get("c-body").value).toBe("Not sent");
+    const remove = panel.querySelector("article .c-actions form[data-confirm]")!;
+    remove.fire("submit", { defaultPrevented: true, preventDefault() {} });
+    await tab.tick(0);
+    expect(threads().length).toBe(1);
+    expect(await send(remove)).toBe(true);
+    expect(threads()).toEqual([]);
+    // All along the frame was sent nowhere, and it is the frame the page was opened with.
+    expect(went).toEqual([]);
+    expect(tab.root.querySelector("iframe")).toBe(frame);
+    expect(tokenOf(frame.getAttribute("src")!)).toBe(token);
+
+    // Signed out meanwhile: the site answers with the page to sign in on, and this page is opened again, which leads there and back.
+    let again = 0;
+    const late = await open(`/a/${body.id}`, owner, "/lease", undefined, {
+      fetch: async () => new Response("<html><body><h1>Sign in</h1></body></html>"),
+      location: Object.assign(new URL(`${ORIGIN}/a/${body.id}`), { reload: () => again++ }),
+    });
+    late.tab.get("c-body").value = "Too late";
+    late.tab.get("c-body").form!.fire("submit", { defaultPrevented: false, preventDefault() {} });
+    await late.tab.tick(0);
+    expect(again).toBe(1);
+
+    // On an older version the browser sends the form: the comment is on the latest one, which the answer opens.
+    await publish(device, { "index.html": "<p>The ring holds sixty-four slots.</p>" }, { id: body.id, title: "Read far down", base_version: 1 });
+    const old = await open(`/a/${body.id}/v/1`, owner, "/lease");
+    let kept = false;
+    old.tab.get("c-body").form!.fire("submit", { defaultPrevented: false, preventDefault: () => (kept = true) });
+    await old.tab.tick(0);
+    expect(kept).toBe(false);
+  });
+
   it("shows its own address again when the Back button opened the frame at one that has run out", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");
@@ -250,10 +331,16 @@ describe("a page and the document in its frame", () => {
     const { token } = await open(`/a/${body.id}`, owner, "/lease");
     const address = `${ORIGIN}/c/${token}/!artifact/nav.js`;
     const told: any[] = [];
-    const tab = openTab("<html><head></head><body></body></html>", `${ORIGIN}/overview`, async () => new Response(), { parent: { postMessage: (data: any) => told.push(data) } });
+    const parent = { postMessage: (data: any) => told.push(data) };
+    const tab = openTab("<html><head></head><body></body></html>", `${ORIGIN}/overview`, async () => new Response(), { parent });
     tab.run(`document.currentScript = { src: ${JSON.stringify(address)} }; document.readyState = "complete";`);
     tab.run(await (await SELF.fetch(address)).text());
     expect(told).toEqual([{ type: "artifact:ready", token }]);
+    // Asked by the viewer, after the comments changed, it says so once more; asked by another window, it does not.
+    tab.message({ type: "artifact:ready?" }, {});
+    expect(told.length).toBe(1);
+    tab.message({ type: "artifact:ready?" }, parent);
+    expect(told).toEqual([{ type: "artifact:ready", token }, { type: "artifact:ready", token }]);
   });
 
   it("saves the text of its own editor only", async () => {

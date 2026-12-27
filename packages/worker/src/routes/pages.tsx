@@ -1144,7 +1144,7 @@ const commentsOn = (on) => {
 };
 document.getElementById("comments-toggle").addEventListener("click", () => commentsOn(!document.body.classList.contains("with-comments")));
 if (${JSON.stringify(showComments)}) commentsOn(true);
-const quotes = ${jsonInScript(openThreads.filter((x) => x.first.quote).map((x) => ({ id: x.first.id, text: x.first.quote })))};
+let quotes = ${jsonInScript(openThreads.filter((x) => x.first.quote).map((x) => ({ id: x.first.id, text: x.first.quote })))};
 const selBtn = document.getElementById("sel-btn");
 let selected = "";
 window.addEventListener("message", (e) => {
@@ -1172,7 +1172,49 @@ selBtn.addEventListener("click", () => {
   document.getElementById("c-body").focus();
   selBtn.hidden = true;
 });
-for (const q of document.querySelectorAll("[data-focus]")) q.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:focus", id: q.dataset.focus }, "*"));
+// A comment is sent, settled or deleted without opening this page again: the page in the frame stays as it is, with
+// the reader's place in it. The site answers with this page as it is then, and its comments take the place of these.
+// Not on an older version: the comment is on the latest one, which the answer opens.
+const panel = document.getElementById("comments");
+let sending = false;
+panel.addEventListener("submit", async (e) => {
+  if (e.defaultPrevented || !${JSON.stringify(isLatest)}) return;
+  e.preventDefault();
+  if (sending) return;
+  sending = true;
+  const form = e.target, button = form.querySelector('button[type="submit"]');
+  const had = new Set([...panel.querySelectorAll(".thread")].map((x) => x.id));
+  if (button) button.disabled = true;
+  let res = null, text = "";
+  try {
+    res = await fetch(form.getAttribute("action"), { method: "POST", credentials: "same-origin", body: new URLSearchParams(new FormData(form)) });
+    text = await res.text();
+  } catch { res = null; }
+  sending = false;
+  if (button) button.disabled = false;
+  if (!res) return alert(${jsonInScript(COMMENTS.unreachable)});
+  if (!res.ok) return alert(text && text.length < 300 && !text.startsWith("<") ? text : ${jsonInScript(COMMENTS.failed("{status}"))}.replace("{status}", res.status));
+  const page = new DOMParser().parseFromString(text, "text/html"), now = page.getElementById("comments");
+  // Signed out meanwhile: the answer is the page to sign in on, and opening this page again leads there and back.
+  if (!now) return location.reload();
+  panel.replaceChildren(...now.childNodes);
+  dress();
+  // The times are shown in the reader's time zone (ui.js).
+  panel.dispatchEvent(new Event("parts", { bubbles: true }));
+  // What else a comment changes on this page: how many threads are open, and that its writer watches the page.
+  const count = page.getElementById("comments-toggle"), watch = [...page.querySelectorAll("[data-watch]")];
+  if (count) document.getElementById("comments-toggle").replaceChildren(...count.childNodes);
+  for (const [k, old] of [...document.querySelectorAll("[data-watch]")].entries()) if (watch[k]) old.replaceWith(watch[k]);
+  // The page in the frame says once more which page it is (nav.js), and is told the passages as on its first "ready".
+  quotes = [...panel.querySelectorAll("[data-focus]")].filter((q) => !q.closest(".settled")).map((q) => ({ id: q.dataset.focus, text: q.textContent }));
+  frame.contentWindow.postMessage({ type: "artifact:ready?" }, "*");
+  // As the answer's address has it: opened again, this page shows its comments.
+  const url = new URL(location.href);
+  url.searchParams.set("comments", "1");
+  history.replaceState(history.state, "", url);
+  const added = [...panel.querySelectorAll(".thread")].find((x) => !had.has(x.id));
+  if (added) added.scrollIntoView({ block: "nearest" });
+});
 // The page's fields are filled in where it is read (FILL_DOM in doc.ts) and saved by themselves: a
 // moment after the typing stops, and when the page is left or hidden. Each save is a new version,
 // saved and merged the way the editor's are; the bar under the page says how it went.
@@ -1255,7 +1297,7 @@ if (${JSON.stringify(fillable)}) {
 }
 // @ in a comment suggests the people who can see this page; choosing one records who was named.
 const people = ${jsonInScript(people)};
-for (const area of document.querySelectorAll(".comments textarea")) {
+const suggest = (area) => {
   const ids = area.form.querySelector('input[name="mentions"]');
   const list = document.createElement("ul"); list.className = "mention-list"; list.hidden = true;
   area.after(list);
@@ -1284,11 +1326,11 @@ for (const area of document.querySelectorAll(".comments textarea")) {
     else if (e.key === "Escape") close();
   });
   area.addEventListener("blur", () => setTimeout(close, 150));
-}
+};
 // Names in comments stand out: each text node is split at "@Name", nothing is parsed as HTML.
-for (const b of document.querySelectorAll(".c-body")) {
+const stress = (b) => {
   const text = b.textContent, names = people.map((p) => "@" + p.name).filter((n) => text.includes(n));
-  if (!names.length) continue;
+  if (!names.length) return;
   const parts = [];
   let rest = text;
   while (rest) {
@@ -1300,7 +1342,14 @@ for (const b of document.querySelectorAll(".c-body")) {
     rest = rest.slice(best + name.length);
   }
   b.replaceChildren(...parts);
-}
+};
+// What the comments need of this script, at first and each time they are read again; a thread's quote shows its passage in the page.
+const dress = () => {
+  for (const q of panel.querySelectorAll("[data-focus]")) q.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:focus", id: q.dataset.focus }, "*"));
+  for (const area of panel.querySelectorAll("textarea")) suggest(area);
+  for (const b of panel.querySelectorAll(".c-body")) stress(b);
+};
+dress();
 // A link to another artifact, clicked inside the page (see NAV_JS in content.ts), opens it as a
 // paper inside the page (ui/paper-client.ts); the paper's "Go to page" goes there.
 // The page's #fragment and the address bar's go together (see NAV_JS), and "Open" and the newer
@@ -1369,13 +1418,13 @@ function WatchControl(props: { id: string; project: string | null; page: boolean
   const t = VIEWER;
   if (props.projectWide && !props.page && props.project) {
     return (
-      <a class={`tool on ${props.class}`} href={projectHref(props.project)} title={t.watchingProjectTitle(props.project)}>
+      <a class={`tool on ${props.class}`} href={projectHref(props.project)} title={t.watchingProjectTitle(props.project)} data-watch>
         {t.watchingProject(props.project)}
       </a>
     );
   }
   return (
-    <form method="post" action="/watch" style="margin:0" class={props.class === "item" ? undefined : props.class}>
+    <form method="post" action="/watch" style="margin:0" class={props.class === "item" ? undefined : props.class} data-watch>
       <CsrfField token={props.csrf} />
       <input type="hidden" name="page" value={props.id} />
       <input type="hidden" name="on" value={props.page ? "0" : "1"} />
