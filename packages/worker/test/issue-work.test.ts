@@ -351,6 +351,17 @@ describe("a conversation that works on an issue", () => {
       ["s:quiet", false],
     ]);
   });
+
+  it("is still named with its Deck and the way into it when nothing was heard of it for 13 hours: only a screen leaves the way out", async () => {
+    const key = await issue("Dredge the channel");
+    await told(key, { session: "claude:dredge", state: "waiting", deck: DECK });
+    await silentFor("claude:dredge", 13.1);
+    const expected = { stale: true, state: "waiting", deck: DECK, url: `${DECK}/#s=claude%3Adredge` };
+    expect((await read(key)).work).toMatchObject([expected]);
+    const list: IssueListResponse = (await call("GET", "?project=Harbor")).body;
+    expect(list.issues.find((one) => one.key === key)!.work).toMatchObject([expected]);
+    expect((await everything()).work.find((w) => w.key === key)).toMatchObject(expected);
+  });
 });
 
 describe("all conversations of a computer, told at once", () => {
