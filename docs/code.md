@@ -201,6 +201,7 @@ draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tes
 them is what they all use:
 
 - `options.ts` reads a command line, and `client.ts` signs and sends a request.
+- `moved.ts` goes along when the site says that it is at another host now.
 - `profile.ts` keeps what the command knows on this computer. `lock.ts` lets one command at a time change it, as each reads
   all of it and writes all of it.
 - `program.ts` runs other programs of this computer, such as `gcloud`, `gh` or an agent's own command, and finds them on
