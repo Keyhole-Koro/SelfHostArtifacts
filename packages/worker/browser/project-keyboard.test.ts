@@ -1,7 +1,7 @@
 /** The screen of a project with nothing but a keyboard. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { DESK, expect, hold, open, PHONE } from "./browser.ts";
+import { DESK, expect, hold, inside, open, PHONE } from "./browser.ts";
 import {
   askAtTheRight,
   asked,
@@ -13,6 +13,7 @@ import {
   left,
   panel,
   place,
+  places,
   project,
   rail,
   right,
@@ -23,7 +24,7 @@ import {
   UPRIGHT,
   withLateStyle,
 } from "./project.ts";
-import { issue, type Person, person } from "./seed.ts";
+import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -260,6 +261,104 @@ describe("a single key", () => {
     await page.keyboard.press("/");
     await expect(page).toHaveURL(/\/search$/);
     await expect(page.getByRole("searchbox")).toBeFocused();
+  });
+});
+
+describe("the arrow keys", () => {
+  /** The words of the row that has the focus. */
+  const at = (page: Page) => page.evaluate(() => document.activeElement?.querySelector(".w")?.textContent ?? "");
+
+  it("go from row to row in a list of issues, and Enter opens one beside it while the keys stay in the list", async () => {
+    await project("Shoal", "SHO");
+    for (let i = 1; i <= 30; i++) await issue(`Mend net ${i + 10}`, { project: "Shoal", key: "SHO", state: "todo" });
+    const page = await open("/p/Shoal/issues", mika);
+    const rows = centre(page).locator("a.row");
+    const all = await rows.locator(".w").allTextContents();
+    await rows.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    expect(await at(page)).toBe(all[2]);
+    // The list has not gone by under the row: only so far as that is in sight.
+    expect(await centre(page).evaluate((main) => main.scrollTop)).toBe(0);
+    await page.keyboard.press("ArrowUp");
+    expect(await at(page)).toBe(all[1]);
+
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".chosen")).toContainText(all[1]!);
+    expect(await at(page)).toBe(all[1]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".chosen")).toContainText(all[2]!);
+    expect(await at(page)).toBe(all[2]);
+
+    // To the last and to the first, each in sight, and no further.
+    await page.keyboard.press("End");
+    expect(await at(page)).toBe(all.at(-1));
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowDown");
+    expect(await at(page)).toBe(all.at(-1));
+    await page.keyboard.press("Home");
+    expect(await at(page)).toBe(all[0]);
+    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowUp");
+    expect(await at(page)).toBe(all[0]);
+  });
+
+  it("go through the pages in the left pane, from the places down, and whoever opens one so goes on in the list", async () => {
+    await project("Breakwater", "BRE");
+    const pages: string[] = [];
+    for (const name of ["Anchors", "Berths", "Cables"])
+      pages.push(
+        await published(name, `# ${name}\n\n${"The tide comes in.\n\n".repeat(80)}`, { project: "Breakwater" }),
+      );
+    const page = await open(pages[0]!, mika);
+    const tree = await left(page).getByRole("navigation", { name: "Pages" }).locator("a.row .w").allTextContents();
+    const text = (title: string) => inside(page, title).getByText("The tide comes in.").first();
+    const shown = left(page).locator("[aria-current=true]");
+    await left(page)
+      .getByRole("link", { name: /^Pages/ })
+      .focus();
+    await page.keyboard.press("ArrowDown");
+    expect(await at(page)).toBe(tree[0]);
+    // Home and End lead to the ends of the list that one is in, and the arrows on from there.
+    await page.keyboard.press("ArrowUp");
+    await expect(places(page).getByRole("link", { name: /^Pages/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    expect(await at(page)).toBe(tree.at(-1));
+    await page.keyboard.press("Home");
+    expect(await at(page)).toBe(tree[0]);
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(text(tree.at(-2)!)).toBeVisible();
+    await expect(shown).toBeFocused();
+    expect(await at(page)).toBe(tree.at(-2));
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(text(tree.at(-1)!)).toBeVisible();
+    await expect(shown).toBeFocused();
+    expect(await at(page)).toBe(tree.at(-1));
+
+    // Whoever comes to a row another way and opens it reads the page, as before.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(text(tree.at(-2)!)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.nodeName)).toBe("IFRAME");
+  });
+
+  it("belong to what they are in elsewhere: a pane that has the focus as a whole, and a field", async () => {
+    await project("Lagoon", "LAG");
+    for (let i = 1; i <= 30; i++) await issue(`Tar hull ${i + 10}`, { project: "Lagoon", key: "LAG", state: "todo" });
+    const page = await open("/p/Lagoon/issues", mika);
+    await expect(centre(page)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => centre(page).evaluate((main) => main.scrollTop)).toBeGreaterThan(0);
+    await expect(centre(page)).toBeFocused();
+    await search(page).fill("Tar hull");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("x");
+    await expect(search(page)).toHaveValue("xTar hull");
   });
 });
 

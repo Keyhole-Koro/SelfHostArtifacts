@@ -75,6 +75,14 @@ export function remember(cookie: string, value: string): void {
 }
 
 /**
+ * Whoever goes through a list with the arrow keys (frame/keys.browser.ts) reads the list: the keys stay with them there
+ * when a row opens something. The root says so, for the scripts of a screen are several and share nothing else.
+ */
+const WALKS = "data-walks";
+export const walks = (): boolean => document.documentElement.hasAttribute(WALKS);
+export const setWalks = (is: boolean): void => void document.documentElement.toggleAttribute(WALKS, is);
+
+/**
  * Gives the keys to what a frame shows: to its window, and not to the frame as an element of this document. A document
  * that has focused one of its frames goes on naming that one as what has the keys (`activeElement`), also after the
  * reader has clicked into another frame. Safari lets the keys be given to the window of a frame only when the reader has

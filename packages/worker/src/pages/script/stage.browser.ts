@@ -5,7 +5,7 @@
  */
 import { tokenIn } from "../../render/frame/line.browser.ts";
 import { type Arrived, arrived, type FromFrame, type ToFrame } from "../../render/messages.ts";
-import { giveKeys, make } from "../../ui/dom.browser.ts";
+import { giveKeys, make, walks } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { isSignedOut, reach, sayWhy } from "../../ui/reach.browser.ts";
 import type { Source } from "../papers/items.ts";
@@ -166,10 +166,12 @@ const leadsHere = (one: Element | null): boolean =>
 /**
  * The keys scroll the page as soon as it is there, unless they are at work somewhere else. They are not at work on the
  * link that was pressed for this page. Beside the page they stay: whoever chooses among its versions goes on choosing.
+ * So does whoever goes through the list with the arrow keys (`walks`).
  */
 export function takeKeys(stage: Stage): void {
   stage.when("ready", () => {
     const focused = document.activeElement;
-    if (focused === document.body || focused?.matches("main") || leadsHere(focused)) giveKeys(stage.open.frame);
+    if (focused === document.body || focused?.matches("main") || (leadsHere(focused) && !walks()))
+      giveKeys(stage.open.frame);
   });
 }
