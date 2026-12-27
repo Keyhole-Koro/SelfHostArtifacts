@@ -190,6 +190,10 @@ const NAV_JS = `(() => {
   };
   document.addEventListener("mouseup", () => setTimeout(report, 0));
   document.addEventListener("keyup", report);
+  // A finger selects with a long press and with the handles, which end in neither of these: the selection is also
+  // read a moment after it last changed.
+  let settling = 0;
+  document.addEventListener("selectionchange", () => { clearTimeout(settling); settling = setTimeout(report, 300); });
   const style = document.createElement("style");
   style.textContent = "mark.artifact-comment{background:rgba(245,196,0,.35);color:inherit;cursor:pointer;border-radius:2px}mark.artifact-comment.on{background:rgba(245,196,0,.7)}";
   document.head.append(style);
