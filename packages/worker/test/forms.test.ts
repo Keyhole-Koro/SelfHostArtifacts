@@ -81,6 +81,7 @@ const FORMS: Record<string, string[]> = {
     "POST /account/phone-link",
     "POST /account/sessions/revoke-others",
     "POST /notifications/read",
+    "POST /notifications/unread",
   ],
   // A session that only looks may do this too.
   "login 400 400 403 403": ["POST /a/:id/lease"],

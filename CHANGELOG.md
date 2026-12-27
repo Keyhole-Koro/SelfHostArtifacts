@@ -90,6 +90,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - After making a public link, a new one, or an invite link, the keys are on Copy: Enter copies it. The line in a page's
   details in which you changed something (who sees it, the public link, moving) is still open when the screen is
   loaded anew.
+- "Mark all as read" says how many notifications it marked, and Undo in that line makes them unread again.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.

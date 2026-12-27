@@ -20,6 +20,8 @@ interface FeedWords {
   because: Record<Reason, string>;
   unread: string;
   readAll: string;
+  markedRead: (n: number) => string;
+  unreadAgain: string;
   noNews: string;
   whenNews: string;
 }
@@ -49,6 +51,8 @@ export const FEED_WORDS = inLanguages<FeedWords>({
     because: { mentioned: "Names you", thread: "In your thread", watching: "" },
     unread: "new",
     readAll: "Mark all as read",
+    markedRead: (n) => `${n} marked as read`,
+    unreadAgain: "Unread again",
     noNews: "Nothing yet.",
     whenNews:
       "You hear of it when somebody names you in a comment, answers in a thread that you wrote in, or changes something on a page or in a project that you follow.",
@@ -76,6 +80,8 @@ export const FEED_WORDS = inLanguages<FeedWords>({
     because: { mentioned: "あなた宛て", thread: "参加中のやりとり", watching: "" },
     unread: "未読",
     readAll: "すべて既読にする",
+    markedRead: (n) => `${n}件を既読にしました`,
+    unreadAgain: "未読に戻しました",
     noNews: "お知らせは、まだありません。",
     whenNews:
       "コメントであなたの名前が書かれたとき、あなたも書いたやりとりに返信があったとき、お知らせを受け取るようにしたページやプロジェクトが変わったときに、ここに届きます。",

@@ -190,10 +190,61 @@ describe("the notifications", () => {
     expect(before - (await unread()), "and read as one").toBe(3);
 
     const read = await send("/notifications/read", hiddenIn(html, "/notifications/read"), guest);
-    expect(read.to).toBe("/notifications");
+    expect(read.to).toMatch(/^\/notifications\?did=/);
     const after = (await see("/notifications", guest)).html;
     expect(after).toContain("Yes, let us.");
     for (const gone of ["(new)", "row news", "Mark all as read"]) expect(after).not.toContain(gone);
+  });
+
+  it("say how many were marked as read, and are unread again for whoever did not mean it", async () => {
+    const JAPANESE = { "accept-language": "ja" };
+    const toast = (html: string) => wordsOf(partOf(html, 'class="toast"'));
+    const unread = async (who = guest) =>
+      Number(/class="count quiet">(\d+)</.exec((await see("/activity", who)).html)?.[1] ?? 0);
+    const plan = await page("Harbor", "Tides");
+    await say(plan, "At six?", guest);
+    for (const body of ["Or at seven.", "Or at eight."])
+      await comment(plan, body, {
+        reply_to: await env.DB.prepare("select id from comments where body = 'At six?'").first("id"),
+      });
+    // One that they do not see any more is marked too, and is not counted: the number is that of the bell.
+    const gone = await page("Harbor", "Ebb");
+    await say(gone, "Low?", guest);
+    await comment(gone, "Very.", {
+      reply_to: await env.DB.prepare("select id from comments where body = 'Low?'").first("id"),
+    });
+    await env.DB.prepare("update artifacts set deleted_at = '2026-01-01T00:00:00Z' where id = ?").bind(gone).run();
+    expect(await unread()).toBe(2);
+
+    const read = await send("/notifications/read", {}, guest);
+    expect(read.to).toMatch(new RegExp(`^/notifications\\?did=${guest.tag}\\.read\\.2\\.\\d+$`));
+    const said = (await see(read.to, guest)).html;
+    expect(toast(said)).toBe("2 marked as read Undo");
+    expect(toast((await see(read.to, guest, JAPANESE)).html)).toBe("2件を既読にしました 元に戻す");
+    expect(toast((await see(read.to, owner)).html), "said to nobody else").toBe("");
+    expect(await unread()).toBe(0);
+    // Nothing is left to mark: nothing is said.
+    expect((await send("/notifications/read", {}, guest)).to).toBe("/notifications");
+
+    const undo = hiddenIn(said, "/notifications/unread");
+    // Somebody else has none of that moment, and what is no moment brings nothing back.
+    await send("/notifications/unread", undo, owner);
+    for (const at of ["", "x", "1e3", "-1"])
+      expect((await send("/notifications/unread", { at }, guest)).status).toBe(303);
+    expect(await unread()).toBe(0);
+    const back = await send("/notifications/unread", undo, guest);
+    expect(back.to).toBe(`/notifications?did=${guest.tag}.unread`);
+    const again = (await see(back.to, guest)).html;
+    expect(toast(again)).toBe("Unread again");
+    expect(toast((await see(back.to, guest, JAPANESE)).html)).toBe("未読に戻しました");
+    expect(again).toContain("Mark all as read");
+    expect(await unread()).toBe(2);
+    // The one in the trash is as it was, too.
+    const left = await env.DB.prepare("select count(*) as n from notifications where user_id = ? and read_at is null")
+      .bind(guest.userId)
+      .first("n");
+    expect(left).toBe(3);
+    await send("/notifications/read", {}, guest);
   });
 
   it("lead to what they are about", async () => {
