@@ -4,6 +4,7 @@ import { all, csrf, make } from "./dom.browser.ts";
 import { say } from "./frame/toast.browser.ts";
 import { SCRIPT_WORDS } from "./frame/words.ts";
 import type { Lang } from "./lang.ts";
+import { movedTo, wayThere } from "./moved.browser.ts";
 import { refusalWords } from "./refusal-words.ts";
 import { signInAddress } from "./sign-in-address.ts";
 
@@ -20,6 +21,8 @@ export interface Answer {
   refused: string | null;
   /** The address of what the refusal is about. */
   about: string | null;
+  /** The origin at which the site is now, if it is not here any more (site/moved.ts). */
+  moved: string | null;
 }
 
 /** For so long the site may say nothing. A line that is dead says so only by its silence. */
@@ -53,8 +56,15 @@ export async function reach(address: string, what: RequestInit = {}): Promise<An
   try {
     const answer = await fetch(address, { headers: { accept: "text/html" }, ...what, signal: stop.signal });
     const { ok, status, url, headers } = answer;
-    const [refused, about] = [headers.get("x-refused"), headers.get("x-about")];
-    return { ok, status, url: new URL(url), text: await textOf(answer, heard), refused, about };
+    return {
+      ok,
+      status,
+      url: new URL(url),
+      text: await textOf(answer, heard),
+      refused: headers.get("x-refused"),
+      about: headers.get("x-about"),
+      moved: headers.get("x-moved"),
+    };
   } catch {
     return undefined;
   } finally {
@@ -109,14 +119,17 @@ export const signInAt = (): string => signInAddress(location.pathname + location
  */
 export function sayWhy(answer: Answer | undefined, wrote = false): void {
   if (!answer) say(t.notSent);
+  else if (answer.moved) say(wordsOf(answer), wayThere(movedTo(answer.moved), wrote));
   else if (isSignedOut(answer))
     say(wrote ? t.signedOutWriting : t.signedOut, make("a", { href: signInAt() }, t.signIn));
   else {
-    const { status, text, about, refused } = answer;
+    const { about } = answer;
     const isElsewhere = about && about !== location.pathname;
-    say(refusalWords(status, text, lang, refused), isElsewhere ? make("a", { href: about }, t.show) : undefined);
+    say(wordsOf(answer), isElsewhere ? make("a", { href: about }, t.show) : undefined);
   }
 }
+
+const wordsOf = ({ status, text, refused }: Answer): string => refusalWords(status, text, lang, refused);
 
 /** Sends something that is no form, and gets what the site makes of it. Undefined, and the reader knows why, if nothing. */
 export async function ask<T>(address: string, body: BodyInit, type = "application/json"): Promise<T | undefined> {

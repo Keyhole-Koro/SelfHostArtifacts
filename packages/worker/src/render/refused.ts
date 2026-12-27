@@ -1,8 +1,8 @@
 /** What is to be read in the place of a page's file that is not to be had, by whoever has opened it. */
 import type { Refusal } from "../core/refusal.ts";
-import { MOVED_WORDS } from "../site/moved-words.ts";
 import { html, raw } from "../ui/html.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
+import { MOVED_WORDS } from "../ui/moved-words.ts";
 import { title } from "../ui/parts.ts";
 import type { Refused } from "../ui/refused.ts";
 import { frameDocument } from "./document.ts";
@@ -63,7 +63,7 @@ export function refusedHtml({ code, message, extra }: Refusal, lang: Lang, isInF
 export const movedInFrame = (lang: Lang, host: string, there: string): string =>
   frameDocument({
     lang,
-    title: MOVED_WORDS[lang].inFrame(host),
+    title: MOVED_WORDS[lang].hasMoved(host),
     head: html`<style>${raw(style)}</style>`,
-    body: html`<p>${title(MOVED_WORDS[lang].inFrame(host))}<br><a href="${there}" target="_blank" rel="noopener">${MOVED_WORDS[lang].openFile}</a></p>`,
+    body: html`<p>${title(MOVED_WORDS[lang].hasMoved(host))}<br><a href="${there}" target="_blank" rel="noopener">${MOVED_WORDS[lang].open}</a></p>`,
   });

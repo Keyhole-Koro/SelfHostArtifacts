@@ -6,11 +6,14 @@
  */
 import { all, type Field, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
+import { hostOf, isSomethingUnsaved, movedTo, wayThere } from "../moved.browser.ts";
+import { MOVED_WORDS } from "../moved-words.ts";
 import { type Answer, sayWhy, signInAt } from "../reach.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
 
-const t = SCRIPT_WORDS[document.documentElement.lang as Lang];
+const lang = document.documentElement.lang as Lang;
+const t = SCRIPT_WORDS[lang];
 
 /** What a reader writes words in. */
 const WORDS = "textarea, input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button])";
@@ -18,6 +21,9 @@ const wordsIn = (form: HTMLFormElement): Field[] =>
   all<Field>(WORDS, form).filter(({ value, defaultValue }) => value && value !== defaultValue);
 /** Those that are kept on this device until they are sent (drafts.browser.ts). */
 const isKept = (form: HTMLFormElement): boolean => all<Field>("[data-draft]", form).some(({ value }) => value);
+
+/** It is on the screen, and can be seen. */
+const stands = (form: HTMLFormElement): boolean => form.isConnected && form.getClientRects().length > 0;
 
 const lineOf = (form: HTMLFormElement) => form.querySelector<HTMLElement>(":scope > .trouble[data-ours]");
 
@@ -46,10 +52,9 @@ export function sayUnsent(
   from: string,
 ): void {
   const [written] = wordsIn(form);
-  const stands = form.isConnected && form.getClientRects().length > 0;
   // What is kept leads through the signing in and back: the words are in their field again there.
-  if (!written || (answer && (isKept(form) || !stands))) sayWhy(answer, isKept(form));
-  else if (!stands) say(t.unsentThere, make("a", { href: from }, t.show));
+  if (!written || (answer && (isKept(form) || !stands(form)))) sayWhy(answer, isKept(form));
+  else if (!stands(form)) say(t.unsentThere, make("a", { href: from }, t.show));
   else {
     const again = () => {
       // The button goes with its line: the keys are in the words again.
@@ -62,4 +67,22 @@ export function sayUnsent(
     if (answer) leaveLine(form, t.signedOutHere, signIn, tryAgain);
     else leaveLine(form, t.unsent, tryAgain);
   }
+}
+
+/** The site has moved, and a form that went to its old address was not taken. Its words are still in it. */
+export function sayMoved(answer: Answer, form: HTMLFormElement): void {
+  const { moved } = answer;
+  const isWritten = wordsIn(form).length > 0;
+  if (!moved || !isWritten || !stands(form)) sayWhy(answer, isWritten);
+  else leaveLine(form, MOVED_WORDS[lang].unsaved(hostOf(moved)), wayThere(movedTo(moved), true, "btn"));
+}
+
+/** Whether nobody has written anything here that would be left behind. Else they are told, and stay with it. */
+export function mayLeaveFor(moved: string, there: string): boolean {
+  // What was typed to find something is no words to keep.
+  const isFinder = (field: Field) => field.matches("[data-live]") || !!field.closest("[role=search]");
+  const isWritten = all<HTMLFormElement>(".app form").some((form) => wordsIn(form).some((field) => !isFinder(field)));
+  if (!isWritten && !isSomethingUnsaved()) return true;
+  say(MOVED_WORDS[lang].unsent(hostOf(moved)), wayThere(there, true));
+  return false;
 }

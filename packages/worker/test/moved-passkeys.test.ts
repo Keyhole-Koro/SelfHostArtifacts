@@ -178,6 +178,17 @@ describe("the screen for signing in", () => {
     );
   });
 
+  it("goes on once by itself, as a browser may keep the cookie back that comes from a former host", async () => {
+    await someone("Alex", FORMER, "root");
+    const typed = { "sec-fetch-dest": "document", "sec-fetch-site": "none" };
+    const ask = async (headers: Record<string, string>) =>
+      (await SELF.fetch(`${ORIGIN}/auth/login?next=/a/x`, { headers })).text();
+    expect(await ask(typed)).toContain('data-to="/a/x"');
+    expect(await ask({ ...typed, "sec-fetch-site": "same-origin" })).toContain("data-passkey");
+    env.FORMER_HOSTS = "";
+    expect(await ask(typed)).toContain("data-passkey");
+  });
+
   it("has one for each of several former hosts", async () => {
     env.FORMER_HOSTS = `${FORMER}, older.example.com, unused.example.com`;
     await someone("Alex", FORMER, "root");

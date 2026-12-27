@@ -12,10 +12,11 @@ import { movedInFrame } from "../render/refused.ts";
 import { aloneScreen } from "../ui/alone.ts";
 import { type Html, html } from "../ui/html.ts";
 import { langOf } from "../ui/lang.ts";
+import { MOVED_WORDS } from "../ui/moved-words.ts";
 import { title } from "../ui/parts.ts";
 import { visitOf } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
-import { MOVED_WORDS } from "./moved-words.ts";
+import { LOST_WORDS } from "./moved-words.ts";
 
 /** What goes on here: for programs, for the screens of secrets, for signing in with a passkey of this host, and what they load. */
 const GOES_ON = /^\/(?:api\/v1|hooks|secret|assets|auth\/passkey\/login)\/|^\/auth\/former$/;
@@ -101,13 +102,13 @@ async function toTab(c: Context<AppEnv>, present: string, reads: boolean): Promi
   const { host } = new URL(present);
   const sent = reads ? {} : await sentIn(c);
   const visit = visitOf(c);
-  const t = MOVED_WORDS[visit.lang];
+  const [t, ways] = [LOST_WORDS[visit.lang], MOVED_WORDS[visit.lang]];
   const isForm =
     !reads &&
     (c.req.header("sec-fetch-dest") ?? "document") === "document" &&
     !!c.req.header("accept")?.includes("text/html");
   if (!isForm) {
-    const says = SENT.some((name) => isWritten(sent[name])) ? t.unsaved(host) : t.unchanged(host);
+    const says = SENT.some((name) => isWritten(sent[name])) ? ways.unsaved(host) : ways.unchanged(host);
     return c.json({ error: says }, 410, answersOfMoved(present));
   }
 
@@ -123,7 +124,7 @@ async function toTab(c: Context<AppEnv>, present: string, reads: boolean): Promi
   const there = from.startsWith(`${origin}/`) ? present + from.slice(origin.length) : `${present}/`;
   const inner = html`<p>${title(words.length ? t.lost(host) : t.nothing(host))}</p>${words.map(({ name, value }) =>
     toCopy(name, t.fields[name], value, FRAME_WORDS[visit.lang]),
-  )}<p class="acts"><a class="btn go" href="${there}">${t.open}</a></p>`;
+  )}<p class="acts"><a class="btn go" href="${there}">${ways.open}</a></p>`;
   await pageSecurity(c, async () => {
     c.res = await c.html(aloneScreen(visit, { heading: t.moved, inner }), 410, answersOfMoved(present));
   });

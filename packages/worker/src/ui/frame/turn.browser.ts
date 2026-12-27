@@ -2,6 +2,7 @@ import { all, csrf, type Field, find, make } from "../dom.browser.ts";
 import { passDraftsOn } from "../drafts.browser.ts";
 import { showPart } from "../go.browser.ts";
 import type { Lang } from "../lang.ts";
+import { movedTo } from "../moved.browser.ts";
 import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
 import { keepAsked } from "./asked.browser.ts";
 import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
@@ -16,7 +17,7 @@ import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.
 import { keepSpots } from "./spots.browser.ts";
 import { letGo, take } from "./taken.browser.ts";
 import { say } from "./toast.browser.ts";
-import { sayUnsent, takeLine } from "./unsent.browser.ts";
+import { mayLeaveFor, sayMoved, sayUnsent, takeLine } from "./unsent.browser.ts";
 import { wait, waited } from "./waiting.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
@@ -161,6 +162,7 @@ export async function turn(
     // They have folded a pane meanwhile, and this one was drawn without knowing that.
     if (document.cookie !== folded) return turn(address, how, held, inPlace, pressed);
     if (!answer) return isAsked || lacksSomething() ? say(t.unreachable) : undefined;
+    if (answer.moved) return isAsked ? leaveFor(answer.moved, address, how) : undefined;
     const isThere = answer.ok && isNear(answer.url);
     // The answer does not tell to which part of the screen the link leads.
     if (how === "push") answer.url.hash = new URL(address, location.href).hash;
@@ -168,6 +170,14 @@ export async function turn(
   } finally {
     isDone(signal);
   }
+}
+
+/** The site is somewhere else now. The reader goes on there, unless that would leave behind what they have written here. */
+function leaveFor(moved: string, address: string, how: How): void {
+  const there = movedTo(moved, address);
+  if (!mayLeaveFor(moved, there)) return;
+  if (how === "push") location.assign(there);
+  else location.replace(there);
 }
 
 /** A screen that has come back from before lacks what only the server can say, such as where the files of a page are. */
@@ -200,11 +210,11 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     letGo();
     // What something on the way answers in the place of the site tells nothing of what the site did.
     if (answer && answer.status < 500) isAnswered(form.action);
-    if (!answer || isSignedOut(answer)) {
+    if (answer?.moved || !answer || isSignedOut(answer)) {
       form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
       // Whoever has gone on meanwhile hears of it on the screen that stands in the end.
       if (signal.aborted) await rest();
-      return sayUnsent(answer, form, button, from);
+      return answer?.moved ? sayMoved(answer, form) : sayUnsent(answer, form, button, from);
     }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);

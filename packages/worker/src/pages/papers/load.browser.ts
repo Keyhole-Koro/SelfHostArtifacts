@@ -3,6 +3,8 @@ import { tokenIn } from "../../render/frame/line.browser.ts";
 import { pathOfPage, pdfScreen } from "../../render/links.ts";
 import { find, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import { hostOf, movedTo, wayThere } from "../../ui/moved.browser.ts";
+import { MOVED_WORDS } from "../../ui/moved-words.ts";
 import { isSignedOut, reach } from "../../ui/reach.browser.ts";
 import { keepOpen } from "../script/lease.browser.ts";
 import type { Desk } from "./desk.browser.ts";
@@ -11,7 +13,8 @@ import { keepPdfPlace } from "./pdf-place.browser.ts";
 import type { Paper } from "./state.ts";
 import { PAPER_WORDS } from "./words.ts";
 
-const t = PAPER_WORDS[document.documentElement.lang as Lang];
+const lang = document.documentElement.lang as Lang;
+const t = PAPER_WORDS[lang];
 
 /** Done when it is known what the paper shows, and its title, or that there is nothing to show. */
 export async function load(desk: Desk, paper: Paper): Promise<void> {
@@ -55,6 +58,10 @@ async function loadPage(desk: Desk, paper: Paper, item: PageItem): Promise<void>
   if (over.signal.aborted) return;
   if (!answer?.ok || isSignedOut(answer)) {
     desk.papers.rename(paper, t.page);
+    if (answer?.moved) {
+      const says = make("p", {}, MOVED_WORDS[lang].hasMoved(hostOf(answer.moved)));
+      return say(says, wayThere(movedTo(answer.moved, pathOfPage(item)), true, "btn"));
+    }
     if (answer?.status === 404) return say(t.noSuchPage);
     const again = make("button", { type: "button", className: "btn" }, t.tryAgain);
     again.addEventListener("click", async () => {

@@ -15,6 +15,8 @@ import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import { hostOf, movedTo, saysUnsaved } from "../../ui/moved.browser.ts";
+import { MOVED_WORDS } from "../../ui/moved-words.ts";
 import { type Answer, isSignedOut, post, reach, signInAt } from "../../ui/reach.browser.ts";
 import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
@@ -145,6 +147,7 @@ export class Editor {
     if (begun) this.#takeUp(begun);
     this.#goToPlace(placeIn(begun?.place) ?? placeAt(this.page));
     this.#listen();
+    saysUnsaved(() => !this.#isDone && !!this.#draft, this.over);
     void this.#beat();
   }
 
@@ -429,6 +432,11 @@ export class Editor {
   }
   #why(answer: Answer | undefined, stays: boolean): Line {
     if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#save(stays) } };
+    if (answer.moved) {
+      const there = movedTo(answer.moved);
+      const act = { says: MOVED_WORDS[lang].open, does: () => window.open(there, "_blank", "noopener") };
+      return { words: MOVED_WORDS[lang].unsaved(hostOf(answer.moved)), act };
+    }
     if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang, answer.refused) };
     return { words: t.signedOut, act: { says: t.signIn, does: () => location.assign(signInAt()) } };
   }

@@ -67,6 +67,16 @@ const goingOn = (visit: Visit, heading: string, goesOn: string): Html =>
 const ledByAnotherSite = (c: Context<AppEnv>): boolean =>
   c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document";
 
+/**
+ * An address that somebody has typed, or kept as a bookmark, may have led here from a former host of the site. Safari keeps
+ * the cookie back then as well, and does not say that another host was on the way. When a page of ours goes on by itself,
+ * it says that: so this is done once.
+ */
+const mayComeFromFormer = (c: Context<AppEnv>): boolean =>
+  c.var.config.origins.length > 1 &&
+  c.req.header("sec-fetch-site") === "none" &&
+  c.req.header("sec-fetch-dest") === "document";
+
 /** A link that does not work any more. Whoever has a passkey can still come in. */
 const ended = (visit: Visit, heading: string, why: string): Html =>
   aloneScreen(visit, {
@@ -84,7 +94,7 @@ auth.get("/login", async (c) => {
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   // It sends the cookie when a page of ours goes on by itself.
-  if (ledByAnotherSite(c)) return c.html(goingOn(visit, t.opening, next));
+  if (ledByAnotherSite(c) || mayComeFromFormer(c)) return c.html(goingOn(visit, t.opening, next));
   // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open. From a public
   // page also whoever may only look: where they are led asks for the passkey itself, if it needs one.
   const viewer = await currentViewer(c);

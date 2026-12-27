@@ -18,13 +18,16 @@ import type { Arrived, HeldField, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import { movedTo, saysUnsaved } from "../../ui/moved.browser.ts";
+import { MOVED_WORDS } from "../../ui/moved-words.ts";
 import { type Answer, isSignedOut, post, signInAt } from "../../ui/reach.browser.ts";
 import { draftAt, dropDraft, keepDraft } from "../editor/drafts.browser.ts";
 import type { Open, Stage } from "./stage.browser.ts";
 import type { Line } from "./strip.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
-const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
+const lang = document.documentElement.lang as Lang;
+const t = PAGE_SCRIPT_WORDS[lang];
 
 /** So long after the last key it is saved. */
 const PAUSE = 1_500;
@@ -43,6 +46,7 @@ document.addEventListener("visibilitychange", () => {
   // Whoever has signed in in another tab meanwhile looks at this one again.
   else for (const one of fillings) one.lookAgain();
 });
+saysUnsaved(() => [...fillings].some((one) => one.mayBeLost));
 addEventListener("pagehide", saveAll);
 addEventListener("online", saveAll);
 // The browser asks before it closes the tab only when something may not arrive.
@@ -277,7 +281,7 @@ class Filling {
 
   #refused(answer: Answer | undefined, { error, by, current_version }: Saved, markdown: string): void {
     this.#text ??= markdown;
-    const act = { says: t.tryAgain, does: () => this.save() };
+    const act = this.#wayOn(answer);
     // Another save has landed in the same instant. The next one is merged with it.
     if (answer?.status === 409 && by === undefined && this.#races++ < 2) this.#later(0);
     else if (answer?.status === 409) this.#stop(t.clash(Number(current_version), by ?? ""));
@@ -288,6 +292,14 @@ class Filling {
       say(t.left(this.#title));
       this.#later(AGAIN);
     }
+  }
+
+  /** What can be done about it when nothing was saved. Where the site is not any more, trying again is of no use. */
+  #wayOn(answer: Answer | undefined): NonNullable<Line["act"]> {
+    const moved = answer?.moved;
+    return moved
+      ? { says: MOVED_WORDS[lang].open, does: () => window.open(movedTo(moved), "_blank", "noopener") }
+      : { says: t.tryAgain, does: () => this.save() };
   }
 
   // --- Signed out meanwhile ---
@@ -328,7 +340,7 @@ class Filling {
    * be asked about them: where somebody else has written the same since, the reader takes the text along.
    */
   #notBrought(answer: Answer | undefined, { error, by }: Saved, markdown: string): void {
-    const act = { says: t.tryAgain, does: () => this.save() };
+    const act = this.#wayOn(answer);
     if (answer?.status === 409 && by === undefined && this.#races++ < 2) this.#later(0);
     else if (answer && isSignedOut(answer)) this.#signedOut(markdown);
     else if (answer?.status === 409 || (answer && this.#isLeft)) {
