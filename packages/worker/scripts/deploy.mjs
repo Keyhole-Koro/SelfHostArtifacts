@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { HOST, hostsIn, LOCAL, renderConfig, VECTOR_DIMENSIONS, VECTOR_INDEX, withSecretsFile } from "./config.mjs";
+import { hostsIn, isHost, LOCAL, renderConfig, VECTOR_DIMENSIONS, VECTOR_INDEX, withSecretsFile } from "./config.mjs";
 import { asksToLeadOn, comesToLeadTo, givesUp, standsAt } from "./move.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -125,11 +125,11 @@ async function main() {
   }
 
   const host = (await ask("Hostname (a subdomain of a zone on this account)", prev.host)).toLowerCase();
-  if (!HOST.test(host)) throw new Error(`Not a hostname: ${host}`);
+  if (!isHost(host)) throw new Error(`Not a hostname: ${host}`);
   const keep = await ask("Versions to keep of each page (0 = all)", prev.keep ?? "0");
   const trash = await ask("Days before the trash is emptied", prev.trash ?? "30");
 
-  const old = prev.host && prev.host !== host && HOST.test(prev.host) ? prev.host : undefined;
+  const old = prev.host && prev.host !== host && isHost(prev.host) ? prev.host : undefined;
   let former = (prev.former ?? []).filter((name) => name !== host);
   const lost = DRY_RUN ? undefined : () => withoutPasskeyFor([host, ...former.filter((name) => name !== GIVE_UP)]);
   if (old && (await asksToLeadOn(yesOrNo, old, host, lost))) former = [old, ...former];

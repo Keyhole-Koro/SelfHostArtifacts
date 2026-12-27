@@ -218,7 +218,8 @@ describe("a site that moves", () => {
 
   it("refuses what is no hostname before anything happens", async () => {
     const asked = lines("asked").length;
-    for (const host of ["https://rolltop.example.com", "rolltop", "a..example.com", "-a.example.com"])
+    const wrong = ["https://rolltop.example.com", "rolltop", "a..example.com", "-a.example.com", "xn--a.example.com"];
+    for (const host of wrong)
       expect(await deploy(host)).toMatchObject({ code: 1, said: expect.stringContaining(`Not a hostname: ${host}`) });
     expect(
       lines("asked")
@@ -241,6 +242,7 @@ describe("deploying from GitHub", () => {
     expect(local()).toEqual({ at: NEW, former: `${OLD}, ${OLDER}`, routes: [NEW, OLD, OLDER] });
     for (const [FORMER_HOSTS, says] of [
       ["https://pages.example.com", 'FORMER_HOSTS must be host names separated by commas, such as "pages.example.com"'],
+      ["xn--a.example.com", "FORMER_HOSTS must be host names separated by commas"],
       [NEW, "FORMER_HOSTS names the present host itself (APP_HOST)"],
     ] as const)
       expect(await write({ APP_HOST: NEW, FORMER_HOSTS })).toMatchObject({

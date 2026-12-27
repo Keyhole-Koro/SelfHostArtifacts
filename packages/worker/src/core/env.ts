@@ -60,10 +60,16 @@ export function atOrigin(config: Config, origin: string): Config {
 
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[::1\])(?::\d+)?$/;
 
+/**
+ * Whether a browser would name this host in just these words. It leaves out the port that goes without saying, so with that
+ * one no request would be taken for one of the site's own pages; and some names cannot be an address at all.
+ */
+const isAsNamed = (host: string): boolean => URL.canParse(originOf(host)) && new URL(originOf(host)).host === host;
+
 function formerHosts(value: string | undefined, present: string): string[] {
   const names = (value ?? "").split(",").map((name) => name.trim().toLowerCase());
   const hosts = [...new Set(names.filter(Boolean))];
-  const wrong = hosts.find((host) => !HOST.test(host));
+  const wrong = hosts.find((host) => !HOST.test(host) || !isAsNamed(host));
   if (wrong !== undefined)
     throw new Error(`FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`);
   if (hosts.includes(present)) throw new Error(`FORMER_HOSTS names the present host itself (APP_HOST): "${present}"`);
@@ -73,6 +79,7 @@ function formerHosts(value: string | undefined, present: string): string[] {
 export function loadConfig(env: Env): Config {
   const host = env.APP_HOST?.trim().toLowerCase();
   if (!host) throw new Error("APP_HOST is not set");
+  if (!isAsNamed(host)) throw new Error(`APP_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
   const devLogin = env.DEV_LOGIN?.trim().toLowerCase() === "true";
   if (devLogin && !isLocalHost(host)) {
     throw new Error("DEV_LOGIN is only allowed when APP_HOST is localhost; remove it from this deployment");

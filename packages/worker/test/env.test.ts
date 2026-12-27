@@ -129,6 +129,24 @@ describe("loadConfig", () => {
     );
   });
 
+  it("refuses a host that no browser names so: with the port that goes without saying, or one that cannot be", () => {
+    // The first of these is the present host. With the others nobody could sign in, and nothing would have said why.
+    for (const wrong of [
+      "rolltop.example.com:443",
+      "pages.example.com:443",
+      "pages.example.com:99999",
+      "xn--a.example",
+    ]) {
+      expect(() => config({ FORMER_HOSTS: wrong }), wrong).toThrow(
+        `FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`,
+      );
+      expect(() => config({ APP_HOST: wrong }), wrong).toThrow(
+        `APP_HOST must be a host name such as "rolltop.example.com", got "${wrong}"`,
+      );
+    }
+    expect(() => config({ APP_HOST: "https://rolltop.example.com" })).toThrow("APP_HOST must be a host name");
+  });
+
   it("is that of a former address there, which it still knows for one", () => {
     const present = config({ FORMER_HOSTS: "pages.example.com:8443", KEEP_VERSIONS: "5" });
     expect(atOrigin(present, "https://pages.example.com:8443")).toEqual({
