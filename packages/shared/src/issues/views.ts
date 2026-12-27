@@ -172,9 +172,18 @@ export interface IssueWorkList {
   work: IssueWorkOf[];
 }
 
-/** What a report of all of a computer's conversations answers, with those that were left out and why. */
+/**
+ * What a report of all of a computer's conversations answers, with those that were left out and why: the issue is not
+ * there, it is of another project than the conversation, the computer has too many, or what was told of the conversation
+ * is of the wrong form (`bad_request`, and `bad_state` for its state), with what is wrong in `message`.
+ */
 export interface IssueWorkAllResponse extends IssueWorkList {
-  skipped: { key: string; session: string; code: "not_found" | "other_project" | "too_many" }[];
+  skipped: {
+    key: string;
+    session: string;
+    code: "not_found" | "other_project" | "too_many" | "bad_request" | "bad_state";
+    message?: string;
+  }[];
 }
 
 /** What changes when an issue does (`v`), and when what is shown of the conversations on issues does (`w`). */

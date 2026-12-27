@@ -9,9 +9,10 @@ export type WorkState = (typeof WORK_STATES)[number];
 /** Told instead of a state when a conversation is closed: the site forgets it. */
 export const WORK_ENDED = "ended";
 
-/** How a program names a conversation, and an agent: what fits into an address as it is. */
+/** How a program names a conversation: what fits into an address as it is. */
 export const WORK_SESSION = /^[A-Za-z0-9:._-]{1,200}$/;
-export const WORK_AGENT = /^[a-z0-9-]{1,40}$/;
+/** And an agent: one word, as the names of agents and of their models are ("claude", "gpt-5.1"), in small letters. */
+export const WORK_AGENT = /^[a-z0-9._-]{1,40}$/;
 /** A conversation's name is one line of so many letters; what is longer is cut. */
 export const MAX_WORK_NAME = 120;
 /** So many conversations of one computer can be on issues at a time. */

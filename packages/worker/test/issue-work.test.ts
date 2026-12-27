@@ -235,7 +235,7 @@ describe("a conversation that works on an issue", () => {
     }
   });
 
-  it("has a key and an agent's name that fit into an address", async () => {
+  it("has a key that fits into an address, and an agent's name of one word", async () => {
     const key = await issue("Oil the winch");
     const bad = [
       { session: "a b" },
@@ -243,8 +243,8 @@ describe("a conversation that works on an issue", () => {
       { session: "x/y" },
       { session: "s&choose=1" },
       { session: "x".repeat(201) },
-      { session: "ok", agent: "Claude" },
-      { session: "ok", agent: "a_b" },
+      { session: "ok", agent: "Claude Code" },
+      { session: "ok", agent: "a/b" },
       { session: "ok", agent: "a".repeat(41) },
       { session: "ok", branch: "two words" },
       { session: "ok", at: "now" },
@@ -352,6 +352,23 @@ describe("a conversation that works on an issue", () => {
     ]);
   });
 
+  it("names its agent as its program does: in letters of either case, digits, dots, underscores and hyphens", async () => {
+    const key = await issue("Caulk the seams");
+    const agentOf = async (agent: string) =>
+      (await told(key, { session: "claude:seams", state: "working", agent })).map((w) => w.agent);
+    expect(await agentOf("gpt-5.1")).toEqual(["gpt-5.1"]);
+    expect(await agentOf("claude_code")).toEqual(["claude_code"]);
+    // It is one word, in small letters wherever it is shown.
+    expect(await agentOf(" Claude ")).toEqual(["claude"]);
+    // What is no such word is refused, and nothing changes. The answer says what an agent is.
+    for (const agent of ["Claude Code", "クロード", "", "a".repeat(41)]) {
+      const { status, body } = await tell(key, { session: "claude:seams", state: "idle", agent });
+      expect([status, body.error.code], agent).toEqual([400, "bad_request"]);
+      expect(body.error.message).toMatch(/^agent: an agent is 1 to 40 letters, digits, dots, underscores and hyphens/);
+    }
+    expect((await read(key)).work).toMatchObject([{ state: "working", agent: "claude" }]);
+  });
+
   it("is still named with its Deck and the way into it when nothing was heard of it for 13 hours: only a screen leaves the way out", async () => {
     const key = await issue("Dredge the channel");
     await told(key, { session: "claude:dredge", state: "waiting", deck: DECK });
@@ -436,15 +453,61 @@ describe("all conversations of a computer, told at once", () => {
     expect(await mine(tower)).toEqual([`${key} s2 working ${A}`]);
   });
 
-  it("are 40 at most, and each as a single report has to be", async () => {
+  it("leave out one that is not as a single report has to be, and say what is wrong with it; the rest counts", async () => {
+    const tower = await createDevice("tower");
+    const key = await issue("Splice the hawser");
+    await told(key, { session: "s1", state: "working", deck: A }, tower);
+    await told(key, { session: "s2", state: "working", deck: A }, tower);
+    const all = await call(
+      "POST",
+      "/work",
+      {
+        deck: A,
+        sessions: [
+          { key, session: "s1", state: "idle", agent: "GPT-5.1" },
+          { key, session: "s2", state: "idle", agent: "Claude Code" },
+          { key, session: "s 3", state: "idle" },
+          { key, session: "s4", state: "in_progress" },
+          { key, session: "s5", state: "resting" },
+          { key, session: "s6", state: "idle", at: "now" },
+          { key: "the hawser", session: "s7", state: "idle" },
+          { key, session: "s8", state: "asking" },
+        ],
+      },
+      tower,
+    );
+    expect(all.status).toBe(200);
+    const left = (session: string, code: string, says: RegExp, of = key) => ({
+      key: of,
+      session,
+      code,
+      message: expect.stringMatching(says),
+    });
+    expect(all.body.skipped).toEqual([
+      left("s2", "bad_request", /^agent: an agent is 1 to 40 letters/),
+      left("s 3", "bad_request", /^session: a session is 1 to 200/),
+      left("s4", "bad_state", /is a state of the issue/),
+      left("s5", "bad_state", /no state "resting" of a conversation/),
+      left("s6", "bad_request", /^at: /),
+      left("s7", "bad_request", /^key: .*is not an issue/, "the hawser"),
+    ]);
+    // Those of the right form are what the Deck has from then on. One that was left out is not among them.
+    expect(await mine(tower)).toEqual([`${key} s8 asking ${A}`, `${key} s1 idle ${A}`]);
+    expect((await read(key, tower)).work.find((w) => w.session === "s1")).toMatchObject({ agent: "gpt-5.1" });
+  });
+
+  it("are 40 at most, in a file that is as it has to be", async () => {
     const tower = await createDevice("tower");
     const key = await issue("Rig the mast");
     const sessions = (n: number) => Array.from({ length: n }, (_, i) => ({ key, session: `s${i}`, state: "idle" }));
     expect((await call("POST", "/work", { deck: A, sessions: sessions(41) }, tower)).status).toBe(400);
+    // A file is refused as a whole when it is no such file, or when one of them does not say which conversation it is.
     for (const wrong of [
-      { sessions: [{ key, session: "s1", state: "in_progress" }] },
-      { sessions: [{ key, session: "s 1", state: "idle" }] },
       { sessions: [{ session: "s1", state: "idle" }] },
+      { sessions: [{ key, state: "idle" }] },
+      { sessions: [{ key, session: 1, state: "idle" }] },
+      { sessions: ["s1"] },
+      { sessions: { key, session: "s1", state: "idle" } },
       { deck: "http://localhost:7842", sessions: [] },
       { deck: A },
       {},

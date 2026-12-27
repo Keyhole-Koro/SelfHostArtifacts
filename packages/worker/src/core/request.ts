@@ -12,9 +12,15 @@ export async function jsonBody<T>({ req }: Asked, schema: z.ZodType<T>, message?
   } catch {
     throw new Refusal(400, "bad_request", "The body must be JSON.");
   }
-  const parsed = schema.safeParse(body);
-  if (parsed.success) return parsed.data;
-  throw new Refusal(400, "bad_request", message ?? reasons(parsed.error.issues).join("; "));
+  const read = readAs(schema, body);
+  if ("value" in read) return read.value;
+  throw new Refusal(400, "bad_request", message ?? read.wrong);
+}
+
+/** A value as `schema` reads it, or what is wrong with it and where, for whoever goes on without it. */
+export function readAs<T>(schema: z.ZodType<T>, value: unknown): { value: T } | { wrong: string } {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? { value: parsed.data } : { wrong: reasons(parsed.error.issues).join("; ") };
 }
 
 type Issues = readonly z.core.$ZodIssue[];

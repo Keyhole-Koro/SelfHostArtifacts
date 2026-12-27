@@ -8,6 +8,7 @@ import {
   type IssueWorkAllResponse,
   type IssueWorkInput,
   type IssueWorkResponse,
+  issueWorkOfAllSchema,
   MAX_WORK,
   stateFrom,
   WORK_ENDED,
@@ -15,6 +16,7 @@ import {
   type WorkState,
 } from "@rolltop/shared";
 import { Refusal } from "../core/refusal.ts";
+import { readAs } from "../core/request.ts";
 import { allAfter } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isSameName } from "../projects/projects.ts";
@@ -116,25 +118,37 @@ export async function tellWork(
   return { key, work: there, notes };
 }
 
+/** As much of what a report names its issue or its conversation with as an answer repeats. */
+const NAMED = 200;
+
 /**
  * A computer tells all its conversations that work on issues, for one Deck: these are what it has from then on, and what
  * that Deck had told before and is not among them has ended. What is of another Deck on the same computer stays. One
- * that cannot be tied to its issue is left out and named in the answer; the others count.
+ * that is of the wrong form, or that cannot be tied to its issue, is left out and named in the answer with the reason;
+ * the others count. A program tells them every few hours so that none is forgotten: if one that it cannot say rightly
+ * took the others with it, all of that computer would look silent, and be gone after some days.
  */
 export async function tellAllWork(work: Work, all: IssueWorkAll, now = new Date()): Promise<IssueWorkAllResponse> {
   const device = teller(work);
   const deck = all.deck ?? null;
-  const sessions = all.sessions.map((one) => ({
-    ...one,
-    key: refKey(one.key),
-    state: stateOf(one.state, refKey(one.key)),
-  }));
+  const skipped: IssueWorkAllResponse["skipped"] = [];
+  const sessions = all.sessions.flatMap((given) => {
+    const read = readAs(issueWorkOfAllSchema, given);
+    const key = "value" in read ? refKey(read.value.key) : given.key.trim().slice(0, NAMED);
+    try {
+      if ("value" in read) return [{ ...read.value, ref: read.value.key, key, state: stateOf(read.value.state, key) }];
+      skipped.push({ key, session: given.session.slice(0, NAMED), code: "bad_request", message: read.wrong });
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      skipped.push({ key, session: given.session.slice(0, NAMED), code: "bad_state", message: e.message });
+    }
+    return [];
+  });
   const found = await findIssues(
     work,
-    all.sessions.map(({ key }) => key),
+    sessions.map(({ ref }) => ref),
   );
   const issues = new Map(found.map((issue) => [keyOf(issue), issue]));
-  const skipped: IssueWorkAllResponse["skipped"] = [];
   const reports: (WorkReport & { key: string })[] = [];
   for (const { key, session, state, name, agent, branch, project, at } of sessions) {
     const issue = issues.get(key);

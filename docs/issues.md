@@ -52,16 +52,21 @@ rolltop issue work --json                                          # those of al
 rolltop issue deck https://deck.example.com                        # where your other devices open this computer's Deck
 ```
 
-- A conversation is of the computer that told of it, and is known by `--session`, the name that the program has for it.
-  The states are `asking`, `waiting`, `working`, `idle`, and `ended`, which takes it away.
+- A conversation is of the computer that told of it, and is known by `--session`, the name that the program has for it:
+  1 to 200 of the letters `A-Z a-z 0-9 : . _ -`. The states are `asking`, `waiting`, `working`, `idle`, and `ended`,
+  which takes it away.
+- `--agent` is one word of 1 to 40 letters, digits, `.`, `_` and `-`, as `claude` or `gpt-5.1`. It is kept in small
+  letters. A report with a field of another form is refused (`bad_request`), and says which field.
 - What is left out stays as it was told before. `none` takes the agent, the branch or the Deck away, an empty `--name`
   the name. `--at` is when the program saw it, in milliseconds: of two reports that arrive in the wrong order, the later
   one counts.
 - `--deck` is the origin under which your other devices reach the program, and nothing more: no path, no key, and not
   an address that only the computer itself can open. With it the issue leads to the conversation.
 - `--all` takes `{ "deck": "https://…", "sessions": [{ "key", "session", "state", … }] }`, at most 40. What the same
-  Deck told before and now leaves out has ended. One that cannot be tied to its issue is named under `skipped`, and the
-  others count.
+  Deck told before and now leaves out has ended. One that cannot be tied to its issue, or that has a field of the wrong
+  form, is left out and named under `skipped` with a `code` (`not_found`, `other_project`, `too_many`, `bad_request`,
+  `bad_state`; with the last two a `message` says what is wrong), and the others count. Only a file that is no such
+  file is refused as a whole, or one in which a conversation lacks its `key` or its `session`.
 - A computer has at most 40 conversations on issues. One of which nothing was heard for 13 hours is marked `stale`, and
   after 7 days it is gone. Taking a computer away in Settings takes its conversations away.
 - `rolltop issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the

@@ -65,7 +65,13 @@ const LIST: IssueWorkList = {
     { key: "DEC-1", ...record() },
   ],
 };
-const ALL: IssueWorkAllResponse = { ...LIST, skipped: [{ key: "DEC-999", session: "claude:gone", code: "not_found" }] };
+const ALL: IssueWorkAllResponse = {
+  ...LIST,
+  skipped: [
+    { key: "DEC-999", session: "claude:gone", code: "not_found" },
+    { key: "DEC-1", session: "claude:5e6f", code: "bad_request", message: "agent: an agent is one word" },
+  ],
+};
 
 function answer(method: string, path: string, json: unknown): Reply | "wait" {
   if (silent) return "wait";
@@ -258,7 +264,7 @@ describe("rolltop issue work --all", () => {
     const file = join(f.work, "sessions.json");
     writeFileSync(file, JSON.stringify({ sessions: [] }));
     expect(await work("--all", "--file", file)).toBe(
-      "2 conversations work on issues.\nLeft out: DEC-999 claude:gone (not_found).",
+      "2 conversations work on issues.\nLeft out: DEC-999 claude:gone (not_found), DEC-1 claude:5e6f (bad_request: agent: an agent is one word).",
     );
     expect(told()).toEqual([
       { to: "POST /issues/work", ...all },

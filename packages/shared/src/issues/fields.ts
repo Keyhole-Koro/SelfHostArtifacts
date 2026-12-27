@@ -127,9 +127,15 @@ export const workSession = z
   .string()
   .regex(WORK_SESSION, "a session is 1 to 200 of the letters A-Z a-z 0-9 : . _ -, as in claude:1a2b");
 
+/** Which agent it is. A program writes that as it likes ("Claude", "gpt-5.1"): it is kept in small letters. */
 export const workAgent = z
   .string()
-  .regex(WORK_AGENT, "an agent is 1 to 40 small letters, digits and hyphens, as in claude");
+  .transform((text) => text.trim().toLowerCase())
+  .pipe(
+    z
+      .string()
+      .regex(WORK_AGENT, "an agent is 1 to 40 letters, digits, dots, underscores and hyphens, as in claude or gpt-5.1"),
+  );
 
 /** One line, cut to what a list has room for: a program sends what it has. */
 export const workName = z

@@ -54,7 +54,8 @@ function say(r: Answer): string {
   }
   if ("skipped" in r) {
     const n = r.work.length;
-    const left = r.skipped.map((s) => `${s.key} ${s.session} (${s.code})`).join(", ");
+    const why = (s: (typeof r.skipped)[number]) => (s.message ? `${s.code}: ${s.message}` : s.code);
+    const left = r.skipped.map((s) => `${s.key} ${s.session} (${why(s)})`).join(", ");
     return `${plural(n, "conversation")} ${n === 1 ? "works" : "work"} on issues.${left && `\nLeft out: ${left}.`}`;
   }
   return r.work.map((w) => `${w.key}  ${about(w)}`).join("\n") || "No conversation works on an issue.";

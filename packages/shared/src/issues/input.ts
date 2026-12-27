@@ -171,11 +171,19 @@ export const issueWorkSchema = z.object({
 });
 export type IssueWorkInput = z.infer<typeof issueWorkSchema>;
 
-/** All conversations of a computer that work on issues, for one Deck: those that it had told and that are not here end. */
+/** One of all conversations of a computer: what is told of it, and the key of its issue. */
+export const issueWorkOfAllSchema = issueWorkSchema.extend({ key: issueKey });
+export type IssueWorkOfAll = z.infer<typeof issueWorkOfAllSchema>;
+
+/**
+ * All conversations of a computer that work on issues, for one Deck: those that it had told and that are not here end.
+ * Each of them is read by itself (issueWorkOfAllSchema): one that is of the wrong form is left out, and the others count.
+ * So here each only has to say which conversation it is: the answer names it by that.
+ */
 export const issueWorkAllSchema = z.object({
   deck: deck.nullable().optional(),
   sessions: z
-    .array(issueWorkSchema.extend({ key: issueKey }))
+    .array(z.looseObject({ key: z.string(), session: z.string() }))
     .max(MAX_WORK, `at most ${MAX_WORK} conversations of a computer are on issues`),
 });
 export type IssueWorkAll = z.infer<typeof issueWorkAllSchema>;
