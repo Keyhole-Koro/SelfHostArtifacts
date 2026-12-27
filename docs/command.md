@@ -57,11 +57,13 @@ The site has moved to https://rolltop.example.com. This computer goes on there w
 ```
 
 It stays the same device, so it opens the same secrets. Addresses of pages work with the old host and with the new one.
-`rolltop setup --host <new host>` does the same at once, also when the old address is gone. Do not use `rolltop login` for
-it: that pairs the computer as a new device, which can open nothing in the vault until another one lets it in.
+`rolltop setup --host <new host>` does the same at once. When the old address is gone, nothing but you can say that the new one
+is the same site: it asks in the terminal, and sends nothing there before your "yes", as it would be signed with the key of this
+computer. Do not use `rolltop login` for it: that pairs the computer as a new device, which can open nothing in the vault until
+another one lets it in.
 
 `rolltop issue connect` leaves a webhook and a link that name the old address as they are, and says where on GitHub they can
-be changed.
+be changed. When the site has given that address up, it makes a new webhook, and tells you to delete the old one.
 
 Versions up to 0.10 do not notice a move. They go on at the old address as long as it leads to the new one, but refuse pages by
 their new address, and their `setup --host <new host>` pairs the computer as a new device. So update the command first, and

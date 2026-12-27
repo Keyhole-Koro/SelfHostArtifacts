@@ -259,9 +259,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     signed in. Once you are asked whether to create a passkey for the new address, and Account says where each one was made.
   - Computers that are paired go along by themselves: the command says once that the site has moved, and goes on there with
     the same key, so the vault stays open to it. It takes addresses of pages with the old host and the new one.
-    `rolltop setup --host <new host>` does not pair such a computer again.
+    `rolltop setup --host <new host>` does not pair such a computer again; when the old address is gone, it asks first.
   - GitHub's webhooks and links to secrets go on working at the old address.
   - A tab that was open when the site moved says so and saves nothing. What you wrote stays in it, to be copied.
+  - A deploy from GitHub never changes an address of the site. It stops and says which variables to set.
   - Everybody signs in once more, as a browser keeps that for each address. The same holds for drafts: send yours
     before you move.
 - Answers and undoing take the place of "Are you sure?".

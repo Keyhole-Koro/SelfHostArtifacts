@@ -77,11 +77,11 @@ like. You see it again only if you move back. The key of a [secret link](secrets
 3. Send what you are writing, and close open editors. A tab that is still open after the move says that the site has moved and
    leaves what you wrote on the screen, for you to copy.
 4. `pnpm run deploy --dry-run`, with the new hostname, shows the settings: `FORMER_HOSTS` and two `[[routes]]`.
-5. `pnpm run deploy`, from a terminal. It deploys twice. First the new address leads to the old one, which changes nothing for
-   anybody; once it answers, the two change places. If it does not answer in five minutes, nothing has moved. Run the same
-   again later.
+5. `pnpm run deploy`, from a terminal. It deploys twice. First the new address leads to the old one (`NEXT_HOST`), and nobody
+   sees any difference; once it answers, the two change places. If it does not answer in five minutes, nothing has moved: run
+   the same again later, or call it off with `pnpm run deploy --give-up rolltop.example.com`.
 6. If you also deploy [from GitHub](#from-github-actions), set `APP_HOST` and `FORMER_HOSTS` as the script says at its end,
-   before the next push to `publish`.
+   before the next push to `publish`. Until they are right, the workflow stops and says what to set.
 7. Open an old link, and sign in, in each browser that you use. Create a passkey for the new address in each password manager.
    Then press "Sign out there" for the other browsers in Settings → Account: a session of the old address would be good again
    if you moved back.
@@ -89,8 +89,9 @@ like. You see it again only if you move back. The key of a [secret link](secrets
 9. When you like, change the address of the webhooks and links on GitHub. `rolltop issue connect --autolink` says where.
 
 Move **from a terminal**. If the new name belongs to another Worker or has a DNS record, wrangler asks there before it takes it
-over; in GitHub Actions it does not ask. The workflow stops when the variables do not go with where the site is: when they
-would undo a move, or make one that was not prepared.
+over; in GitHub Actions it does not ask. So the workflow never changes an address of the site. It stops before the deploy when
+`APP_HOST` is not where the site is, when `FORMER_HOSTS` leaves out an address that leads to it or names one that does not, and
+when nothing answers at `APP_HOST` although the database has people in it.
 
 A new clone of the repository does not know where the site was. Copy `wrangler.local.toml` into it first.
 
@@ -98,7 +99,7 @@ A new clone of the repository does not know where the site was. Copy `wrangler.l
 
 Run `pnpm run deploy` with the old hostname again, and say yes for the new one. The two change places, passkeys and computers go
 along as before, and what the browsers kept for the old address is there again. No browser keeps for good that an address
-leads elsewhere.
+leads elsewhere. If you deploy from GitHub too, set the variables as the script says at its end.
 
 ### Giving the old address up
 
@@ -106,15 +107,18 @@ Links to it in chats, mails and documents end with it, and nothing brings them b
 want to:
 
 1. See that everybody has a passkey of the new address: Settings → Account says "Made at …" beside each of the others.
-2. Run a command on every computer, and change the webhooks on GitHub.
+2. Run a command on every computer, and change the webhooks on GitHub. One that is left there goes on sending your
+   repository's events to whoever has the name next. `rolltop issue connect` names those that it finds.
 3. `pnpm run deploy --give-up pages.example.com`. It says how many people have no other passkey, and asks once more.
+4. If you deploy from GitHub too, set the variables as the script says at its end.
 
 wrangler gives Cloudflare the whole list of addresses at each deploy. It does not say when one is missing from it, and
 Cloudflare's documents do not say what happens then. Expect that the address is taken off, and look in the dashboard, under the
 Worker's domains. (We have not tried it.) Its certificate is not deleted with it. Keep the name itself: whoever gets it receives
 what still goes to the old address, and could ask people for the passkeys that were made there.
 
-A computer that was not told in time: `rolltop setup --host <new host>` finds out that it is the same site.
+A computer that was not told in time: run `rolltop setup --host <new host>` on it, in a terminal. As the old address does not
+answer any more, it asks you whether the site has moved there, and keeps its pairing.
 
 ## Getting back in
 
