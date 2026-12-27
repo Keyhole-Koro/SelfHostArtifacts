@@ -388,6 +388,23 @@ describe("a picture in an issue", () => {
     await expect(comment(page)).toHaveValue(before);
   });
 
+  it("is refused at once and by its name when it is too large, and nothing of it is sent", async () => {
+    const page = await see("Take a photo of the quay");
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/issues/files")) sent.push(request.url());
+    });
+    await comment(page).fill("Look:");
+    await comment(page).evaluate((area) => {
+      const files = new DataTransfer();
+      files.items.add(new File([new Uint8Array(15 * 1024 * 1024 + 1)], "quay-photo.png", { type: "image/png" }));
+      area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }));
+    });
+    await expect(said(page)).toHaveText("“quay-photo.png” is too large. A picture has at most 15 MB.");
+    await expect(comment(page)).toHaveValue("Look:\n");
+    expect(sent).toEqual([]);
+  });
+
   it("is not taken when it only comes along with text, as from a spreadsheet", async () => {
     const page = await see("Count the money");
     expect(await paste(page, "cells.png", "1\t2")).toBe(true);

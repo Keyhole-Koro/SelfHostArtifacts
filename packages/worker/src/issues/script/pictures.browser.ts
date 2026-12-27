@@ -1,4 +1,5 @@
 /** Pictures in a text: pasted, dropped or picked. A mark stands in the text until a picture has arrived. */
+import { MAX_ISSUE_FILE_BYTES } from "@rolltop/shared/issue-limits";
 import { pictureLink, pictureName } from "../../core/pictures.ts";
 import { all, elementOf, find } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
@@ -47,6 +48,11 @@ async function upload(file: File, name: string, project: string): Promise<string
   const picture = await showable(file);
   if (!picture) {
     say(t.noPicture(file.name));
+    return "";
+  }
+  // The site would refuse it: on a slow line, only after all of it has been sent.
+  if (picture.size > MAX_ISSUE_FILE_BYTES) {
+    say(t.largePicture(file.name));
     return "";
   }
   const about = new URLSearchParams({ project, name: name.slice(0, 200) });

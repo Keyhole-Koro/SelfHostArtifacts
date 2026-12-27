@@ -172,6 +172,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   ask, in place of a bare screen for signing in. Whether there is a page behind the link, they do not learn.
 - In a PDF, Ctrl (Cmd on a Mac) with the wheel, with plus, minus and 0, and two fingers on a trackpad make the PDF
   larger and smaller, not the whole site. The wheel zooms around the place that the pointer is on.
+- A picture that is too large for an issue (over 15 MB) is refused at once and by its name, before any of it is sent.
 - Before you are in, the first key does the one thing that the screen is for: Enter signs in or shows a secret, and the
   name on an invite is typed at once.
 

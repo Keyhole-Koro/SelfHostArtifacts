@@ -734,6 +734,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 `rolltop issue … --picture shot.png` か、ブラウザで貼り付ける。R2 にはページのファイルと同じ `blobs/<sha256>` で置き、`/issues/files/<sha256>.<拡張子>` で見せる。種類は中身の先頭のバイトで確かめ、1 枚 15MB・人ごとに 1 日 200 枚まで。どの課題がどの画像を使うか（`issue_file_uses`）を持ち、履歴の文が見せているものも含めて、どこからも使われなくなったら Cron が消す
 
+ブラウザは、大きすぎる画像（15MB を超えるもの）を送る前に断り、名前を言う（「“quay-photo.png”は大きすぎます。画像は1枚15MBまでです。」。ページの編集画面と同じ言い方）。前は、全部送ってから断られた。遅い回線では 1 分ほど待って、名前の無い 1 行が出るだけだった。上限は `packages/shared/src/issues/limits.ts` の 1 か所（`@rolltop/shared/issue-limits`）。
+
 ### API（`/api/v1/issues/*`、端末の署名）
 
 | メソッド | パス | 内容 |
