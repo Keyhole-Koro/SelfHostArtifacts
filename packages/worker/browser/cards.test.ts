@@ -1452,6 +1452,88 @@ describe("a new comment", () => {
   });
 });
 
+describe("a page that draws its text by script", () => {
+  const quay = "<p>The quay is open from six to ten.</p><p>On Sundays it is closed.</p>";
+  /** Its text comes a while after the page has loaded, as after fetching what it shows. */
+  const late = (after: number, text = quay) =>
+    `<!doctype html><title>Quay</title><div id="root"><p>Loading…</p></div>
+<script>setTimeout(() => { document.getElementById("root").innerHTML = ${JSON.stringify(text)}; }, ${after});</script>`;
+  /** It draws all of its text anew every so often, as a board that follows its numbers does. */
+  const again = (every: number) =>
+    `<!doctype html><title>Quay</title><div id="root"></div><p id="drawn"></p>
+<script>let times = 0; const draw = () => { document.getElementById("root").innerHTML = ${JSON.stringify(quay)};
+document.getElementById("drawn").dataset.times = ++times; }; draw(); setInterval(draw, ${every});</script>`;
+  const drawn = (text: FrameLocator) =>
+    text.locator("#drawn").evaluate((one: HTMLElement) => Number(one.dataset["times"]));
+
+  it("has its passages marked when the text has come, and their card is where the address names it", async () => {
+    const page = await published("Quay", late(1200));
+    const id = await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await marks(text).click();
+    await expect(card(window)).toContainText("Also on Sundays?");
+    await isUnder(window, card(window), marks(text));
+    // By its address: the screen waits a moment for a text that a script may still draw.
+    const named = await open(`${page}?thread=${id}`, mika);
+    await expect(card(named)).toContainText("Also on Sundays?");
+    await isUnder(named, card(named), marks(inside(named, "Quay")));
+    await expect(beside(named)).toBeHidden();
+  });
+
+  it("leads to all comments when the words of a thread have not come after a while either", async () => {
+    const page = await published("Quay", late(300, "<p>The quay is closed for the winter.</p>"));
+    const id = await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(`${page}?thread=${id}`, mika);
+    await expect(beside(window)).toContainText("Also on Sundays?");
+    await expect(card(window)).toBeHidden();
+    await expect(window).toHaveURL(new RegExp(`${page}\\?comments=1#c-${id}$`));
+  });
+
+  it("keeps its marks, and an open card, when the text is drawn anew", async () => {
+    const page = await published("Quay", again(400));
+    await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await marks(text).click();
+    await expect(card(window)).toContainText("Also on Sundays?");
+    const before = await drawn(text);
+    await expect.poll(() => drawn(text)).toBeGreaterThan(before + 3);
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await expect(marks(text)).toHaveClass(/\bon\b/);
+    await expect(card(window)).toBeVisible();
+    await isUnder(window, card(window), marks(text));
+    // What is written in the card meanwhile stays.
+    await card(window).getByRole("textbox").fill("At noon.");
+    const then = await drawn(text);
+    await expect.poll(() => drawn(text)).toBeGreaterThan(then + 1);
+    await expect(card(window).getByRole("textbox")).toHaveValue("At noon.");
+  });
+
+  it("leaves what is selected alone while other text of the page changes", async () => {
+    const clock = `<!doctype html><title>Quay</title>${quay}<p id="clock">0</p>
+<script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 50);</script>`;
+    const page = await published("Quay", clock);
+    await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveCount(1);
+    await select(window, "Quay", "Sundays it is");
+    await expect(window.getByRole("button", { name: "Comment here" })).toBeVisible();
+    const ticks = () => text.locator("#clock").evaluate((one) => Number(one.textContent));
+    const before = await ticks();
+    await expect.poll(ticks).toBeGreaterThan(before + 10);
+    expect(await text.locator("body").evaluate(() => String(getSelection()))).toBe("Sundays it is");
+    // The mark is the same element still: nothing was taken away and put back.
+    await marks(text).evaluate((one) => ((one as HTMLElement & { seen?: boolean }).seen = true));
+    const then = await ticks();
+    await expect.poll(ticks).toBeGreaterThan(then + 10);
+    expect(await marks(text).evaluate((one) => (one as HTMLElement & { seen?: boolean }).seen)).toBe(true);
+  });
+});
+
 describe("on a phone, the way back", () => {
   it("closes the card before the server has answered", async () => {
     const boat = await published("Boat", "The boat is red.");
