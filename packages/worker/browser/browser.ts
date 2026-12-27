@@ -182,7 +182,8 @@ export async function moves(page: Page): Promise<() => Promise<Move[]>> {
       });
     };
     // A browser tells that something has begun a moment after it has, and one that draws slowly only when it is over.
-    // So each frame looks for what is new, and puts that back to its first instant for the note.
+    // So each frame looks for what is new, and puts that back to its first instant for the note. On a slow computer a whole
+    // animation may lie between two frames: a timer looks as well.
     const known = new WeakSet<Animation>();
     const look = () => {
       for (const one of document.getAnimations() as (Animation & {
@@ -205,9 +206,13 @@ export async function moves(page: Page): Promise<() => Promise<Move[]>> {
         if (isHeld) one.currentTime = now;
         if (isHeld) one.play();
       }
-      requestAnimationFrame(look);
     };
-    look();
+    const eachFrame = () => {
+      look();
+      requestAnimationFrame(eachFrame);
+    };
+    eachFrame();
+    setInterval(look, 10);
     const ended = (event: Event) => {
       const { animationName, propertyName, elapsedTime, target } = event as AnimationEvent & TransitionEvent;
       if (target instanceof Element) note(animationName ?? propertyName, target, "end", elapsedTime);
