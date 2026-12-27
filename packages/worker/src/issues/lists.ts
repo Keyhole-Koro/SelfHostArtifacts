@@ -1,10 +1,11 @@
 /** Lists of issues, for whoever asks: nothing here names or counts an issue that they may not see. */
-import { CLOSED_STATES, type IssueState, OPEN_STATES } from "@rolltop/shared";
+import { CLOSED_STATES, type IssuePulse, type IssueState, OPEN_STATES } from "@rolltop/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, allOf, among, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { fits, type IssueFilter } from "./filter.ts";
 import { ISSUES_BY_KEY, type IssueRow, OPEN_QUESTION } from "./rows.ts";
+import { WORK_PULSE } from "./work.ts";
 
 /** In progress first, then in review, todo, backlog and the closed; in each, the urgent and the lately changed first. */
 const BY_STATE = sql`case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3
@@ -119,16 +120,18 @@ export async function overview(
 /**
  * Changes with every change of an issue or a milestone that they may see. Whoever shows issues compares it to know when to
  * read them again: it costs a row for each project, a list thousands, and Cloudflare's free plan has 5 million a day.
+ * The conversations that work on issues have a value of their own beside it (WORK_PULSE), and do not change this one.
  */
-export async function pulse({ db, actor }: Reader): Promise<string> {
-  const newest = await first<{ issue: string | null; other: string | null }>(
+export async function pulse({ db, actor }: Reader): Promise<IssuePulse> {
+  const newest = await first<{ issue: string | null; other: string | null; work: string | null }>(
     db,
     sql`select (select i.updated_at from issues i where ${projectVisibleTo(actor, sql`i.project`)}
         order by i.updated_at desc limit 1) as issue,
       (select max(coalesce(t.changed_at, t.created_at)) from issue_trackers t
-        where ${projectVisibleTo(actor, sql`t.project`)}) as other`,
+        where ${projectVisibleTo(actor, sql`t.project`)}) as other,
+      ${WORK_PULSE({ actor })} as work`,
   );
-  return [newest?.issue, newest?.other].map((at) => at ?? "-").join(" ");
+  return { v: [newest?.issue, newest?.other].map((at) => at ?? "-").join(" "), w: newest?.work ?? "-" };
 }
 
 /** An issue as a page names it that belongs to it. */

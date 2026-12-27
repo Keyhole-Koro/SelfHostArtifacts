@@ -1,6 +1,7 @@
 import type { Role, SessionKind, Viewer } from "../core/app.ts";
 import { daysBefore } from "../core/days.ts";
 import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { forgetWorkOf } from "../issues/work.ts";
 import { revokeDeviceMembers } from "../vault/store/members.ts";
 
 // --- Users ---
@@ -271,6 +272,8 @@ export interface DeviceRow {
   revoked_at: string | null;
   /** Who approved it. */
   user_id: string | null;
+  /** The origin of its Agent Deck, where one starts work on an issue on it; only the computer itself says it. */
+  deck: string | null;
 }
 
 /** Those that are not revoked, the newest first. */
@@ -284,17 +287,24 @@ export async function markDeviceUsed(db: D1Database, id: string, now: string): P
   await run(db, sql`update devices set last_used_at = ${now} where id = ${id}`);
 }
 
+/** Where one starts work on an issue on this computer; null: nowhere. */
+export async function setDeck(db: D1Database, id: string, deck: string | null): Promise<void> {
+  await run(db, sql`update devices set deck = ${deck} where id = ${id} and revoked_at is null`);
+}
+
 /**
  * Computers `which` can sign nothing any more, nor be given new keys in the vault, and what they opened in a browser
- * ends. A session does not say which computer opened it, so those of the same person's other computers end too.
+ * ends. A session does not say which computer opened it, so those of the same person's other computers end too. No issue
+ * says any longer that it is worked on there, and nothing leads to their Deck.
  */
 const revoked = (which: Sql, now: string): Sql[] => {
   const opened = sql`session_kind = 'device' and user_id in (select user_id from devices where ${which})`;
   return [
     revokeDeviceMembers(sql`select id from devices where ${which}`, now),
+    forgetWorkOf(sql`select id from devices where ${which}`),
     sql`delete from sessions where ${opened}`,
     sql`delete from login_links where ${opened}`,
-    sql`update devices set revoked_at = ${now} where ${which} and revoked_at is null`,
+    sql`update devices set revoked_at = ${now}, deck = null where ${which} and revoked_at is null`,
   ];
 };
 

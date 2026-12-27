@@ -4,6 +4,7 @@ import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { saysAll } from "../issues/filter.ts";
 import { CLOSED, OPEN } from "../issues/rows.ts";
+import { workOfRow } from "../issues/work.ts";
 import { OPEN_THREADS } from "../pages/comments.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
 import { namedWith, wordsOf } from "../pages/search.ts";
@@ -100,6 +101,8 @@ const ISSUES: Complete<"issues"> = {
       order by case state when 'open' then 0 when 'merged' then 1 else 2 end, created_at desc, url desc))`,
     opened: sql`i.created_at`,
     updated: CHANGED,
+    // The conversations that work on it (issues/work.ts). No front names it: every row of an issue has it.
+    work: workOfRow({ actor }),
   }),
   has: {
     state: (values) => sql`i.state in ${among(values)}`,

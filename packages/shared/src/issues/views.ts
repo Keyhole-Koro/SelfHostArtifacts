@@ -2,6 +2,7 @@
 import type { Noted } from "../front-views.ts";
 import type { Pull } from "./input.ts";
 import type { IssueState } from "./states.ts";
+import type { WorkState } from "./work.ts";
 
 export interface IssuePull {
   url: string;
@@ -23,6 +24,37 @@ export interface IssueQuestion {
   asked_at: string;
   /** Changes with its text: an answer names it. */
   as_of: string;
+}
+
+/** A conversation with an agent that works on an issue, as its computer told it. */
+export interface IssueWork {
+  /** The name of the computer that told it. */
+  computer: string;
+  /** How its program names the conversation. Empty for whoever is not told. */
+  session: string;
+  /** Empty when it has none, and for whoever is not told. */
+  name: string;
+  agent: string | null;
+  branch: string | null;
+  /** Whoever reads a state that they do not know takes it for idle. */
+  state: WorkState;
+  /** When it was first told, and since when it is in this state. */
+  since: string;
+  state_since: string;
+  /** When its computer last told of it. */
+  updated_at: string;
+  /** Nothing was heard of it for 13 hours: its computer sleeps or is off, and nobody knows how it stands. */
+  stale: boolean;
+  /** The computer that asks told it. */
+  here: boolean;
+  /** The origin of the Deck that told it, and the conversation in it. */
+  deck: string | null;
+  url: string | null;
+}
+
+/** The same in a list of those of all issues. */
+export interface IssueWorkOf extends IssueWork {
+  key: string;
 }
 
 export interface IssueSummary {
@@ -48,6 +80,8 @@ export interface IssueSummary {
   /** The issues it is made of. */
   parts: { done: number; total: number } | null;
   comments: number;
+  /** The conversations that work on it. A site older than 1.0 does not say. */
+  work: IssueWork[];
   created_at: string;
   updated_at: string;
   closed_at: string | null;
@@ -123,6 +157,30 @@ export interface IssueListResponse extends Noted {
   counts: Record<IssueState, number>;
   /** More than `limit` match. */
   more: boolean;
+}
+
+/** What a report of one conversation answers: all that work on the issue now. */
+export interface IssueWorkResponse {
+  key: string;
+  work: IssueWork[];
+  notes: string[];
+}
+
+/** All conversations that work on issues, and the value of the pulse that goes with them. */
+export interface IssueWorkList {
+  w: string;
+  work: IssueWorkOf[];
+}
+
+/** What a report of all of a computer's conversations answers, with those that were left out and why. */
+export interface IssueWorkAllResponse extends IssueWorkList {
+  skipped: { key: string; session: string; code: "not_found" | "other_project" | "too_many" }[];
+}
+
+/** What changes when an issue does (`v`), and when what is shown of the conversations on issues does (`w`). */
+export interface IssuePulse {
+  v: string;
+  w: string;
 }
 
 export interface TrackerSummary {

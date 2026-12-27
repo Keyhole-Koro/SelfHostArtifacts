@@ -8,13 +8,17 @@ import {
   type IssueCommentResponse,
   type IssueDetail,
   type IssueListResponse,
+  type IssuePulse,
   type IssueState,
   issueCommentEditSchema,
   issueCommentSchema,
   issueCreateSchema,
+  issueDeckSchema,
   issueFileSchema,
   issueImportSchema,
   issueUpdateSchema,
+  issueWorkAllSchema,
+  issueWorkSchema,
   MAX_ISSUE_LABELS,
   milestoneSchema,
   OPEN_STATES,
@@ -26,6 +30,7 @@ import {
 } from "@rolltop/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
+import { setDeck } from "../accounts/store.ts";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
@@ -41,12 +46,14 @@ import { needIssue } from "./issues.ts";
 import { listIssues, pulse } from "./lists.ts";
 import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
+import { tellAllWork, tellWork } from "./reports.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
 import { pictureResponse } from "./screens/files.ts";
 import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
 import { needTracker, startTracker, type Tracker, trackerOf, trackersInFull } from "./trackers.ts";
 import { hookSecret, hookUrl } from "./webhook.ts";
+import { workList } from "./work.ts";
 
 type C = Context<AppEnv>;
 
@@ -108,8 +115,25 @@ issuesApi.post("/", async (c) => {
   return changed(c, await createIssue(c.var.work, input), [], 201);
 });
 
-/** What a program that shows issues asks again and again, to read them only when something changed. */
-issuesApi.get("/pulse", async (c) => c.json({ v: await pulse(c.var.work) }));
+/**
+ * What a program that shows issues asks again and again, to read them only when something changed: `v` for the issues,
+ * `w` for the conversations that work on them.
+ */
+issuesApi.get("/pulse", async (c) => c.json<IssuePulse>(await pulse(c.var.work)));
+
+/** All conversations that work on issues. Before "/:key", for which "work" would be no issue. */
+issuesApi.get("/work", async (c) => c.json(await workList(c.var.work)));
+
+/** All of this computer's, for one Deck. */
+issuesApi.post("/work", async (c) => c.json(await tellAllWork(c.var.work, await jsonBody(c, issueWorkAllSchema))));
+
+/** Where one starts work on an issue on this computer. Only the computer itself says it. */
+issuesApi.post("/deck", async (c) => {
+  const { url } = await jsonBody(c, issueDeckSchema);
+  const { id, name } = c.var.device;
+  await setDeck(c.var.work.db, id, url);
+  return c.json({ computer: name, deck: url });
+});
 
 const trackerView = (c: C, { project, key, open, deciding, milestones, labels }: Tracker): TrackerSummary => ({
   project,
@@ -220,6 +244,12 @@ issuesApi.post("/:key/comments", async (c) => {
   ]);
   const url = `${issueUrl(work.config.origin, keyOf(issue))}#c-${id}`;
   return c.json<IssueCommentResponse>({ id, url, issue: now!, ...noted }, 201);
+});
+
+/** A program tells of a conversation that works on the issue, which changes nothing of the issue. */
+issuesApi.post("/:key/work", async (c) => {
+  const issue = await needIssue(c.var.work, c.req.param("key"));
+  return c.json(await tellWork(c.var.work, issue, await jsonBody(c, issueWorkSchema)));
 });
 
 /** An agent corrects what it wrote itself. */

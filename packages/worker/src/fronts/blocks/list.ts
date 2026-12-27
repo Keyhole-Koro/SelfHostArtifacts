@@ -25,8 +25,9 @@ export type ListBlock = Extract<FrontBlock, { show: "list" }>;
 export interface ListRow {
   id: string;
   title: string;
-  /** Of an issue. */
+  /** Of an issue: its state, and the conversations that work on it, as workIn() reads them (issues/work.ts). */
   state?: IssueState;
+  work?: string;
   /** How many rows there are, of which the list shows the first. */
   total: number;
   /** How many stand before the first of these. */
@@ -98,7 +99,7 @@ export function shownOf<Row extends ListRow = ListRow>(
   const { id, row, from, value } = KINDS[block.of];
   const values = value(reader);
   const wanted = new Set([...fieldsOf(block), "title"]);
-  if (block.of === "issues") wanted.add("state");
+  if (block.of === "issues") for (const always of ["state", "work"]) wanted.add(always);
   if (project === undefined) wanted.add("project");
   if (block.group) wanted.add(block.group);
   const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...more];

@@ -6,6 +6,7 @@ import {
   branch,
   choosing,
   day,
+  deck,
   isAChoice,
   issueCommentBody,
   issueKey,
@@ -22,9 +23,13 @@ import {
   title,
   trackerKeySchema,
   webAddress,
+  workAgent,
+  workName,
+  workSession,
   written,
 } from "./fields.ts";
 import { MAX_ISSUE_BODY } from "./limits.ts";
+import { MAX_WORK } from "./work.ts";
 
 export const issueCreateSchema = z
   .object({
@@ -145,6 +150,38 @@ export const milestoneSchema = z.object({
   closed: z.boolean().optional(),
 });
 export type MilestoneInput = z.infer<typeof milestoneSchema>;
+
+/**
+ * What a program tells of one of its conversations that works on an issue. What is not there stays as it was told
+ * before, and null takes it away.
+ */
+export const issueWorkSchema = z.object({
+  session: workSession,
+  /** asking, waiting, working or idle; ended: the conversation is closed. The site says what is wrong with another word. */
+  state: z.string().max(40),
+  name: workName.nullable().optional(),
+  agent: workAgent.nullable().optional(),
+  branch: branch.nullable().optional(),
+  /** Where other devices open the program: its origin. */
+  deck: deck.nullable().optional(),
+  /** The project of the folder that the conversation is in: a report for an issue of another project is a mistake. */
+  project: projectSchema.optional(),
+  /** When the program saw this state, in milliseconds: an older report that arrives later changes nothing. */
+  at: z.number().int().min(0).max(8e15).optional(),
+});
+export type IssueWorkInput = z.infer<typeof issueWorkSchema>;
+
+/** All conversations of a computer that work on issues, for one Deck: those that it had told and that are not here end. */
+export const issueWorkAllSchema = z.object({
+  deck: deck.nullable().optional(),
+  sessions: z
+    .array(issueWorkSchema.extend({ key: issueKey }))
+    .max(MAX_WORK, `at most ${MAX_WORK} conversations of a computer are on issues`),
+});
+export type IssueWorkAll = z.infer<typeof issueWorkAllSchema>;
+
+/** Where one starts work on an issue on this computer: its Deck's address, or null for none. */
+export const issueDeckSchema = z.object({ url: deck.nullable() });
 
 /** What a webhook of GitHub's listens to: a repository ("my-org/app", or its address), or all those of an owner ("my-org"). */
 export const hookSourceSchema = z
