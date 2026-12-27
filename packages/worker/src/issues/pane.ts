@@ -16,6 +16,8 @@ import type { AgentOf } from "./history.ts";
 import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
 import { OPEN_QUESTION } from "./rows.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
+import { decksIn, decksOfRow, workIn, workOfRow } from "./work.ts";
+import { workPart, workPlace } from "./work-marks.ts";
 
 // An issue as it opens beside a list: enough to know it, to answer it and to look at what was made. All about it is on
 // its own screen.
@@ -39,6 +41,9 @@ export interface PaneRow extends AskedIssue, AgentOf {
   talks: number;
   /** The reader may change it. */
   changeable: number;
+  /** The conversations that work on it, and for the owner the computers in whose Deck one can begin (work.ts). */
+  work: string;
+  decks: string | null;
 }
 
 const LAST_COMMENTS = 3;
@@ -63,6 +68,7 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
           order by r.created_at, r.url)) as refs,
       ${other(sql`o.id = i.parent`)} as above,
       ${other(sql`o.parent = i.id`)} as parts,
+      ${workOfRow({ actor })} as work, ${decksOfRow({ actor })} as decks,
       ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from issue_comments c where ${SAID}) as talks,
       (select json_group_array(json_object('id', id, 'author_name', author_name, 'author_user', author_user, 'agent_of', agent_of,
           'agent_of_id', agent_of_id, 'created_at', created_at, 'body', body, 'asks', asks, 'answers', answers))
@@ -120,7 +126,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
       [t.milestone, issue.milestone],
       [t.labels, (JSON.parse(issue.labels) as string[]).join(", ")],
     ],
-  )}${part(
+  )}${workPlace(key, workPart(key, issue.state, workIn(issue.work), decksIn(issue.decks), screen))}${part(
     t.pulls,
     pulls.map((pull) => pullRow(pull, screen.lang)),
   )}${others(t.partOf, issue.above)}${others(t.parts, issue.parts)}${part(

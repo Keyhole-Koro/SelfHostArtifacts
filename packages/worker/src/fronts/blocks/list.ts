@@ -8,6 +8,8 @@ import {
 } from "@rolltop/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { urgency } from "../../issues/pieces.ts";
+import { workIn } from "../../issues/work.ts";
+import { markPlace } from "../../issues/work-marks.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { type Row as Line, row as line, more, stateSign, time, title } from "../../ui/parts.ts";
@@ -194,6 +196,7 @@ export function lineOf(block: ListBlock, row: ListRow, scene: Scene): Line {
       scene.projects && row["project"],
       ...under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
     ],
+    mark: drawMark(row, scene),
     end: last && drawValue(last, row, scene),
     current: isChosen(block, row, scene),
     data: opens(block),
@@ -217,7 +220,7 @@ function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
     (field) => html`<th class="${kind(field)}">${t.fields[field]}</th>`,
   )}</tr></thead><tbody>${rows.map(
     (row) =>
-      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? stateSign(row.state, scene.screen.lang) : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
+      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? stateSign(row.state, scene.screen.lang) : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a>${drawMark(row, scene)}</div></td>${fields.map(
         (field) => html`<td class="${kind(field)}">${drawValue(field, row, scene)}</td>`,
       )}</tr>`,
   )}</tbody></table></div>`;
@@ -265,6 +268,10 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
       return nameOfValue(screen.lang, field, wordOf(field, value));
   }
 }
+
+/** Where an issue is worked on just now: every row of an open issue has the place for it. */
+const drawMark = ({ id, state, work }: ListRow, { screen }: Scene): Piece =>
+  state && markPlace(id, state, workIn(work), screen);
 
 /** A row has room for so many pull requests of an issue. The issue itself shows them all. */
 const PULLS = 3;

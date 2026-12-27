@@ -1,0 +1,286 @@
+/** What people see of the conversations that work on issues: a mark in the lists, and all of it on the issue. */
+import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { createDevice, signedJson, type TestDevice } from "./support/helpers.ts";
+import { agent, begin, guest, issue, json, owner, partOf, see, wordsOf } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+const DECK = "https://deck.example.com";
+const HOUR = 36e5;
+let desk: TestDevice;
+let tower: TestDevice;
+const keys: Record<string, string> = {};
+
+/** A computer tells of a conversation: `laptop` is the one of the agent. */
+async function tell(key: string, report: object, by: TestDevice = agent): Promise<void> {
+  const answer = await signedJson(by, "POST", `/api/v1/issues/${key}/work`, report);
+  if (!answer.ok) throw new Error(await answer.text());
+}
+/** As if nothing had been heard of a conversation for so many hours. */
+const silentFor = (session: string, hours: number) =>
+  env.DB.prepare("update issue_work set heard_at = ? where session = ?")
+    .bind(new Date(Date.now() - hours * HOUR).toISOString(), session)
+    .run();
+
+const centre = async (path: string, who = owner, lang = "en") =>
+  partOf((await see(path, who, { "accept-language": lang })).html, 'data-region="centre"');
+/** The rows of a list or the cards of a board, as one reads them, by the title of each. */
+function rows(html: string): Record<string, string> {
+  const all = html.split(/<a class="row[^>]*>/).slice(1);
+  return Object.fromEntries(
+    all.map((row) => {
+      const words = wordsOf(` >${row.split("</a>")[0]}`);
+      // Among those of all projects, the sign of its project stands before a title.
+      const title = Object.keys(keys).find((name) => words.includes(name)) ?? words;
+      return [title, words.slice(words.indexOf(title) + title.length).trim()];
+    }),
+  );
+}
+/** What the issue itself says of them, on its own screen and beside a list: what stands in the place for it. */
+function holder(html: string, key: string): string {
+  const after = html.split(`data-mark-all="${key}">`)[1] ?? "";
+  let open = 1;
+  for (const { 0: tag, index } of after.matchAll(/<\/?div\b/g)) {
+    open += tag === "<div" ? 1 : -1;
+    if (!open) return after.slice(0, index);
+  }
+  return after;
+}
+const onIssue = async (title: string, who = owner, lang = "en"): Promise<string> =>
+  holder(
+    partOf((await see(`/issues/${keys[title]}`, who, { "accept-language": lang })).html, 'data-region="right"'),
+    keys[title]!,
+  );
+const beside = async (title: string, who = owner): Promise<string> =>
+  holder((await see(`/p/Harbor/issues?open=${keys[title]}`, who)).html, keys[title]!);
+/** Which computers have a Deck in which a conversation begins. */
+async function decks(of: Record<string, TestDevice | undefined>): Promise<void> {
+  for (const [url, device] of Object.entries(of))
+    if (device) await signedJson(device, "POST", "/api/v1/issues/deck", { url: url === "none" ? null : url });
+}
+const DESK_DECK = "http://desk.example:7844";
+const stranger = { cookie: "", csrf: "", tag: "", userId: "" } as typeof owner;
+
+beforeAll(async () => {
+  await begin();
+  [desk, tower] = [await createDevice("desk"), await createDevice("tower")];
+  await json("POST", "/api/v1/issues/trackers", { project: "Harbor", key: "HAR" });
+  const file = async (title: string, more: object = {}) => {
+    keys[title] = await issue("Harbor", title, { state: "todo", ...more });
+  };
+  await file("Repair the crane", { state: "in_progress" });
+  await file("Paint the pier");
+  await file("Sweep the deck");
+  await file("Order rope");
+  await file("Count the boats");
+  await file("Mend the nets");
+  await file("Oil the winch", { state: "done" });
+  await file("Scrub the hull");
+  await file("Which rope?", { decision: "Hemp or steel?", choices: ["Hemp", "Steel"] });
+
+  const crane = { name: "Mend the crane", agent: "claude", branch: "fix/har-1-crane", deck: DECK };
+  await tell(keys["Repair the crane"]!, { session: "claude:crane", state: "asking", ...crane });
+  await tell(keys["Paint the pier"]!, { session: "claude:pier", state: "waiting", name: "White or grey", deck: DECK });
+  await tell(keys["Sweep the deck"]!, { session: "codex:deck", state: "working", agent: "codex" }, desk);
+  await tell(keys["Order rope"]!, { session: "claude:rope", state: "working", name: "Rope", deck: DECK });
+  await tell(keys["Order rope"]!, { session: "codex:rope", state: "waiting", name: "Chandler" }, desk);
+  await tell(keys["Order rope"]!, { session: "claude:hemp", state: "idle" }, tower);
+  await tell(keys["Count the boats"]!, { session: "claude:boats", state: "idle", name: "Boats" }, tower);
+  await tell(keys["Mend the nets"]!, { session: "claude:nets", state: "asking", name: "Nets", deck: DECK }, tower);
+  await silentFor("claude:nets", 20);
+  await tell(keys["Oil the winch"]!, { session: "claude:winch", state: "working", name: "Winch", deck: DECK });
+  await tell(keys["Which rope?"]!, { session: "claude:which", state: "asking", name: "Which", deck: DECK });
+});
+
+describe("the rows of a list of issues", () => {
+  it("say where each is worked on: who asks loudest, then who waits, works or lies idle, and how many more", async () => {
+    const list = rows(await centre("/p/Harbor/issues"));
+    expect(list["Repair the crane"]).toMatch(/^laptop asks HAR-1\b/);
+    expect(list["Paint the pier"]).toMatch(/^laptop awaits your reply HAR-2\b/);
+    expect(list["Sweep the deck"]).toMatch(/^Working on desk HAR-3\b/);
+    // Of several the one that needs the reader most, and how many others there are.
+    expect(list["Order rope"]).toMatch(/^desk awaits your reply \+2 more HAR-4\b/);
+    expect(list["Count the boats"]).toMatch(/^Idle on tower HAR-5\b/);
+    // Nothing was heard of it for a day: nobody knows whether it still asks.
+    expect(list["Mend the nets"]).toMatch(/^tower · no word since (yesterday|\d+:\d\d) HAR-6\b/);
+    expect(list["Scrub the hull"]).toMatch(/^HAR-8\b/);
+  });
+
+  it("have a mark of their own, which is not that of an issue that waits for the reader, nor has its words", async () => {
+    const html = await centre("/p/Harbor/issues");
+    expect(rows(html)["Which rope?"]).toMatch(/^laptop asks HAR-9 Waiting for you\b/);
+    const [mark] = html.split('data-mark="HAR-9">')[1]!.split("HAR-9");
+    expect(mark).toContain('class="at-work asking"');
+    expect(mark).not.toContain("yours");
+    for (const lang of ["en", "ja"]) {
+      const list = rows(await centre("/p/Harbor/issues", owner, lang));
+      const marks = Object.values(list).map((row) => row.split(/ ?HAR-\d/)[0]);
+      expect(marks.filter(Boolean)).toHaveLength(7);
+      for (const mark of marks) expect(mark).not.toMatch(/Waiting for you|Your turn|判断待ち/);
+    }
+  });
+
+  it("say it in Japanese too", async () => {
+    const list = rows(await centre("/p/Harbor/issues", owner, "ja"));
+    expect(Object.values(list).join("\n")).toMatch(/laptop が質問中 HAR-1/);
+  });
+
+  it("say nothing of that on an issue that is done, in the list and on the board", async () => {
+    const done = rows(await centre("/p/Harbor/issues?issues.state=done"));
+    expect(done["Oil the winch"]).toMatch(/^HAR-7\b/);
+    const board = await centre("/p/Harbor/issues?as=board");
+    expect(rows(board)["Oil the winch"]).toMatch(/^HAR-7\b/);
+    expect(board).not.toContain('data-mark="HAR-7"');
+  });
+
+  it("are the cards of the board too", async () => {
+    const board = rows(await centre("/p/Harbor/issues?as=board"));
+    expect(board["Repair the crane"]).toMatch(/^laptop asks HAR-1\b/);
+    expect(board["Order rope"]).toMatch(/^desk awaits your reply \+2 more HAR-4\b/);
+    expect(board["Scrub the hull"]).toMatch(/^HAR-8\b/);
+  });
+
+  it("are those of a front and of all projects' issues too, and the lines of a table", async () => {
+    expect(rows(await centre("/p/Harbor"))["Repair the crane"]).toMatch(/^laptop asks HAR-1\b/);
+    expect(rows(await centre("/issues"))["Repair the crane"]).toMatch(/^laptop asks Harbor HAR-1\b/);
+    await json("POST", "/api/v1/fronts", {
+      project: "Harbor",
+      base: 0,
+      steps: [
+        { put: { id: "table", show: "list", of: "issues", as: "table", fields: ["title", "key"] }, in: "centre" },
+      ],
+      what: "A table",
+      why: "To see it",
+      asked: "Do that",
+    });
+    const table = (await centre("/p/Harbor")).split("<table")[1]!.split("</table>")[0]!;
+    const line = table.split("<tr").find((one) => one.includes("Repair the crane"))!;
+    expect(wordsOf(line)).toBe("Repair the crane laptop asks HAR-1");
+  });
+
+  it("tell somebody invited where an issue is worked on, and no more", async () => {
+    const list = rows(await centre("/p/Harbor/issues", guest));
+    // Whether a conversation asks, waits or works, is for the owner alone.
+    expect(list["Repair the crane"]).toMatch(/^Working on laptop HAR-1\b/);
+    expect(list["Paint the pier"]).toMatch(/^Working on laptop HAR-2\b/);
+    expect(list["Order rope"]).toMatch(/^Working on (desk|laptop) \+2 more HAR-4\b/);
+    expect(list["Count the boats"]).toMatch(/^Idle on tower HAR-5\b/);
+    const { html } = await see("/p/Harbor/issues", guest);
+    for (const kept of ["asks", "awaits", "Mend the crane", "claude:crane", DECK]) expect(html).not.toContain(kept);
+  });
+
+  it("are shown to nobody who is not signed in", async () => {
+    for (const path of ["/p/Harbor/issues", "/p/Harbor", "/issues", "/issues/HAR-1"]) {
+      const { status, html } = await see(path, stranger);
+      expect(status).toBe(302);
+      expect(html).not.toContain("laptop");
+    }
+  });
+});
+
+describe("an issue", () => {
+  it("names the conversations that work on it, each with its computer, agent and branch, how it stands and since when", async () => {
+    const crane = await onIssue("Repair the crane");
+    expect(wordsOf(crane)).toMatch(
+      /^Conversations at work Mend the crane laptop claude fix\/har-1-crane Asks since \d+:\d\d$/,
+    );
+    expect(wordsOf(await onIssue("Repair the crane", owner, "ja"))).toMatch(
+      /^作業中の会話 Mend the crane laptop claude fix\/har-1-crane 質問中 · \d+:\d\d から$/,
+    );
+    // The one that needs the reader most comes first; one without a name is called by its computer.
+    expect(wordsOf(await onIssue("Order rope"))).toMatch(
+      /^Conversations at work Chandler desk Awaits your reply since [\d:]+ Rope laptop Working since [\d:]+ Conversation on tower Idle since [\d:]+$/,
+    );
+    expect(wordsOf(await onIssue("Mend the nets"))).toMatch(
+      /^Conversations at work Nets tower No word since (yesterday|[\d:]+)$/,
+    );
+    // Beside a list it says the same.
+    expect(wordsOf(await beside("Repair the crane"))).toBe(wordsOf(crane));
+    expect(await onIssue("Scrub the hull")).toBe("");
+    expect(await beside("Scrub the hull")).toBe("");
+  });
+
+  it("leads into the Deck of a conversation, which is not told where one comes from", async () => {
+    for (const html of [await onIssue("Repair the crane"), await beside("Repair the crane")]) {
+      const [link] = html.match(/<a [^>]*>/g) ?? [];
+      expect(link).toContain(`href="${DECK}/#s=claude%3Acrane"`);
+      expect(link).toMatch(/ rel="[^"]*\bnoreferrer\b/);
+      expect(link).toContain('title="Opens in Agent Deck"');
+    }
+    // A conversation whose Deck is not known is named, and leads nowhere.
+    const rope = await onIssue("Order rope");
+    expect(rope.match(/<a [^>]*>/g)).toHaveLength(1);
+    expect(rope).toContain(`href="${DECK}/#s=claude%3Arope"`);
+    expect(await onIssue("Count the boats")).not.toContain("<a ");
+  });
+
+  it("names them when it is done too, though no list does", async () => {
+    expect(wordsOf(await onIssue("Oil the winch"))).toMatch(/^Conversations at work Winch laptop Working since/);
+  });
+
+  it("tells somebody invited the computer, the agent, the branch and since when, and nothing else", async () => {
+    for (const html of [await onIssue("Repair the crane", guest), await beside("Repair the crane", guest)]) {
+      expect(wordsOf(html)).toMatch(/^Conversations at work laptop claude fix\/har-1-crane Working since \d+:\d\d$/);
+      expect(html).not.toContain("<a ");
+    }
+    // One that asks and one that waits are both at work for them.
+    expect(wordsOf(await onIssue("Paint the pier", guest))).toMatch(/^Conversations at work laptop Working since/);
+    expect(wordsOf(await onIssue("Order rope", guest))).toMatch(
+      /^Conversations at work (desk|laptop) Working since [\d:]+ (desk|laptop) Working since [\d:]+ tower Idle since [\d:]+$/,
+    );
+    for (const path of [`/issues/${keys["Repair the crane"]}`, `/p/Harbor/issues?open=${keys["Repair the crane"]}`]) {
+      const { html } = await see(path, guest);
+      for (const kept of ["Asks", "Awaits", "Mend the crane", "claude:crane", "claude%3Acrane", DECK, "Agent Deck"])
+        expect(html, kept).not.toContain(kept);
+    }
+  });
+});
+
+describe("the owner", () => {
+  const starts = (html: string): string[] =>
+    (html.match(/<a [^>]*#s=new[^>]*>/g) ?? []).map((link) =>
+      /href="([^"]*)"/.exec(link)![1]!.replaceAll("&amp;", "&"),
+    );
+
+  it("begins a conversation on an issue in the Deck of a computer that has told where its Deck is", async () => {
+    const [hull, crane] = [keys["Scrub the hull"]!, keys["Repair the crane"]!];
+    expect(await onIssue("Scrub the hull")).not.toContain("Agent Deck");
+    await decks({ [DECK]: agent });
+    for (const html of [await onIssue("Scrub the hull"), await beside("Scrub the hull")]) {
+      expect(wordsOf(html)).toBe("Start in Agent Deck");
+      expect(starts(html)).toEqual([`${DECK}/#s=new&issue=${hull}`]);
+      expect(html).toMatch(/<a [^>]* rel="[^"]*\bnoreferrer\b/);
+    }
+    expect(wordsOf(await onIssue("Scrub the hull", owner, "ja"))).toBe("Agent Deck で始める");
+    // Where a conversation works on it already, another one is a quiet way under it.
+    const more = await onIssue("Repair the crane");
+    expect(wordsOf(more)).toMatch(/Asks since [\d:]+ Start another in Agent Deck$/);
+    expect(starts(more)).toEqual([`${DECK}/#s=new&issue=${crane}`]);
+  });
+
+  it("chooses the computer where several have a Deck, each named with the host of its Deck", async () => {
+    await decks({ [DECK]: agent, [DESK_DECK]: desk });
+    const html = await onIssue("Scrub the hull");
+    expect(wordsOf(html)).toBe("Start in Agent Deck On which computer? desk desk.example:7844 laptop deck.example.com");
+    expect(starts(html)).toEqual([`${DESK_DECK}/#s=new&issue=HAR-8`, `${DECK}/#s=new&issue=HAR-8`]);
+    expect(wordsOf(await onIssue("Repair the crane"))).toMatch(
+      /Start another in Agent Deck On which computer\? desk desk.example:7844 laptop deck.example.com$/,
+    );
+  });
+
+  it("is not offered that on an issue that is closed, and nobody else is offered it at all", async () => {
+    await decks({ [DECK]: agent, none: desk });
+    expect(await onIssue("Oil the winch")).not.toContain("#s=new");
+    expect(wordsOf(await onIssue("Oil the winch"))).not.toContain("Start");
+    for (const title of ["Scrub the hull", "Repair the crane"]) {
+      expect(await onIssue(title, guest)).not.toContain("Agent Deck");
+      expect(await beside(title, guest)).not.toContain("Agent Deck");
+      expect((await see(`/issues/${keys[title]}`, guest)).html).not.toContain(DECK);
+    }
+    // A computer that is removed offers nothing any more.
+    await env.DB.prepare("update devices set revoked_at = ?, deck = null where id = ?")
+      .bind(new Date().toISOString(), tower.id)
+      .run();
+    await decks({ none: agent });
+    expect(await onIssue("Scrub the hull")).toBe("");
+  });
+});

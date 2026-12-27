@@ -374,3 +374,66 @@ textarea.title {
     display: none;
   }
 }
+
+/* ---- Where an issue is worked on: a conversation on a computer, as a light before its name ---- */
+/* Its place in a row or on the issue is there before it says anything, and takes no room until then. */
+.marks:empty,
+.work-all:empty,
+small:has(> .marks:empty:only-child) {
+  display: none;
+}
+/* Who asks is loud, who waits is plain, who works is as quiet as what stands beside it, and the rest has no light on. */
+.at-work {
+  color: var(--ink-2);
+}
+.at-work > i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.at-work.asking {
+  color: var(--ink);
+  font-weight: 600;
+}
+.at-work.waiting {
+  color: var(--ink);
+}
+.at-work.working > i {
+  background: var(--p);
+}
+.at-work:is(.idle, .stale) > i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.at-work > .n {
+  color: var(--ink-2);
+}
+/* In a table it stands under the title. */
+td .cell:has(> .marks:not(:empty)) {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+td .cell > .marks {
+  flex-basis: 100%;
+  padding-left: 26px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+/* All of them on the issue: what is no way into a Deck is not pressed. */
+.work-all div.row:hover {
+  background: none;
+}
+.work-all .row .ic {
+  color: var(--ink-3);
+}
+.work-all .start {
+  margin-top: 14px;
+}
+.work-all .part > .more,
+.work-all .part > .menu {
+  margin-top: 2px;
+}

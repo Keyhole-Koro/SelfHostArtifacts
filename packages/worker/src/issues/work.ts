@@ -14,7 +14,7 @@ import {
 } from "@rolltop/shared";
 import { isOwner, projectVisibleTo } from "../access/access.ts";
 import { daysBefore } from "../core/days.ts";
-import { allOf, among, type Sql, sql } from "../core/sql.ts";
+import { allOf, among, NOTHING, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import type { IssueRow } from "./rows.ts";
 
@@ -101,6 +101,22 @@ const workUrl = (deck: string, session: string): string => `${deck}/#s=${encodeU
 
 /** Where a Deck begins a conversation on an issue. It asks first: any site can make such a link. */
 export const startUrl = (deck: string, key: string): string => `${deck}/#s=new&issue=${encodeURIComponent(key)}`;
+
+/** A computer in whose Deck a conversation can begin. */
+export interface DeckRow {
+  name: string;
+  deck: string;
+}
+/** The computers that have told where their Deck is (`rolltop issue deck`), by name. */
+const DECKS = sql`select name, deck from devices where deck is not null and revoked_at is null order by name, id`;
+
+/** Where the owner begins a conversation on an issue. Nobody else is told where a Deck is. */
+export const decksQuery = ({ actor }: Pick<Reader, "actor">): Sql<DeckRow> =>
+  isOwner(actor) ? sql`${DECKS}` : NOTHING;
+/** The same as a value of a query, JSON that decksIn() reads. */
+export const decksOfRow = ({ actor }: Pick<Reader, "actor">): Sql =>
+  isOwner(actor) ? sql`(select json_group_array(json_object('name', name, 'deck', deck)) from (${DECKS}))` : sql`null`;
+export const decksIn = (value: string | null | undefined): DeckRow[] => (value ? (JSON.parse(value) as DeckRow[]) : []);
 
 // --- Reading ---
 
