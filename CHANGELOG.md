@@ -58,7 +58,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   your words ("… is kept on this device · Go on writing", "Saving …", "… stays as it was begun · Move it to the trash")
   was gone again in the same instant, when the screen under it was drawn anew. A line that is said while the next
   screen is on its way (a save that comes home on a slow line) is still there when that screen has come. And a screen
-  follows what others do also while a line stands on it.
+  follows what others do also while a line stands on it. On a phone, words that have no room in one line beside the
+  button of that line have its whole width, with the button under them: beside it they stood in four short lines.
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. So does a paper that a link has opened: Space scrolls it, and Escape closes it. Escape closes what is open (a
   menu, the panel, the paper used last) also after a click into the text of a page or of a paper. Coming back to search
