@@ -88,6 +88,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - A page that the search has found opens at the words that were looked for, and shows them for a moment. It opened at
   its top. The excerpt under a hit shows those words where the text says them, and no longer the words around the
   address of a link that happens to have them.
+- Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
+  under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
   cut at the lower edge.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after

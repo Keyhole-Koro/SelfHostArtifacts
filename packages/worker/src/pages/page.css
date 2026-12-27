@@ -587,6 +587,14 @@
 .talk > .fold:not(:has(> .comment)) {
   display: none;
 }
+/* Those that are settled are as far from each other as the open ones (issues/issue.css), which that rule does not
+   reach: they are in the fold. The first one stands a little under the line that unfolds them. */
+.talk > .fold > .comment + .comment {
+  margin-top: 24px;
+}
+.talk > .fold > summary + .comment {
+  margin-top: 8px;
+}
 .thread-end {
   margin: 8px 0 -8px -10px;
 }
