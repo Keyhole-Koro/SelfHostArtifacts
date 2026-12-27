@@ -721,6 +721,25 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 見える範囲はページと同じ。Members only のプロジェクトの課題は、メンバーでない人には一覧にも検索にも、つながりや履歴の中の番号としても出ない。書けるのは、パスキーで入った持ち主とプロジェクトの editor。コメントは見られる人。端末（エージェント）は持ち主の代わりなので全部読める
 - 本文は Markdown。自前の描画（`markdown.ts`）は、生の HTML を通さず、どんな文章でも長さに比例した時間で終わる（手元の PC で、ふつうの文章は 1 万字 1 ms・10 万字 7 ms、わざと重くした 10 万字でも 0.1 秒以内。「Worker の CPU 時間を使わない」の節を参照）。課題の番号は題の付いたリンクになる
 
+### 作業中の会話
+
+2026-12-27 に足した。エージェントとの会話を並べて見せるプログラム（Agent Deck など）が、どの会話がどの課題に取り組んでいて、いまどういう様子かをサイトに伝える。課題を開いた人は、どの PC のどのエージェントがどのブランチで進めているかが分かり、その PC の Deck が外から開けるなら、会話へ進める。
+
+- **課題は変えない。** 伝えても、課題の状態もブランチも履歴も `updated_at` も動かない。課題に取りかかるのは今までどおり `rolltop issue start`。課題の状態（`in_progress` など）を `--state` に書くと、400 `bad_state` で `rolltop issue start <キー>` を案内する
+- **エージェントの道具ではない。** MCP のツールにも skill にも無い。コマンドは `rolltop issue --help` の最後に並べ、「Agent Deck のようなプログラムのためのもの」と書く。会話の中のエージェントが自分で名乗る話ではなく、会話を外から見ているプログラムが伝える話なので
+- **記録は、伝えた端末のもの。** 鍵は（課題、端末、`session`）。`session` は、そのプログラムが会話に付けた名前（`[A-Za-z0-9:._-]`、200 文字まで）。ほかの端末の記録には触れられない。端末を取り消すと、その端末の記録と Deck の番地も同じ `batch` で消える
+- **様子は 4 つ**: `asking`（持ち主に聞いている）、`waiting`（持ち主の番）、`working`、`idle`。`ended` は記録をその場で消す。並べる順もこの順で、同じなら長く続いているほうが先
+- **言わなかったものは、前のまま。** `name`・`agent`・`branch`・`deck` は、省けば残り、`null`（コマンドでは `none`、名前は空の `--name`）で消える。名前は空白をまとめて 120 文字に切る
+- **Deck の番地は origin だけ**（`deckOrigin`、`packages/shared/src/issues/work.ts`。コマンドもサーバーも同じ関数で確かめる）。パス・鍵（`#t=…`）・ユーザー名の付いたもの、その PC からしか開けないもの（`localhost`、`127.0.0.1` など）は断る。会話へのリンクは `<deck>/#s=<session>`、新しく始めるリンクは `<deck>/#s=new&issue=<キー>`（`rolltop issue deck <番地>` で端末ごとに持つ、`devices.deck`）
+- **前後して届いても、新しいほうが残る。** プログラムは会話が変わるたびにコマンドを別々に走らせるので、順番は保証されない。`at`（プログラムが見た時刻、ミリ秒）の付いた知らせは、すでにある記録の `told_at` より古ければ捨てる。サイトの時計より 5 分を超えて先の `at` は、サイトの時計に直す。`at` の無い知らせは、いつも採る
+- **1 台 40 件まで。** 41 件目は 409 `too_many`。1 つの文（`insert … select … where … on conflict do update`）で、数えるのと書くのを同時にする。先に数えてから書くと、同時に来た 2 つがどちらも通る
+- **まとめて伝える**（`--all`）: その Deck の会話の全部。同じ Deck が前に伝えて今回は無いものは、終わったものとして消す。同じ PC の別の Deck のものは残す。課題が無い・別のプロジェクトのものは `skipped` に入れて、残りは採る。プログラムは起動のときと 6 時間ごとにこれを送り、取りこぼしを直す
+- **音沙汰のないもの**: 最後に聞いてから 13 時間（6 時間ごとの知らせ 2 回分と少し）たつと `stale`。PC が眠っているか、プログラムが止まっている。リンクは出さず、列の最後に回す。7 日たつと、毎日の Cron が消す。ゴミ箱の課題が本当に消えるときも一緒に消える
+- **招待された人に見せるのは少し**: どの PC の、どのエージェントが、どのブランチで、動いているか止まっているか（`working` か `idle`）だけ。会話の名前（話した中身から付く）、`session`、Deck の番地、持ち主を待っていることは見せない。API は端末（持ち主の代わり）だけが呼べる
+- **`pulse` の `w`**: `GET /pulse` は `{v, w}` を返す。`v` は今までどおり課題が変わると変わり、会話のことでは変わらない（課題を映すプログラムが、会話のたびに一覧を読み直さないように）。`w` は `<件数>.<一番新しい変更の時刻>`、無ければ `-`。同じ中身の知らせ（生きている印）は `w` を変えない
+- **`--json` で失敗したとき**: 課題のコマンドは、標準出力に `{"error":{"code":"…","message":"…"}}` を 1 行で出す（終了コードと標準エラーは今までどおり）。`code` はサイトのもの（`not_found`・`other_project`・`too_many`・`bad_state` など）、届かなかった・15 秒待っても返事が無いときは `network`、書き方のまちがいは `bad_args`。これを出さないコマンドは 1.0 より前のもの、とプログラムが見分けられる
+- 書く行と読む行: 知らせ 1 回で `issue_work` に 1 行を書く。読むのは、その端末の件数を数えるための `issue_work` の全部（1 台 40 件まで）と、その課題の記録。一覧とボードは、見せる課題 1 件につき主キーの範囲を 1 回引く。`pulse` は `issue_work` を 1 回なめる
+
 ### 画像
 
 `rolltop issue … --picture shot.png` か、ブラウザで貼り付ける。R2 にはページのファイルと同じ `blobs/<sha256>` で置き、`/issues/files/<sha256>.<拡張子>` で見せる。種類は中身の先頭のバイトで確かめ、1 枚 15MB・人ごとに 1 日 200 枚まで。どの課題がどの画像を使うか（`issue_file_uses`）を持ち、履歴の文が見せているものも含めて、どこからも使われなくなったら Cron が消す
@@ -732,7 +751,10 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `POST` | `/` | 一覧（`project`・`state`・`label`・`milestone`・`parent`・`waiting`・`q`・`since`・`limit`）、作る |
 | `GET` / `PATCH` | `/:key` | 1 件の全部、変える（`edits`・`check`・`uncheck` で説明の一部だけも） |
 | `POST` / `PATCH` | `/:key/comments`、`…/:id` | コメント・質問・返事、自分の書いたものを直す |
-| `GET` | `/pulse` | どの課題やマイルストーンが変わっても変わる値。繰り返し見に来るもの（課題を映すほかのプログラムなど）は、これが変わったときだけ一覧を読む |
+| `GET` | `/pulse` | `{v, w}`。`v` はどの課題やマイルストーンが変わっても変わる値。繰り返し見に来るもの（課題を映すほかのプログラムなど）は、これが変わったときだけ一覧を読む。`w` は作業中の会話が変わると変わる値 |
+| `POST` | `/:key/work` | その端末の会話 1 つの様子を伝える（`session`・`state`・`name`・`agent`・`branch`・`deck`・`project`・`at`）。答えは、その課題の作業中の会話の全部と `notes` |
+| `GET` / `POST` | `/work` | 作業中の会話の全部（`{w, work}`）、その端末の Deck の会話をまとめて伝える（`{deck, sessions}`、40 件まで。答えに `skipped`） |
+| `POST` | `/deck` | その端末の Deck の番地（`{url}`、`null` で外す） |
 | `GET` / `POST` | `/trackers` | 課題を持つプロジェクトの一覧（マイルストーンとラベルつき）、始める |
 | `POST` | `/milestones` | マイルストーンを作る・変える |
 | `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
@@ -767,6 +789,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 `issue_trackers`（プロジェクトとキー）、`issues`、`issue_labels`、`issue_links`、`issue_refs`（pull request・コミット・ページ・アドレス）、`issue_comments`、`issue_events`、`issue_milestones`、`issue_files`・`issue_file_uses`、`issue_hooks`、`issue_text`（FTS5）。`0026_issue_sources.sql` は、よそから来た課題を向こうの id で引くための索引。
 
 プロジェクトの最初の課題は、`issue_trackers` の行と同じ `batch` で書く。断られた課題が、キーだけを残していくことはない。
+
+`0030_issue_work.sql` は作業中の会話（`issue_work`。主キーは課題・端末・`session`、`without rowid`）と、端末の Deck の番地（`devices.deck`）。
 
 ### まだないもの
 
@@ -982,7 +1006,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 ### MCP を使わない場合
 
-同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。
+同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。課題のコマンド（`rolltop issue …`）は、`--json` で失敗すると、標準出力にも `{"error":{"code","message"}}` を 1 行で出す（「作業中の会話」の節）。
 
 ```bash
 rolltop publish ./out/sales.html --title "売上の推移" --json

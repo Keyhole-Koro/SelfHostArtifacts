@@ -145,6 +145,15 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - "Link an issue" offers "Related to" first, and a key that does not exist is corrected in its field.
   - "c" begins the next issue from the screen of an issue too, in the same project.
   - On a phone, the sheet of an issue is pulled down by its title too, not only by the small grip.
+- **An issue can say where it is worked on.** A program that shows your conversations with agents, such as Agent Deck,
+  tells the site which of them work on which issue and how each stands (`rolltop issue work`, `rolltop issue deck`;
+  [docs/issues.md](docs/issues.md)). It changes nothing of the issue, and agents do not use it: they take an issue up
+  with `rolltop issue start`, as before.
+  - `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each issue under `work`, an
+    empty list where there are none.
+  - `rolltop issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
+  - A command on issues that was asked for `--json` and fails prints `{ "error": { "code", "message" } }` in one line
+    on standard output. The exit code and what is said on standard error are as they were.
 - Answers and undoing take the place of "Are you sure?".
 
 ### Better
