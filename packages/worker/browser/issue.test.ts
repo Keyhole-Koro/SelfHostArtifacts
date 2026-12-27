@@ -201,6 +201,26 @@ describe("an issue", () => {
     expect(await isSame(page), "all of it on the same page").toBe(true);
   });
 
+  it("has the caret in the field for an answer as soon as that opens, and at its word again when one gives up", async () => {
+    const key = await issue("Paint the hull");
+    await signedJson(await agent(), "POST", `/api/v1/issues/${key}/comments`, { body: "Red or blue?" });
+    const page = await open(`/issues/${key}`, mika);
+    const first = article(page, "Red or blue?").first();
+    const reply = first.locator("summary").filter({ hasText: "Reply" });
+    const words = first.getByRole("textbox", { name: /^Reply to/ });
+    await reply.click();
+    await page.keyboard.type("Yes and no");
+    await expect(words).toHaveValue("Yes and no");
+    await press(first, "Cancel");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(words).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+  });
+
   it("gets labels, known ones and new ones, and loses them", async () => {
     await issue("Paint the boat", { labels: ["outside"] });
     const page = await see("Mend the sail");

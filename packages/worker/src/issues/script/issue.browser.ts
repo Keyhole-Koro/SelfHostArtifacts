@@ -80,7 +80,11 @@ on("reset", "form", (form: HTMLFormElement) => {
   forgetDrafts(form);
   leavePreview(form);
   const fold = form.closest<HTMLDetailsElement>("details.edit");
-  if (fold) fold.open = false;
+  if (!fold) return;
+  // Whoever was in it with the keys goes on from the word that opens it (ui/comment.browser.ts).
+  const had = fold.contains(document.activeElement);
+  fold.open = false;
+  if (had) fold.querySelector<HTMLElement>(":scope > summary")?.focus({ preventScroll: true });
 });
 
 /**

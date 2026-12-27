@@ -3,6 +3,7 @@
  * fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a comfort: without this
  * script every link and every form still works.
  */
+import "./comment.browser.ts";
 import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";

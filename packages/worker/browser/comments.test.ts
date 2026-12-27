@@ -20,6 +20,14 @@ const field = (page: Page) => page.getByRole("textbox", { name: "Comment on this
 const say = async (address: string, body: string, quote?: string) =>
   signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, { body, quote });
 
+/** An agent answers in a thread. */
+const answer = async (address: string, reply_to: string, body: string, more: object = {}) =>
+  signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, {
+    body,
+    reply_to,
+    ...more,
+  });
+
 describe("comments", () => {
   it("show their passage in the page, from where they stand beside it", async () => {
     const more = "Beans grow outside.\n\n".repeat(60);
@@ -71,6 +79,37 @@ describe("comments", () => {
     await expect(thread(page).first()).toContainText("It is gone for good, with all answers to it.");
     await press(thread(page).first(), "Delete");
     await expect(beside(page)).toContainText("Nobody has said anything yet.");
+  });
+
+  it("have the caret in the field for an answer as soon as that opens, in sight also under a long thread", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const first = await (await say(boat, "Why red?")).json<{ id: string }>();
+    for (let n = 1; n <= 12; n++) await answer(boat, first.id, `Because of the paint, ${n}.`);
+    const page = await open(`${boat}?comments=1`, mika);
+    const reply = thread(page).first().getByText("Reply", { exact: true });
+    const words = thread(page).first().getByRole("textbox", { name: "Reply to laptop" });
+    await reply.click();
+    await page.keyboard.type("Typed at once.");
+    await expect(words).toHaveValue("Typed at once.");
+    await expect(words).toBeInViewport({ ratio: 1 });
+    await expect(thread(page).first().getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+    // Escape closes what is nearest: the field, once nothing is written in it. The keys are at its word again.
+    await words.fill("");
+    await page.keyboard.press("Escape");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+    await expect(beside(page)).toBeVisible();
+    // With the keyboard as with the mouse, and a space is a letter of the answer.
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Yes and");
+    await expect(words).toHaveValue("Yes and");
+
+    // A finger brings the keyboard up with the same tap.
+    const phone = await open(`${boat}?comments=1`, mika, PHONE);
+    await thread(phone).first().getByText("Reply", { exact: true }).tap();
+    const there = thread(phone).first().getByRole("textbox", { name: "Reply to laptop" });
+    await expect(there).toBeFocused();
+    await expect(there).toBeInViewport({ ratio: 1 });
   });
 
   it("tell somebody who is named with @", async () => {
