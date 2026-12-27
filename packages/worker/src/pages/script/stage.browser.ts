@@ -128,11 +128,12 @@ export class Stage {
     // A browser opens a frame that comes back at the address which it had there the last time. It knows it by its name.
     const token = tokenIn(src);
     const base = `/c/${token}/`;
-    const address = (this.file === undefined ? src : base + this.file) + this.hash;
-    const frame = make("iframe", { title, name: crypto.randomUUID(), src: address });
+    // The file that the reader is in, and the place in it: a link in the page leads on, and the frame keeps its `src`.
+    const address = () => (this.file === undefined ? src : base + this.file) + this.hash;
+    const frame = make("iframe", { title, name: crypto.randomUUID(), src: address() });
     frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
     this.open = { frame, token, base, entry: src, version, over };
-    keepOpen(frame, at, token, over, () => this.hash);
+    keepOpen(frame, at, token, over, address);
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
     // Until the page says that it is there, or the browser does, its place says that it comes.
     const waits = make("p", { className: "waits" }, t.loading);

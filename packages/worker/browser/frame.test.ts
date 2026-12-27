@@ -279,6 +279,26 @@ describe("on the way back to a page, the frame", () => {
     await expect(inside(page, "Boat").getByText("The boat floats.")).toBeVisible();
   });
 
+  it("shows the file that the reader has pressed, when the address has run out by then", async () => {
+    mayLog(/403/);
+    const file = (name: string, link: string) =>
+      `<!doctype html><title>${name}</title><h1>${name} file</h1><a href="${link}.html">${link}</a>`;
+    const files = { "other.html": file("Other", "third"), "third.html": file("Third", "index") };
+    const page = await open(await published("Boat", file("First", "other"), { files }), mika);
+    const boat = inside(page, "Boat");
+    await boat.getByRole("link", { name: "other" }).click();
+    await expect(boat.getByRole("heading", { name: "Other file" })).toBeVisible();
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
+    await boat.getByRole("link", { name: "third" }).click();
+    await expect(boat.getByRole("heading")).toHaveText("Third file");
+    const fileOfStep = () => page.evaluate(() => (history.state as { file?: string } | null)?.file);
+    await expect.poll(fileOfStep).toBe("third.html");
+    // The step before it is still the file that they came from.
+    await page.goBack();
+    await expect(boat.getByRole("heading")).toHaveText("Other file");
+    expect(await fileOfStep()).toBe("other.html");
+  });
+
   /** The computer sleeps after the screen has come, and before what is in the frame has. Tells how often that is asked for. */
   async function sleepFirst(page: Page): Promise<() => number> {
     let asked = 0;
