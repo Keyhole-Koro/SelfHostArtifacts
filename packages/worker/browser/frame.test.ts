@@ -288,6 +288,8 @@ describe("on the way back to a page, the frame", () => {
     const boat = inside(page, "Boat");
     await boat.getByRole("link", { name: "other" }).click();
     await expect(boat.getByRole("heading", { name: "Other file" })).toBeVisible();
+    // The file has told the screen that it is there, and heard that the screen keeps the files.
+    await page.waitForLoadState("networkidle");
     mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
     await boat.getByRole("link", { name: "third" }).click();
     await expect(boat.getByRole("heading")).toHaveText("Third file");

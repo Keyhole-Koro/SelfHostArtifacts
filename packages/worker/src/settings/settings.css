@@ -204,3 +204,11 @@
   font-size: var(--t2);
   color: var(--ink-2);
 }
+/* For a finger, over the lines above and below it. */
+@media (pointer: coarse) {
+  .items .deck-of summary.btn {
+    position: relative;
+    height: 40px;
+    margin: -10px 0;
+  }
+}
