@@ -171,11 +171,15 @@ function drawLine(one: Line, screen: Screen, { projects, href, because, news = f
   });
 }
 
-/** Where it happened: the page, at the thread of its comment when it is about one. */
-function addressOf({ artifact_id, thread_id, comment_id, thread_quote, thread_settled }: ActivityRow): string {
+/** Where it happened: the page, at the thread of its comment when it is about one, and at the answer that it tells of. */
+function addressOf({ artifact_id, thread_id, comment_id, thread_quote, thread_settled, kind }: ActivityRow): string {
   const id = thread_id || comment_id; // "" is what older versions kept for no thread.
   return id
-    ? threadAddress(artifact_id, { id, quote: thread_quote, resolved_at: thread_settled })
+    ? threadAddress(
+        artifact_id,
+        { id, quote: thread_quote, resolved_at: thread_settled },
+        kind === "replied" ? comment_id : null,
+      )
     : `/a/${artifact_id}`;
 }
 

@@ -93,11 +93,18 @@ export const sameWords = (one: string | null, other: string | null): boolean =>
 /**
  * The address of a thread: the page with the card at its passage, or with all comments beside it when the thread is
  * about the whole page or settled. The page's script goes there too when the passage is not in the page any more.
+ * With an `answer` in the thread it leads to that one: the card has it in sight and marks it for a moment, and beside
+ * the page it has a place of its own.
  */
-export const threadAddress = (
+export function threadAddress(
   page: string,
   { id, quote, resolved_at }: Pick<CommentRow, "id" | "quote" | "resolved_at">,
-): string => (quote && !resolved_at ? `/a/${page}?thread=${id}` : `/a/${page}?comments=1#c-${id}`);
+  answer?: string | null,
+): string {
+  const meant = answer && answer !== id ? answer : undefined;
+  if (quote && !resolved_at) return `/a/${page}?thread=${id}${meant ? `&answer=${meant}` : ""}`;
+  return `/a/${page}?comments=1#c-${meant ?? id}`;
+}
 
 /** Who can be named in a comment on this page: everybody who sees it. */
 export const namesQuery = (page: string): Sql<{ id: string; name: string }> =>

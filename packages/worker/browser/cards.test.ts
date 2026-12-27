@@ -323,6 +323,52 @@ describe("a thread that the address names", () => {
   });
 });
 
+describe("a notification about an answer", () => {
+  it("opens the card with that answer in sight, marked for a moment, also at the end of a long thread", async () => {
+    const boat = await published("Boat", long("The boat is red."));
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+    const first = await say(boat, "Which red?", { quote: "red" });
+    for (let n = 1; n <= 14; n++) await say(boat, `An answer, number ${n}.`, { reply_to: first });
+    await say(boat, "The late answer.", { reply_to: first });
+    for (const screen of [DESK, PHONE]) {
+      const page = await open("/notifications", mika, screen);
+      await page.locator("main .row", { hasText: "The late answer." }).click();
+      const answer = card(page).getByRole("article").filter({ hasText: "The late answer." }).last();
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      await expect(answer).toHaveClass(/\bmeant\b/);
+      await expect(page).toHaveURL(/thread=\w+&answer=\w+/);
+      await expect(marks(inside(page, "Boat"))).toBeInViewport();
+      // The mark goes by itself. Where nothing glides, it is there and then gone.
+      await expect(answer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      // One in the middle of the thread: what leads to it is its time, as in every list.
+      const middle = card(page).getByRole("article").filter({ hasText: "An answer, number 7." }).last();
+      await middle
+        .getByRole("link")
+        .first()
+        .evaluate((time: HTMLElement) => time.click());
+      await expect(middle).toHaveClass(/\bmeant\b/);
+      await expect(answer).not.toHaveClass(/\bmeant\b/);
+      // Closed, the address names neither.
+      await card(page).getByRole("link", { name: "Close" }).last().click();
+      await expect(card(page)).toBeHidden();
+      await expect(page).not.toHaveURL(/thread=|answer=/);
+      await page.context().close();
+    }
+  });
+
+  it("leads to the answer among the comments beside the page, when its thread is about all of the page", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+    const first = await say(boat, "A fine page.");
+    for (let n = 1; n <= 14; n++) await say(boat, `An answer, number ${n}.`, { reply_to: first });
+    const late = await say(boat, "The last answer of all.", { reply_to: first });
+    const page = await open("/notifications", mika);
+    await page.locator("main .row", { hasText: "The last answer of all." }).click();
+    await expect(beside(page).locator(`#c-${late}`)).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL(new RegExp(`\\?comments=1#c-${late}$`));
+  });
+});
+
 describe("words that are selected in a page", () => {
   it("are commented on in a card at the selection, which becomes the card of the thread", async () => {
     const boat = await published("Boat", long("The **boat** is red.\n\nThe buoy is red."));

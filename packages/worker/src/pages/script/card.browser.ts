@@ -99,12 +99,15 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   const threadOf = (one: HTMLElement): string => one.dataset["card"] ?? "";
   /** It was pressed, and the server has not drawn it yet. */
   const isComing = (one: HTMLElement): boolean => "coming" in one.dataset;
-  /** The thread that the address names. */
+  /** The thread that the address names, and the answer in it that is meant, as where a notification leads. */
   const named = () => new URLSearchParams(location.search).get("thread");
+  const meant = () => new URLSearchParams(location.search).get("answer");
+  /** The address with the card of another thread, or with none: no answer is meant there. */
   const addressWith = (thread: string | null): string => {
     const url = new URL(location.href);
     if (thread) url.searchParams.set("thread", thread);
     else url.searchParams.delete("thread");
+    url.searchParams.delete("answer");
     return url.pathname + url.search + url.hash;
   };
   const highest = () => Math.min(HIGHEST, Math.round(stage.open.frame.offsetHeight * SHARE));
@@ -302,6 +305,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     // The address names it and the server has not drawn it: it has no place. Or it is named no more, and not on its way.
     else if (old && at !== DRAFT && (id === at || !isComing(old))) put(undefined);
     if (old && !card()) stepped = false;
+    showMeant();
     // The address names a thread that has no place in the page.
     if (id && !drawn && !card()) toPanel(id);
     if (!awaited) return;
@@ -329,10 +333,31 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
       { capture: true, signal: stage.over },
     );
 
-  /** Shows a thread among all of them, beside the page. */
+  /** Shows a thread among all of them, beside the page: the answer in it that is meant, or its beginning. */
   function toPanel(thread: string): void {
-    awaited = `#c-${thread}`;
+    awaited = `#c-${(thread === named() && meant()) || thread}`;
     goTo(`${stage.path}?comments=1`, "replace");
+  }
+
+  /** The answer that was brought into sight last, with its thread: once for each that an address names. */
+  let shown = "";
+  /**
+   * The answer that the address means is in sight in its thread, which may be longer than the card: the server marks it
+   * (ui/comment.ts), and the mark goes by itself.
+   */
+  function showMeant(): void {
+    const one = card();
+    const answer = one?.querySelector<HTMLElement>(".comment.meant");
+    const said = one?.querySelector<HTMLElement>(":scope > .said");
+    const now = answer && one ? `${threadOf(one)} ${meant()}` : "";
+    if (now === shown) return;
+    shown = now;
+    if (!answer || !said) return;
+    // Only the thread scrolls: the card stays at its passage, and the page where it is.
+    const [box, room] = [answer.getBoundingClientRect(), said.getBoundingClientRect()];
+    if (box.bottom > room.bottom)
+      said.scrollTop += Math.min(box.top - room.top - EDGE, box.bottom - room.bottom + EDGE);
+    else if (box.top < room.top) said.scrollTop += box.top - room.top - EDGE;
   }
 
   // --- It comes and goes ---

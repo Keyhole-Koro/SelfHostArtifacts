@@ -9,6 +9,28 @@
   background: var(--fill);
   box-shadow: 0 0 0 10px var(--fill);
 }
+/* The one that an address means among those of a card (pages/screens/page-talk.ts): marked for a moment, and then as the others. */
+.comment.meant {
+  border-radius: 4px;
+  animation: meant 2.6s ease-out both;
+}
+@keyframes meant {
+  from,
+  65% {
+    background: var(--fill);
+    box-shadow: 0 0 0 6px var(--fill);
+  }
+  to {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+/* Nothing glides: it is marked, and then it is not. */
+@media (prefers-reduced-motion: reduce) {
+  .comment.meant {
+    animation-timing-function: step-end;
+  }
+}
 .comment > header {
   display: flex;
   flex-wrap: wrap;

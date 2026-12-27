@@ -31,7 +31,10 @@ commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   const id = await addComment(c.var.work, page, { body, thread, quote, mentions });
   const back = new URL(backTo(fields, page.id, "comments"), c.req.url);
   // What is said about a passage is read in the card at the passage: a new thread there has a card of its own.
-  if (quote && !thread) back.searchParams.set("thread", id);
+  if (quote && !thread) {
+    back.searchParams.set("thread", id);
+    back.searchParams.delete("answer");
+  }
   const address = back.pathname + back.search;
   return c.redirect(back.searchParams.has("thread") ? address : `${address}#c-${id}`, 303);
 });

@@ -70,8 +70,9 @@ function begin({ screen, page }: PageShown): Html {
   );
 }
 
-/** The address of this screen with the card of a thread on it, or with none. */
-const withCard = ({ url }: Screen, thread: string | null): string => addressWith(url, { thread });
+/** The address of this screen with the card of a thread on it, in which an `answer` may be meant, or with none. */
+const withCard = ({ url }: Screen, thread: string | null, answer: string | null = null): string =>
+  addressWith(url, { thread, answer });
 
 /** The card: its place in the page is the script's (script/card.browser.ts), and on a phone it is a sheet. */
 const card = (shown: PageShown, id: string, label: string, inner: Piece): Html => {
@@ -89,6 +90,7 @@ const closes = ({ screen }: PageShown): Html =>
  */
 export function drawCard(shown: TalkShown, named: string, threads: readonly Thread[]): Html {
   const { screen, may } = shown;
+  const meant = screen.url.searchParams.get("answer");
   const t = PAGE_WORDS[screen.lang];
   const count = threads.reduce((sum, { replies }) => sum + 1 + replies.length, 0);
   const only = threads.length === 1 ? threads[0] : undefined;
@@ -100,7 +102,7 @@ export function drawCard(shown: TalkShown, named: string, threads: readonly Thre
     named,
     t.onPassage,
     html`<header><h2>${PAGE_SCRIPT_WORDS[screen.lang].comments(count)}</h2>${only && settle(shown, only, after(only))}${closes(shown)}</header><div class="said">${threads.map(
-      (thread) => drawThread(shown, thread, { alone: !!only, after: after(thread) }),
+      (thread) => drawThread(shown, thread, { alone: !!only, after: after(thread), meant }),
     )}</div>${(end || !may.join) && html`<footer>${end || onlyLooks(screen)}</footer>`}`,
   );
 }
@@ -131,10 +133,11 @@ export function comingCard(shown: PageShown): Html {
   return html`<template data-coming-card>${card(shown, "", PAGE_WORDS[shown.screen.lang].onPassage, inner)}</template>`;
 }
 
-/** In a card: whether the thread is alone there, and what the address names when it is gone. */
+/** In a card: whether the thread is alone there, what the address names when it is gone, and the answer that it means. */
 interface InCard {
   alone: boolean;
   after: string | null;
+  meant: string | null;
 }
 
 function settle(shown: TalkShown, { first }: Thread, after?: string | null): Piece {
@@ -142,7 +145,7 @@ function settle(shown: TalkShown, { first }: Thread, after?: string | null): Pie
   const t = PAGE_WORDS[screen.lang];
   const isSettled = first.resolved_at !== null;
   // A thread that is settled has no card any more.
-  const changes = after === undefined ? {} : { thread: after };
+  const changes = after === undefined ? {} : { thread: after, answer: null };
   const back = addressAfter(screen, isSettled ? "reopened" : "resolved", first.id, changes);
   return (
     may.join &&
@@ -193,7 +196,7 @@ function draw(shown: TalkShown, thread: Thread, one: ListedComment, inCard?: InC
     one.quote &&
     html`<button type="button" class="passage" data-passage="${one.id}" title="${t.showQuote}"><q>${one.quote}</q></button>`;
   // With the first comment of a thread in a card, the thread goes from the card.
-  const gone = inCard && !one.reply_to ? { thread: inCard.after } : {};
+  const gone = inCard && !one.reply_to ? { thread: inCard.after, answer: null } : {};
   const remove =
     may.join &&
     mayDelete(actor, one) &&
@@ -207,9 +210,10 @@ function draw(shown: TalkShown, thread: Thread, one: ListedComment, inCard?: InC
     id: one.id,
     who,
     at: one.created_at,
-    // What is said about a passage is read at the passage.
-    link: hasPlace(thread) ? withCard(screen, thread.first.id) : undefined,
+    // What is said about a passage is read at the passage: an answer in the card of its thread, where it is meant.
+    link: hasPlace(thread) ? withCard(screen, thread.first.id, one.reply_to && one.id) : undefined,
     apart: !!inCard,
+    meant: !!inCard && inCard.meant === one.id,
     // What was said about an older version need not be true of this one any more.
     also: [!one.reply_to && one.version !== page.current_version && t.onVersion(one.version)],
     ways: remove && ways(t.ways(who), remove),
