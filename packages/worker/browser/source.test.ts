@@ -407,6 +407,29 @@ describe("changing the files together with others", () => {
     expect(await stored(boat, "boat.css")).toBe("h1 {\n  color: green;\n}\n");
   });
 
+  it("shows the sides of the files as they stand, with what was written after the press", async () => {
+    mayLog(/409/);
+    const boat = await published("Boat", "<h1>Boat</h1>\n<p>Red</p>\n");
+    const page = await edit(boat);
+    await published("Boat", "<h1>Boat</h1>\n<p>Blue</p>\n", { over: boat, base_version: 1 });
+    await code(page).getByText("<p>Red</p>").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("<p>Mast</p>");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type("<p>Sail</p>");
+    goOn();
+    const sides = page.locator(".sides");
+    await expect(sides.getByText("<p>Red</p><p>Mast</p><p>Sail</p>")).toBeVisible();
+    await sides.getByRole("button", { name: "Yours" }).click();
+    await sides.getByRole("button", { name: "Go on with this" }).click();
+    await expect(code(page)).toContainText("<p>Red</p><p>Mast</p><p>Sail</p>");
+    await save(page);
+    await expect(page).toHaveURL(boat);
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Red</p><p>Mast</p><p>Sail</p>\n");
+  });
+
   it("puts each file together from the version that its text is from, so that no other change is lost", async () => {
     mayLog(/409/);
     const html = (words: string) => `<h1>${words}</h1>`;

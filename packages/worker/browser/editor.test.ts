@@ -714,6 +714,46 @@ describe("writing together with others", () => {
   });
 });
 
+describe("what is written after the press, when others have changed the same", () => {
+  /** She saves with the keys on a slow line, and writes on. Somebody else has changed the same line meanwhile. */
+  async function writeOn(markdown: boolean): Promise<{ page: Page; plan: string }> {
+    mayLog(/409/);
+    const plan = await published("Plan", "Sail on Monday.\n\n- bread\n");
+    const page = await edit(plan);
+    await published("Plan", "Sail on Monday. At noon.\n\n- bread\n", { over: plan, base_version: 1 });
+    if (markdown) {
+      await toggle(page).click();
+      await field(page).evaluate((one: HTMLTextAreaElement) => one.setSelectionRange(15, 15));
+      await page.keyboard.type(" At night.");
+    } else await writeBehind(page, "Sail on Monday.", " At night.");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" By the moon.");
+    goOn();
+    return { page, plan };
+  }
+
+  for (const [where, markdown] of [
+    ["the text", false],
+    ["its Markdown", true],
+  ] as const)
+    it(`is in the sides to choose from, and in what one goes on with, in ${where}`, async () => {
+      const { page, plan } = await writeOn(markdown);
+      const sides = page.locator(".sides");
+      await expect(sides.getByText("Sail on Monday. At night. By the moon.")).toBeVisible();
+      await expect(sides.getByText("Sail on Monday. At noon.")).toBeVisible();
+      await sides.getByRole("button", { name: "Yours" }).click();
+      await sides.getByRole("button", { name: "Go on with this" }).click();
+      if (markdown) await expect(field(page)).toHaveValue("Sail on Monday. At night. By the moon.\n\n- bread\n");
+      else await expect(textOf(page)).toHaveText("Sail on Monday. At night. By the moon.bread");
+      await expect.poll(() => kept(page)).toContain("By the moon.");
+      await save(page);
+      await expect(page).toHaveURL(plan);
+      expect(await stored(plan)).toBe("Sail on Monday. At night. By the moon.\n\n- bread\n");
+    });
+});
+
 describe("writing by finger", () => {
   for (const [size, screen] of Object.entries({ "a phone": PHONE, "a tablet": TABLET }))
     it(`works on ${size}, where every tool and card can be hit and read`, async () => {

@@ -308,6 +308,10 @@ export class CodeSheet implements Sheet<Body> {
     this.#tools.update();
   }
 
+  hasGoneOn(): boolean {
+    return JSON.stringify(this.#files.written) !== JSON.stringify(this.#sent.files);
+  }
+
   // --- Others have changed the same ---
 
   clash({ parts, merged_files, conflicts = 1, current_version: base, by }: Clash): boolean {

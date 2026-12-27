@@ -37,6 +37,8 @@ const BEAT = 20;
 
 /** Another save has landed in the same instant. The site puts both together when it is asked again, so often at most. */
 const RACES = 2;
+/** So long after the last key the writing rests. */
+const REST = 400;
 
 /** What there is to say, the most important first: how saving goes, what one has to choose, … and what one could do. */
 const ABOUT = ["saving", "clash", "files", "kept", "newer", "others", "hint"] as const;
@@ -76,7 +78,9 @@ export interface Sheet<Body extends object = object> {
   save(about: object): Promise<Answer | undefined>;
   /** What was sent last is saved like this now. What has been written since stays, on top of that. */
   saved(now: Saved): void;
-  /** Lets them choose where others have changed the same, if it can. */
+  /** Whether something else stands in it by now than what was sent last. */
+  hasGoneOn(): boolean;
+  /** Lets them choose where others have changed the same, if it can. The answer is one to what stands in it. */
   clash(answer: Clash): boolean;
   /** Whether they have to choose first. Then they are led there. */
   isChoosing(): boolean;
@@ -108,6 +112,8 @@ export class Editor {
   #place: Place | undefined;
   #beating: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
+  /** Something was written so many times. */
+  #changes = 0;
   /** What was written is saved or dropped, so nothing of it is kept when they leave. */
   #isDone = false;
   /** They have asked for the page as it was, which says what is said when they are there. */
@@ -174,6 +180,7 @@ export class Editor {
   /** Something in the text or in the title is another one now. */
   changed(): void {
     this.#isDone = false;
+    this.#changes++;
     clearTimeout(this.#keeping);
     this.#keeping = setTimeout(() => this.#keep(), PAUSE);
     this.#tellNewer();
@@ -310,7 +317,14 @@ export class Editor {
     this.say("saving");
     const late = setTimeout(() => this.say("saving", { words: t.saving, isUrgent: true }), SHORT);
     const title = this.#newTitle;
-    const answer = await this.#send(title);
+    let answer = await this.#send(title);
+    // Others have changed the same lines, and more was written here since the press. The sides to choose from would be
+    // those of the text as it went: whoever chose one would lose the rest. So the site is asked again, with all of it,
+    // once the writing rests.
+    while (answer?.status === 409 && clashIn(answer)?.by && this.#sheet.hasGoneOn() && !this.over.aborted) {
+      await this.#rested();
+      answer = await this.#send(title);
+    }
     clearTimeout(late);
     this.#isSaving = false;
     this.#saves.ariaBusy = null;
@@ -319,13 +333,22 @@ export class Editor {
     else this.#refused(answer, stays);
   }
 
-  /** Saves what stands in the sheet now. The version that it goes back to can be another one at each try. */
+  /** Saves what stands in the sheet now. The version that it goes back to is another one after each try. */
   async #send(title: string | undefined): Promise<Answer | undefined> {
     const save = () =>
       this.#sheet.save({ base_version: this.#sheet.base, merge: true, ...(title !== undefined && { title }) });
     let answer = await save();
     for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await save();
     return answer;
+  }
+
+  /** Resolves when nothing was written for a moment. */
+  #rested(): Promise<void> {
+    return new Promise((done) => {
+      const wait = (before: number) =>
+        setTimeout(() => (this.#changes === before ? done() : wait(this.#changes)), REST);
+      wait(this.#changes);
+    });
   }
 
   /** `title` is the one that went to the site, if it was another one. */

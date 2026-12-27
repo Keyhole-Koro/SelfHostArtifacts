@@ -376,6 +376,10 @@ export class TextSheet implements Sheet<Body> {
       );
   }
 
+  hasGoneOn(): boolean {
+    return this.#markdown !== this.#sent;
+  }
+
   // --- Others have changed the same ---
 
   clash({ parts, conflicts = 1, current_version: base, by }: Clash): boolean {

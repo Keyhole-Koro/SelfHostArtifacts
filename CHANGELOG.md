@@ -92,7 +92,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
   - Ctrl+S (⌘S) saves and you go on writing, with the caret where it was. The button Save is for when you are done: it
-    saves and goes back to the page. What you type while a save is on its way is kept.
+    saves and goes back to the page. What you type while a save is on its way is kept, also when somebody else has
+    changed the same lines meanwhile: the two sides to choose from are those of the text as it stands by then.
   - Whoever goes elsewhere while a save is on its way is told there how it went ("Saving “Boat”…", then "“Boat” is
     saved."), and nothing claims afterwards that there is something unsaved to go on with. If it could not be saved, what
     was written is kept, with a button to go on writing.
