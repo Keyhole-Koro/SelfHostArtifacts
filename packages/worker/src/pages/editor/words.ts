@@ -277,7 +277,7 @@ export const EDIT_WORDS = inLanguages({
     saving: "保存中…",
     savedAt: (when) => `${when}に保存しました。`,
     savedWithOthers: (when) => `${when}に、ほかの人の変更と合わせて保存しました。`,
-    sinceNot: (saved) => `${saved}その後に書いた分は、まだ保存していません。`,
+    sinceNot: (saved) => `${saved}その後に書いた分は未保存です。`,
     nothingNew: "保存する変更はありません。",
     saveLeaves: "保存して、ページに戻ります。Ctrl+Sなら、保存してそのまま書き続けられます。",
     savingThere: (title) => `「${title}」を保存しています…`,
