@@ -126,6 +126,8 @@ describe("a page of several files", () => {
     inside(page, "Chart")
       .locator("html")
       .evaluate(() => Math.round(scrollY));
+  /** The page has heard from the screen that it keeps the file: then the keys are given to it, too. */
+  const isReady = (page: Page) => expect(page.locator('iframe[title="Chart"]')).toBeFocused();
   const awayAndBack = async (page: Page) => {
     await page.getByRole("complementary", { name: "Left pane" }).getByRole("link", { name: "Boat" }).click();
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
@@ -136,6 +138,7 @@ describe("a page of several files", () => {
     const chart = await published("Chart", home, { project: "Harbor", files: { "other.html": other } });
     const page = await open(chart, mika);
     const text = inside(page, "Chart");
+    await isReady(page);
     await text.getByRole("link", { name: "other" }).click();
     await expect(text.getByRole("heading", { name: "Other file" })).toBeVisible();
     await text.getByText("Row 30 of").evaluate((row) => row.scrollIntoView({ block: "start", behavior: "instant" }));
@@ -167,6 +170,23 @@ describe("a page of several files", () => {
     expect(await scrolled(page)).toBe(0);
     await page.goBack();
     await expect(text.getByRole("heading", { name: "Other file" })).toBeVisible();
+  });
+
+  it("takes a step for a link to another file each time, however soon the file is there", async () => {
+    const chart = await published("Chart", home, { project: "Harbor", files: { "other.html": other } });
+    const first = await open(chart, mika);
+    // A browser that goes to the file while the screen takes the step loses that every second time.
+    for (let time = 1; time <= 8; time++) {
+      const page = await first.context().newPage();
+      await page.goto(chart);
+      const text = inside(page, "Chart");
+      await isReady(page);
+      const steps = await page.evaluate(() => history.length);
+      await text.getByRole("link", { name: "other" }).click();
+      await expect(text.getByRole("heading", { name: "Other file" })).toBeVisible();
+      expect(await page.evaluate(() => history.length), `time ${time}`).toBe(steps + 1);
+      await page.close();
+    }
   });
 
   it("keeps no address that is not one of the page's own files, whatever the page says", async () => {

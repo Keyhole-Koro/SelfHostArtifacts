@@ -137,18 +137,25 @@ export function keepPlace(stage: Stage): void {
   /** How many files have been in the frame since it was opened. */
   let files = 0;
   /**
+   * The frame is on its way to the file of another step. What the file before it has said last may be heard only now, and
+   * is not about this step. So long, at the most: whatever is in the frame then is what the reader has.
+   */
+  let ledUntil = 0;
+  const isLed = () => Date.now() < ledUntil;
+  /**
    * The screen leads the frame to the file of the step that it is at. A page that is filled in gets a new frame for
    * that: what its text says is saved in the reader's name, so the text is always the first in its frame, and no other
    * file of the page is ever put into a frame that still waits for the text to speak (filling.browser.ts).
    */
   const lead = () => {
     const { base, entry, frame } = stage.open;
-    if (stage.about.canFill) void stage.showLatest();
-    else frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
+    if (stage.about.canFill) return void stage.showLatest();
+    ledUntil = Date.now() + SAYS_SO_WITHIN;
+    frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
   };
   stage.when("opened", () => {
     isFirst = true;
-    files = 0;
+    [files, ledUntil] = [0, 0];
     const { frame, over } = stage.open;
     // The file that the reader was in may be in the page no longer, as in a newer version of it: then nothing says
     // that it is there, and the page opens as it does for whoever comes to it.
@@ -166,6 +173,7 @@ export function keepPlace(stage: Stage): void {
   const tellSpot = (y: number | undefined, place?: ReturnType<typeof placeAt>) =>
     stage.tell({ type: "artifact:spot", y, place, files: true });
   stage.when("ready", () => {
+    if (isLed()) return;
     // Another file of the page, to which a link in it has led, begins at its top, and keeps its place from there.
     tellSpot(isFirst ? spot : undefined, isFirst ? written : undefined);
     isFirst = false;
@@ -174,6 +182,8 @@ export function keepPlace(stage: Stage): void {
   // The file that the reader is in is kept with the step, as the place in it is: the page itself can keep nothing.
   stage.hears("artifact:here", ({ at }) => {
     const now = fileAt(stage.open, at);
+    if (isLed() && now !== file) return;
+    ledUntil = 0;
     // The place in the file before it is not a place in this one. The first is the one that the screen has opened.
     if (files++ > 0) stage.spot = spot = undefined;
     stage.file = file = now;
@@ -183,7 +193,7 @@ export function keepPlace(stage: Stage): void {
   stage.when("told", () => note());
 
   stage.hears("artifact:spot", ({ y, place }) => {
-    if (typeof y !== "number" || !Number.isFinite(y)) return;
+    if (typeof y !== "number" || !Number.isFinite(y) || isLed()) return;
     stage.spot = spot = y;
     if (kept().spot !== spot || kept().file !== file) noteSaid();
     if (!page) return;
@@ -212,12 +222,14 @@ export function keepPlace(stage: Stage): void {
     const url = new URL(location.href);
     url.hash = typeof hash === "string" && hash.length <= 2000 ? hash : "";
     // Without a step, the file says that it is there, and is kept with the step that there is.
-    if (!readerActs() || !isHere() || isOurs(url.hash) || !hasRoom() || !mayStep()) return;
-    note();
-    stage.file = file = fileAt(stage.open, at);
-    stage.spot = spot = undefined;
-    stage.hash = url.hash;
-    push(url);
+    if (readerActs() && isHere() && !isOurs(url.hash) && hasRoom() && mayStep()) {
+      note();
+      stage.file = file = fileAt(stage.open, at);
+      stage.spot = spot = undefined;
+      stage.hash = url.hash;
+      push(url);
+    }
+    stage.tell({ type: "artifact:go" });
   });
   // On the way back to such a step, the frame is still in the file of the step after it.
   addEventListener(

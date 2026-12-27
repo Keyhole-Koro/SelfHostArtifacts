@@ -52,8 +52,9 @@ export type FromFrame =
   /** The place in the page that its address names. With `step` the reader has gone there, and can go back from it. */
   | { type: "artifact:hash"; hash: string; step?: boolean }
   /**
-   * The reader goes to another file of the page, by a link in it: the path and query of that, and the place in it. The
-   * step that leads back from there is the screen's (as with `artifact:hash` and `step`).
+   * The reader wants to go to another file of the page, by a link in it: the path and query of that, and the place in it.
+   * The step that leads back from there is the screen's (as with `artifact:hash` and `step`). The frame goes there once
+   * the screen has answered (`artifact:go`): a browser that does both at once may lose the message, or the step.
    */
   | { type: "artifact:file"; at: string; hash: string }
   /** How far the page is scrolled, once it rests or is asked, and the first words that are seen there. None at its top. */
@@ -113,6 +114,8 @@ export type ToFrame =
       words?: string | undefined;
     }
   | { type: "artifact:hash"; hash: string }
+  /** The screen has heard to which file the reader goes (artifact:file). */
+  | { type: "artifact:go" }
   /** The reader has looked for these words, and comes to the page for them: it shows where they are, once. */
   | { type: "artifact:find"; words: string[] }
   /** The keys are the page's again, after a press on the screen around it: they go on in what had them before. */

@@ -7,6 +7,8 @@ import { keepLines } from "./lines.browser.ts";
 const REST = 250;
 /** What comes later makes a page longer. So long it goes back to its place each time. */
 const GROWS = 5_000;
+/** So long a link to another file waits for the screen, which answers at once if it is there. */
+const ANSWERS = 500;
 
 let known = location.hash;
 /** Only the screen of a page keeps its place. In a paper the browser does as it always does. */
@@ -15,6 +17,8 @@ let isKept = false;
 let keepsFiles = false;
 /** The page is on its way back to where the reader was. */
 let goingBack: AbortController | undefined;
+/** Goes to the file whose link was pressed. */
+let goToFile: (() => void) | undefined;
 
 /**
  * The page's #fragment is in the address bar of the screen around it, too: so a link to the page, or a reload, opens it
@@ -42,6 +46,7 @@ export function keepPlace(): void {
     else if (typeof y === "number") goBack(() => y);
   });
   hear("artifact:where", () => isKept && tellSpot());
+  hear("artifact:go", () => goToFile?.());
   let resting: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("scroll", () => {
     clearTimeout(resting);
@@ -98,8 +103,14 @@ export function stepToFile(link: URL, base: string): boolean {
   if (!keepsFiles || link.origin !== location.origin || there === location.pathname + location.search) return false;
   if (!link.pathname.startsWith(base) || !/(?:\/|\.html?)$/i.test(link.pathname)) return false;
   tellSpot();
+  const go = () => {
+    if (goToFile !== go) return;
+    goToFile = undefined;
+    location.replace(link.href);
+  };
+  goToFile = go;
   tell({ type: "artifact:file", at: there, hash: link.hash });
-  location.replace(link.href);
+  setTimeout(go, ANSWERS);
   return true;
 }
 
