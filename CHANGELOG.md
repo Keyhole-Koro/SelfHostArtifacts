@@ -54,9 +54,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   signed out, a change of state no longer says that what you wrote is kept.
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. So does a paper that a link has opened: Space scrolls it, and Escape closes it. Escape closes what is open (a
-  menu, the panel, the paper used last) also after a click into the text of a page or of a paper. Coming back to search
-  results that you had scrolled, the keys are not in the field above, out of sight. After "Got it", "Float" and "Put
-  back" the keys are not lost.
+  menu, the panel, the paper used last) also after a click into the text of a page or of a paper, in Safari also when
+  that click follows quickly on one in a paper. Coming back to search results that you had scrolled, the keys are not
+  in the field above, out of sight. After "Got it", "Float" and "Put back" the keys are not lost.
 - **Your place is kept.** The lines that you were reading stay where they are when a link opens a paper beside the page,
   when the paper closes, when the comments or details open beside it, and when a phone or a tablet is turned: the link
   that you pressed stays under the pointer. An older version of a page opens at the lines that you were reading, and so

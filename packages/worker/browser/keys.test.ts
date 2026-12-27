@@ -154,11 +154,24 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
   });
 
   it("closes what is open also when the keys have come into the page from the text of a paper", async () => {
-    const page = await open(map, mika);
-    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
-    await onPaper(page, "Boat").getByText("The tide comes in.").first().click();
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(map);
+    const link = inside(page, "Map").getByRole("link", { name: "boat" });
+    await expect(link).toBeVisible();
+    // A page tells of a touch only a few times a second. All of this is one instant: the clock stands, but for the
+    // few milliseconds in which the paper opens.
+    await page.clock.pauseAt(Date.now() + 1000);
+    await link.click();
+    const inPaper = onPaper(page, "Boat").getByText("The tide comes in.").first();
+    for (let step = 0; step < 40 && !(await inPaper.isVisible()); step++) {
+      await page.clock.runFor(5);
+      await inPaper.waitFor({ timeout: 500 }).catch(() => {});
+    }
+    await inPaper.click();
     await inside(page, "Map").getByText("The tide comes in.").first().click();
     await page.keyboard.press("Escape");
+    await page.clock.resume();
     await expect(papers(page)).toHaveCount(0);
   });
 
