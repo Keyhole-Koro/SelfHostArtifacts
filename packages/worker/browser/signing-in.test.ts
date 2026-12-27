@@ -216,9 +216,13 @@ describe("an invite", () => {
     await page.getByRole("button", { name: "Create an invite link" }).click();
     const invite = await page.getByText("/invite/").innerText();
     await page.getByRole("link", { name: "Back to the people" }).click();
-    await page.locator("summary", { hasText: "Cancel" }).click();
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByText("Not used yet")).toHaveCount(0);
+    // Each invite that waits has a line of its own, which knows it by the hash of its token. Others stay as they are.
+    const hash = await sha256Hex(invite.split("/invite/")[1]!);
+    const line = page.getByRole("listitem").filter({ has: page.locator(`form[action$="/${hash}/revoke"]`) });
+    await line.locator("summary").click();
+    await line.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("The link does not work any more");
+    await expect(line).toHaveCount(0);
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
   });
 });
