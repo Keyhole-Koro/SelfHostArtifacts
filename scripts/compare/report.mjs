@@ -64,6 +64,12 @@ function differences(session, old, now) {
   const isNew = ({ group }) => now.there.includes(group) && !old.there.includes(group);
   const [was, is] = [old.answers.filter(asked), now.answers.filter((it) => asked(it) && !isNew(it))];
   const numbers = new Map(is.map(({ number }, n) => [`${number}`, was[n]?.number]));
+  // What a new route is the first to show was shown, before there was that route, by the answer before it.
+  let before;
+  for (const it of now.answers.filter(asked)) {
+    if (isNew(it)) numbers.set(`${it.number}`, before);
+    else before = numbers.get(`${it.number}`);
+  }
   const asBefore = (text) =>
     text.replace(
       /(?<=\{(?:(?:hash of )?(?:id|token|code|signed)|the style sheet of answer) )\d+/g,
@@ -86,7 +92,8 @@ function differences(session, old, now) {
   for (const it of old.answers.filter(state)) {
     const other = states.get(`${it.group} ${it.about}`);
     states.delete(`${it.group} ${it.about}`);
-    if (other?.text !== it.text) add(it, it.text, other?.text ?? "");
+    const text = other && asBefore(other.text);
+    if (text !== it.text) add(it, it.text, text ?? "");
   }
   for (const it of states.values()) add(it, "", it.text);
   return found;

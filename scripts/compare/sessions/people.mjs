@@ -61,6 +61,7 @@ export default async function people(open) {
   await invited(alex);
   await alex.get("/settings/people");
   await alex.post("/settings/invites/revoke", {});
+  await alex.also("/settings/invites"); // where a link was shown that nobody can use any more
 
   // An account: its name, its passkeys, its browsers.
   await sam.signIn();
@@ -68,7 +69,8 @@ export default async function people(open) {
   await sam.post("/account/name", { name: " " });
   await sam.post("/account/passkeys/nothing/remove", {});
   const phone = new Browser(site, "Sam's phone");
-  await phone.get(linkIn(await sam.post("/account/phone-link", {})), { "user-agent": PHONE });
+  await phone.get(linkIn(await sam.made("/account/phone-link")), { "user-agent": PHONE });
+  await sam.also("/account/phone-link"); // where the code was that the phone has read
   await phone.get("/account");
   await phone.addPasskey(PHONE);
   await phone.call("POST", "/account/passkeys/verify", {});
@@ -93,8 +95,8 @@ export default async function people(open) {
   await sam.signIn(); // the passkey that was removed
   await robin.signIn();
   const tablet = new Browser(site, "Robin's tablet");
-  const old = linkIn(await robin.post("/account/phone-link", {}));
-  await tablet.get(linkIn(await robin.post("/account/phone-link", {})));
+  const old = linkIn(await robin.made("/account/phone-link"));
+  await tablet.get(linkIn(await robin.made("/account/phone-link")));
   await robin.post("/account/sessions/revoke-others", {});
   await tablet.get("/account");
   clock.now += 3 * MINUTE;
@@ -237,6 +239,6 @@ export default async function people(open) {
   }
 }
 
-const invited = async (owner) => /\/invite\/[\w-]+/.exec((await owner.post("/settings/invites", {})).text)?.[0];
+const invited = async (owner) => /\/invite\/[\w-]+/.exec((await owner.made("/settings/invites")).text)?.[0];
 const linkIn = (page) => /\/auth\/link\/[\w-]+/.exec(page.text)?.[0];
 const pathOf = (url) => url && new URL(url).pathname;

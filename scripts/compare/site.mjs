@@ -156,6 +156,11 @@ export class Site {
     return route ? `${route.method} ${route.path}` : `${method} (no route)`;
   }
 
+  /** Whether the Worker has a route of its own for the request. */
+  has(method, path) {
+    return !this.#routeOf(method, path).endsWith("(no route)");
+  }
+
   /** The routes that the Worker has, by the alphabet, since their order in the source may change: ["GET", "/a/:id"]. */
   get routes() {
     const all = this.#worker.app.routes.filter(({ method }) => !["ALL", "HEAD"].includes(method));
@@ -195,7 +200,7 @@ export class Site {
 
   /** Somebody whom the owner invites. */
   async viewer(name, owner) {
-    const page = await owner.post("/settings/invites", {});
+    const page = await owner.made("/settings/invites");
     return new Browser(this, name).join(/\/invite\/[\w-]+/.exec(page.text)?.[0]);
   }
 
@@ -272,6 +277,27 @@ export class Browser {
       [values].flat().map((value) => [name, value]),
     );
     return this.#ask("POST", path, headers, new URLSearchParams(fields).toString());
+  }
+
+  /**
+   * Asks for something that only versions from 1.0 on have a route for; the others are not asked. No time passes with
+   * it, so that what follows happens at the same moments in both.
+   */
+  async also(path, form) {
+    if (!this.site.has(form ? "POST" : "GET", path)) return undefined;
+    const answer = await (form ? this.post(path, form) : this.get(path));
+    clock.now -= SECOND;
+    return answer;
+  }
+
+  /**
+   * Sends the form that makes a link for somebody to take along, and gives the screen that shows the link. That was the
+   * answer itself; since 1.0 the answer leads to a screen with an address of its own.
+   */
+  async made(path) {
+    const answer = await this.post(path, {});
+    const to = answer.status === 303 && answer.headers.get("location");
+    return to ? this.also(to) : answer;
   }
 
   /** What a script of the site sends: JSON, or the bytes of a file. */

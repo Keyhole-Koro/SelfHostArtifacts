@@ -86,6 +86,7 @@ export default async function together(open) {
   await sam.get(`/a/${page}`); // whatever they were told of a page is read when they look at it
   await sam.get("/notifications");
   await robin.post("/notifications/read", {});
+  await robin.also("/notifications/unread", { at: "1" }); // a moment at which nothing was marked
   await robin.get("/notifications");
 
   // The same page changes again and again, days pass, and the lists get long.
