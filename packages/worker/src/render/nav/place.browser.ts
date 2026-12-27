@@ -1,4 +1,5 @@
 import { hear, tell } from "../frame/line.browser.ts";
+import { keepLines } from "./lines.browser.ts";
 
 /** So long a page rests before it says how far it is scrolled. */
 const REST = 250;
@@ -36,6 +37,8 @@ export function keepPlace(): void {
     clearTimeout(resting);
     if (isKept && !goingBack) resting = setTimeout(tellSpot, REST);
   });
+  // How far the reader was is a number for the width that the page had then: at another one the lines count.
+  keepLines(() => goingBack?.abort());
 }
 
 const tellSpot = () => tell({ type: "artifact:spot", y: Math.round(window.scrollY) });

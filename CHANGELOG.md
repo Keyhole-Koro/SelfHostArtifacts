@@ -54,7 +54,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. Escape closes what is open (a menu, the panel, the paper used last) also after a click into the text of a page or
   of a paper. Coming back to search results that you had scrolled, the keys are not in the field above, out of sight.
-- An older version of a page opens at the lines that you were reading, and so does the latest after it.
+- **Your place is kept.** The lines that you were reading stay where they are when a link opens a paper beside the page,
+  when the paper closes, when the comments or details open beside it, and when a phone or a tablet is turned: the link
+  that you pressed stays under the pointer. An older version of a page opens at the lines that you were reading, and so
+  does the latest after it.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
   deleting a page leads there.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
