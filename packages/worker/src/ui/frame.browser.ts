@@ -10,7 +10,7 @@ import { keepFresh } from "./frame/fresh.browser.ts";
 import { spendPress } from "./frame/hand.browser.ts";
 import "./frame/keys.browser.ts";
 import { revealInLines } from "./frame/lines.browser.ts";
-import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
+import { calm, closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { pressedBy, take } from "./frame/taken.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import {
@@ -74,7 +74,7 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href))) void press(link);
+  else if (isNear(new URL(link.href))) void (backUp(link) || press(link));
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -105,6 +105,18 @@ function press(link: HTMLAnchorElement): Promise<void> {
   const address = addressOf(link);
   if (address !== location.href && address === goingTo()) return Promise.resolve(take(pressedBy(link)));
   return go(address, "push", heldBy(link), staysAtStep(link), link.matches("[data-give-up]"), pressedBy(link));
+}
+
+/**
+ * The place where one already is, pressed again, is the way back up what one has read down there, as in the bars of the
+ * apps of a phone: nothing is asked for. At the top it is a link like any other, and the screen comes anew.
+ */
+function backUp(link: HTMLAnchorElement): boolean {
+  const read = document.querySelector("main");
+  if (!read?.scrollTop || !link.matches(":is(.dock, .places, .tabs) [aria-current=page]")) return false;
+  if (addressOf(link) !== location.href) return false;
+  read.scrollTo({ top: 0, behavior: calm.matches ? "instant" : "smooth" });
+  return true;
 }
 
 /** What stays where it is on the screen: the row that is pressed, and once more when that closes what it has opened. */

@@ -85,6 +85,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   closed with every choice. On a phone, where it covers the screen, a choice still closes it.
 - The places of a project (Top, Issues, Pages) stay at the top of the left pane while a long list goes by under them.
   After opening a page far down the list they were scrolled away, and the way to the issues began with scrolling back.
+- A press on the place where you already are (Top or Issues in the lower bar of a phone, or among the places of a
+  project) brings a list that you have read down back to its top. It did nothing.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.

@@ -20,7 +20,7 @@ import {
   said,
   UPRIGHT,
 } from "./project.ts";
-import { type Person, person, published } from "./seed.ts";
+import { issue, type Person, person, published } from "./seed.ts";
 
 /** How light something is as it is drawn on the ground of the screen, of 255. */
 const lightness = (it: Locator): Promise<number> =>
@@ -335,6 +335,35 @@ describe("the places of a project, at the top of the left pane", () => {
     expect((await edges(above))[0]).toBeGreaterThanOrEqual((await edges(places(page)))[1]);
     await issues.click();
     await expect(heading(page, "Issues")).toBeVisible();
+  });
+});
+
+describe("the place where one already is, pressed again", () => {
+  it("brings a list that one has read down back to its top, and asks for nothing", async () => {
+    await project("Shoal", "SHO");
+    for (let k = 1; k <= 30; k++) await issue(`Buoy ${k}`, { project: "Shoal", key: "SHO" });
+    for (const [screen, bar] of [
+      [PHONE, dock],
+      [DESK, places],
+    ] as const) {
+      const page = await open("/p/Shoal/issues", mika, screen);
+      const spot = () => centre(page).evaluate((list) => list.scrollTop);
+      await centre(page).evaluate((list) => list.scrollTo(0, 900));
+      expect(await spot()).toBeGreaterThan(500);
+      const steps = await page.evaluate(() => history.length);
+      const asked: string[] = [];
+      page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+      await follow(bar(page), /^Issues/);
+      await expect.poll(spot).toBe(0);
+      expect(asked).not.toContain("/p/Shoal/issues");
+      expect(await page.evaluate(() => history.length)).toBe(steps);
+      // At its top it is the way to see the list anew, as it was.
+      const again = page.waitForRequest(/\/p\/Shoal\/issues$/);
+      await follow(bar(page), /^Issues/);
+      await again;
+      await expect(heading(page, "Issues")).toBeVisible();
+      await page.close();
+    }
   });
 });
 
