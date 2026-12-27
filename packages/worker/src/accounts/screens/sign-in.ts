@@ -94,7 +94,7 @@ auth.get("/login", async (c) => {
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   // It sends the cookie when a page of ours goes on by itself.
-  if (ledByAnotherSite(c) || mayComeFromFormer(c)) return c.html(goingOn(visit, t.opening, next));
+  if (ledByAnotherSite(c) || (!fromPublic && mayComeFromFormer(c))) return c.html(goingOn(visit, t.opening, next));
   // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open. From a public
   // page also whoever may only look: where they are led asks for the passkey itself, if it needs one.
   const viewer = await currentViewer(c);

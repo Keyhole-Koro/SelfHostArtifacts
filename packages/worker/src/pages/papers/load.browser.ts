@@ -59,7 +59,7 @@ async function loadPage(desk: Desk, paper: Paper, item: PageItem): Promise<void>
   if (!answer?.ok || isSignedOut(answer)) {
     desk.papers.rename(paper, t.page);
     if (answer?.moved) {
-      const says = make("p", {}, MOVED_WORDS[lang].hasMoved(hostOf(answer.moved)));
+      const says = make("p", { className: "w" }, MOVED_WORDS[lang].hasMoved(hostOf(answer.moved)));
       return say(says, wayThere(movedTo(answer.moved, pathOfPage(item)), true, "btn"));
     }
     if (answer?.status === 404) return say(t.noSuchPage);

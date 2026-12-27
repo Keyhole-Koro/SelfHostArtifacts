@@ -81,7 +81,7 @@ export const COMING_IN = inLanguages({
       "読んでいたページは公開されています。このリンクの先はサイトの中で、ログインした人だけが見られます。見る必要があるときは、ページを送ってくれた人に頼んでください。",
     ifAccount: "アカウントのある人は、ここからログインできます。",
 
-    withPasskeyOf: (host) => `${host} のパスキーでログイン`,
+    withPasskeyOf: (host) => `${host} のパスキーを使う`,
     alsoAt: (hosts) =>
       `このサイトには ${hosts.join(" と ")} というアドレスもあります。そこで作ったパスキーでも、ここにログインできます。`,
     ifMadeAt: (host) =>
@@ -220,7 +220,7 @@ export const ACCOUNT_WORDS = inLanguages({
     lastUsed: "最後に使用",
     notUsed: "まだ使っていません",
     madeAt: (host) => `${host} で作成`,
-    madeElsewhere: (host) => `${host} で作成。前のアドレスがここにつながらなくなったため、ログインには使えません。`,
+    madeElsewhere: (host) => `${host} で作成。そのアドレスがここにつながらなくなったため、ログインには使えません。`,
     remove: "外す",
     removesPasskey: "この鍵ではログインできなくなり、ほかのブラウザからもログアウトします。",
     signedIn: "ログイン中のブラウザ",

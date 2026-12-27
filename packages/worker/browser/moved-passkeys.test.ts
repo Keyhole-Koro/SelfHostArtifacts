@@ -1,68 +1,31 @@
 /**
  * Signing in after the site has moved, with a passkey that was made at the address where it was before. Passkeys belong to a
- * host and need https, so this has a site of its own at two made-up names, which its browser finds on this computer. Only
- * Chromium can pretend to have a place for passkeys.
+ * host and need https, so this has the site at two made-up names (two-hosts.ts).
  */
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@rolltop/testing";
-import playwright, { type Browser, type BrowserContext, type Page } from "playwright";
+import type { BrowserContext, Page } from "playwright";
 import { expect as playwrightExpect } from "playwright/test";
 import { createInvite } from "../src/accounts/invites.ts";
-import { env, serveSecurely, siteAt } from "../test/support/runtime.ts";
+import { env } from "../test/support/runtime.ts";
 import { published } from "./seed.ts";
+import { BEFORE, inChromium, move, NOW, openTwoHosts, stay, type TwoHosts } from "./two-hosts.ts";
 
-const NOW = "rolltop.example.com";
-const BEFORE = "pages.example.com";
 const expect = playwrightExpect.configure({ timeout: 20_000 });
-const inChromium = { skip: (process.env.TEST_BROWSER ?? "chromium") !== "chromium" };
 
-/** A key and a certificate for both names, which nobody keeps. */
-function certificate(): { key: string; cert: string } {
-  const folder = mkdtempSync(join(tmpdir(), "rolltop-certificate-"));
-  try {
-    const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
-    const names = `subjectAltName=DNS:${NOW},DNS:${BEFORE}`;
-    const asked = ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2"];
-    const args = [...asked, "-subj", `/CN=${NOW}`, "-addext", names, "-keyout", key, "-out", cert];
-    execFileSync("openssl", args, { stdio: "ignore" });
-    return { key: readFileSync(key, "utf8"), cert: readFileSync(cert, "utf8") };
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
-}
-
-let browser: Browser;
-let close: () => void;
-/** The old address says that its passkeys may be used at the new one. */
-let isRelated = true;
+let hosts: TwoHosts;
 let window: BrowserContext;
 let page: Page;
 
 beforeAll(async () => {
-  if (inChromium.skip) return;
-  env.DEV_LOGIN = "false";
-  const site = await serveSecurely(BEFORE, certificate(), ({ url }) =>
-    !isRelated && url.endsWith("/.well-known/webauthn") ? new Response(null, { status: 404 }) : undefined,
-  );
-  close = site.close;
-  const finds = [NOW, BEFORE].map((host) => `MAP ${host}:443 127.0.0.1:${site.port}`).join(", ");
-  // The browser looks for the names of other sites nowhere, so that nothing leaves this computer.
-  const args = [`--host-resolver-rules=${finds}, MAP * ~NOTFOUND`, "--ignore-certificate-errors"];
-  browser = await playwright.chromium.launch({ handleSIGTERM: false, args });
+  if (!inChromium.skip) hosts = await openTwoHosts();
 });
-afterAll(async () => {
-  await browser?.close();
-  close?.();
-});
+afterAll(() => hosts?.close());
 beforeEach(async () => {
   if (inChromium.skip) return;
-  isRelated = true;
-  siteAt(BEFORE, "", "https");
+  hosts.isRelated = true;
+  stay();
   await env.DB.prepare("delete from users").run();
-  window = await browser.newContext({ reducedMotion: "reduce" });
+  window = await hosts.browser.newContext({ reducedMotion: "reduce" });
   page = await window.newPage();
   const devtools = await window.newCDPSession(page);
   await devtools.send("WebAuthn.enable");
@@ -98,7 +61,7 @@ async function joinBefore(): Promise<string> {
 async function moveWithPasskey(): Promise<string> {
   const tides = await joinBefore();
   await window.clearCookies();
-  siteAt(NOW, BEFORE, "https");
+  move();
   return tides;
 }
 
@@ -132,7 +95,7 @@ describe("a passkey from before the site moved", () => {
     const tides = await moveWithPasskey();
     // This is what a browser finds that knows nothing of related origins: no word that the two belong together. The
     // request is the browser's own, and no route of the page sees it.
-    isRelated = false;
+    hosts.isRelated = false;
     await page.goto(`https://${NOW}${tides}#low-water`);
     await button(`Use a passkey of ${BEFORE}`).click();
     await expect(page).toHaveURL(`https://${BEFORE}/auth/former?next=${encodeURIComponent(tides)}#low-water`);
@@ -165,7 +128,7 @@ describe("a tab from before the site moved to another name of the same domain", 
     const plans = await published("Plans", '<!doctype html><a href="sails.pdf">Sails</a>', { files: file });
     await page.goto(`https://${BEFORE}${plans}`);
     const [session] = (await window.cookies()).filter(({ name }) => name === "__Host-artifact_session");
-    siteAt(NOW, BEFORE, "https");
+    move();
     await window.addCookies([{ ...session!, domain: NOW }]);
     const [download] = await Promise.all([
       page.waitForEvent("download"),

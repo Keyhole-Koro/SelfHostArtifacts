@@ -55,7 +55,7 @@ export async function passkeyButtons(
 
   const forms = order.map((origin, i) => {
     const isOwn = origin === config.origin;
-    const says = has.length ? t.withPasskeyOf(hostOf(origin)) : t.withPasskey;
+    const says = has.length ? title(t.withPasskeyOf(hostOf(origin))) : t.withPasskey;
     const button =
       isQuiet || i > 0
         ? html`<button class="btn">${says}</button>`
@@ -69,7 +69,7 @@ export async function passkeyButtons(
     forms,
     elsewhere: former.map(
       (origin) =>
-        html`<p>${title(t.ifMadeAt(hostOf(origin)))} <a href="${formerLogin(origin, next)}" data-part>${t.signInAt(hostOf(origin))}</a></p>`,
+        html`<p>${title(t.ifMadeAt(hostOf(origin)))}<br><a href="${formerLogin(origin, next)}" data-part>${t.signInAt(hostOf(origin))}</a></p>`,
     ),
   };
 }

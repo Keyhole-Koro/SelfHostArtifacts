@@ -359,8 +359,15 @@
 .strip:has(.btn + .btn) p {
   flex: 1 1 20em;
 }
-/* On a phone there is never room for both beside the words: one alone would stay there, and the other one go below. */
+/* On a phone there is never room for both beside the words: one alone would stay there, and the other one go below. A
+   single long one goes below as well. */
 @media (max-width: 700px) {
+  .strip {
+    flex-wrap: wrap;
+  }
+  .strip p {
+    flex: 1 1 14em;
+  }
   .strip:has(.btn + .btn) p {
     flex-basis: 100%;
   }

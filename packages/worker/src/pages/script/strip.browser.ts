@@ -61,7 +61,10 @@ export class Strip<About extends string> {
     const buttons = this.#acts.map(({ says }, i) =>
       make("button", { type: "button", className: "btn", onclick: press(i) }, says),
     );
-    this.element.replaceChildren(...(words ? [make("p", {}, words)] : []), ...buttons);
+    this.element.replaceChildren(
+      ...(words ? [make("p", {}, make("span", { className: "w" }, words))] : []),
+      ...buttons,
+    );
     if (!hadKeys) return;
     // On a touch screen that would bring up the keyboard: there they go to the button that has come in its place.
     if (hasMouse.matches) this.#goOn();

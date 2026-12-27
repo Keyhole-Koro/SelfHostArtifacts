@@ -172,7 +172,7 @@ describe("the screen for signing in", () => {
     await someone("Alex", FORMER, "root");
     expect((await screen("/auth/login?next=/&amp;from=public".replace("&amp;", "&"))).first).toEqual([false, false]);
     const { html, buttons } = await screen("/auth/login", "ja");
-    expect(buttons).toEqual([`${FORMER} のパスキーでログイン`, "localhost:8787 のパスキーでログイン"]);
+    expect(buttons).toEqual([`${FORMER} のパスキーを使う`, "localhost:8787 のパスキーを使う"]);
     expect(wordsOf(html)).toContain(
       `このサイトには ${FORMER} というアドレスもあります。そこで作ったパスキーでも、ここにログインできます。`,
     );

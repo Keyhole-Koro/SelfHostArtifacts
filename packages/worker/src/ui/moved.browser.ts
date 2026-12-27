@@ -18,7 +18,7 @@ export function movedTo(origin: string, address = location.href): string {
 }
 
 /** The way there. `beside`: in a tab of its own, as what was written is still here. */
-export function wayThere(there: string, beside: boolean, className = ""): HTMLAnchorElement {
+export function wayThere(there: string, beside: boolean, className = "long"): HTMLAnchorElement {
   return make("a", { href: there, className, ...(beside && { target: "_blank", rel: "noopener" }) }, t.open);
 }
 

@@ -30,6 +30,18 @@
 .alone .btn {
   height: 44px;
 }
+/* The name of a host may be long. */
+.alone form .btn {
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+  line-height: 1.5;
+  white-space: normal;
+}
+/* As close as the ways on stand elsewhere */
+.alone form > .btn + .btn {
+  margin-top: -6px;
+}
 .alone > .soft {
   padding: 0 28px;
   line-height: 1.7;
@@ -67,7 +79,9 @@
   font-size: var(--t2);
 }
 .alone .named + textarea {
+  min-height: 44px;
   max-height: 40vh;
+  resize: none;
 }
 /* A code to compare with the one in the terminal */
 .alone .code {
@@ -100,6 +114,15 @@
 }
 .alone .soft details > p {
   margin-top: 8px;
+}
+/* A way on, on a line of its own that a finger can hit */
+.alone .soft p > br + a {
+  display: inline-block;
+  padding: 10px 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
 }
 
 @media (max-width: 700px) {

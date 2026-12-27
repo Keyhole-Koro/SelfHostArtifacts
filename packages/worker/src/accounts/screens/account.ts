@@ -90,7 +90,7 @@ function passkeysSection(screen: Screen, passkeys: readonly PasskeyRow[], [own, 
       under: [
         html`${t.added} ${time(created_at, clock)}`,
         last_used_at ? html`${t.lastUsed} ${time(last_used_at, clock)}` : t.notUsed,
-        rp_id && rp_id !== own && (signsIn(rp_id) ? t.madeAt(rp_id) : t.madeElsewhere(rp_id)),
+        rp_id && rp_id !== own && title(signsIn(rp_id) ? t.madeAt(rp_id) : t.madeElsewhere(rp_id)),
       ],
       // The last one that signs in stays: without any there is no way back in.
       acts:
