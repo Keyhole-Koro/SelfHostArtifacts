@@ -41,13 +41,37 @@ export function toast(): void {
   wait(line.querySelector("button, a") ? 8000 : 4000);
 }
 
+/** On a line that was said while another screen was on its way: nobody has read it when that one comes. */
+const UNREAD = "data-unread";
+// No screen is on its way any more (turn.browser.ts): the line is read where it stands.
+document.addEventListener("rested", () => lineNow()?.removeAttribute(UNREAD));
+
 /** Says something that no screen says. `act` is what can be done about it. */
 export function say(text: string, act?: HTMLElement): void {
   document.querySelector(".toast")?.remove();
   const words = make("span", { className: "w" }, text.trim().slice(0, 300));
   const line = make("div", { className: "toast", role: "status" }, make("p", {}, words));
   if (act) line.append(act);
+  line.toggleAttribute(UNREAD, document.documentElement.classList.contains("turning"));
   document.querySelector(".app")?.append(line);
   document.dispatchEvent(new Event("said"));
   toast();
+}
+
+/**
+ * The line is no part of a screen, and has its time whatever becomes of the screen under it. Takes it out before the
+ * screen changes, and gives what puts it back: when the screen is only drawn anew, for which nobody has asked (`always`),
+ * and when the line was said while the screen that comes was on its way. A screen that has a line of its own says that.
+ */
+export function keepLine(always: boolean): () => void {
+  const line = lineNow();
+  if (!line || !(always || line.hasAttribute(UNREAD))) return () => {};
+  const focused = line.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+  line.remove();
+  line.removeAttribute(UNREAD);
+  return () => {
+    if (lineNow()) return;
+    document.querySelector(".app")?.append(line);
+    focused?.focus({ preventScroll: true });
+  };
 }

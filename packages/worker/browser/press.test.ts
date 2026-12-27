@@ -318,6 +318,21 @@ describe("the line that says what was done", () => {
     await expect(said(page)).toHaveCount(0);
   });
 
+  it("does not hold back what others have done meanwhile, and stays when the screen shows that", async () => {
+    await project("Cove", "COV");
+    const page = await open("/p/Cove", mika);
+    await page.clock.install(); // the line does not go while the test looks
+    await choose(centre(page), "Steel");
+    await expect(said(page).getByRole("button", { name: "Undo" })).toBeVisible();
+    await issue("Lift the anchor", { project: "Cove", key: "COV", state: "todo" });
+    await comeBack(page);
+    await expect(centre(page).getByText("Lift the anchor")).toBeAttached();
+    await expect(said(page).getByRole("button", { name: "Undo" })).toBeVisible();
+    // It still does what it says.
+    await said(page).getByRole("button", { name: "Undo" }).click();
+    await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
+  });
+
   it("says of a move that was not made, to somebody who is signed out, nothing of what they wrote", async () => {
     await project("Sound", "SOU");
     const page = await open("/p/Sound/issues?open=SOU-2", mika);

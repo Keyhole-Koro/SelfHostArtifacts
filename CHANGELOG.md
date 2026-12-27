@@ -51,6 +51,11 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   one has brought to that spot. A press beside an open menu only closes the menu. What the pointer rests on stays in its
   place when the screen follows what agents do. The line with "Undo" stays while the pointer is on it. And when you are
   signed out, a change of state no longer says that what you wrote is kept.
+- **What is said at the lower edge stays its time.** After Back out of the editor, the line that says what became of
+  your words ("… is kept on this device · Go on writing", "Saving …", "… stays as it was begun · Move it to the trash")
+  was gone again in the same instant, when the screen under it was drawn anew. A line that is said while the next
+  screen is on its way (a save that comes home on a slow line) is still there when that screen has come. And a screen
+  follows what others do also while a line stands on it.
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. So does a paper that a link has opened: Space scrolls it, and Escape closes it. Escape closes what is open (a
   menu, the panel, the paper used last) also after a click into the text of a page or of a paper. Coming back to search

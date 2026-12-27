@@ -47,6 +47,21 @@ async function writeBehind(page: Page, words: string, more: string): Promise<voi
   await page.keyboard.type(more);
 }
 
+/**
+ * The way back shows the screen at once as it was, and a moment later as the site has it now. Resolves when that has
+ * come, after `back` has led there.
+ */
+async function backAndDrawnAnew(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const isDrawn = new Promise<void>((done) =>
+      document.addEventListener("turned", (event) => (event as CustomEvent).detail === "refresh" && done()),
+    );
+    Object.assign(window, { isDrawn });
+  });
+  await page.goBack();
+  await page.evaluate(() => (window as unknown as { isDrawn: Promise<void> }).isDrawn);
+}
+
 describe("writing in a page", () => {
   it("changes its title and its text, without a page load", async () => {
     const boat = await published("Boat", BOAT);
@@ -537,6 +552,49 @@ describe("what somebody has written and not saved", () => {
     expect(await kept(page)).not.toContain("It floats.");
   });
 
+  it("is still said to whoever has gone back, when the screen there is drawn anew a moment later", async () => {
+    const boat = await published("Boat", BOAT);
+    const page = await open(boat, mika);
+    await page.getByRole("link", { name: "Edit" }).click();
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    await backAndDrawnAnew(page);
+    await expect(said(page)).toContainText("What you wrote in “Boat” is kept on this device.");
+    // The line goes on from there, and so does a save that was on its way.
+    await said(page).getByRole("button", { name: "Go on writing" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    const goOn = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await backAndDrawnAnew(page);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    goOn();
+    await expect(said(page)).toHaveText("Saved");
+  });
+
+  it("is said on the screen that comes, when the save comes home while that screen is on its way", async () => {
+    const tides = await published("Tides", "High at noon.\n", { project: "Harbor" });
+    const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
+    const boat = await published("Boat", BOAT, { project: "Harbor" });
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    const saves = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.getByRole("link", { name: "Charts" }).first().click();
+    await expect(page).toHaveURL(charts);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    const comes = await hold(page, new RegExp(`${tides}$`));
+    await page.getByRole("link", { name: "Tides" }).first().click();
+    saves();
+    await expect(said(page)).toHaveText("“Boat” is saved.");
+    await expect(page).toHaveURL(charts);
+    comes();
+    await expect(page).toHaveURL(tides);
+    await expect(inside(page, "Tides").getByText("High at noon.")).toBeVisible();
+    await expect(said(page)).toHaveText("“Boat” is saved.");
+  });
+
   it("stays, and one can go on, when the save of whoever has gone elsewhere does not arrive", async () => {
     mayLog(/Failed to load resource|access control checks|network connection/i);
     const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
@@ -647,6 +705,22 @@ describe("a page that was just begun", () => {
     await said(page).getByRole("button", { name: "Move it to the trash" }).click();
     await expect(said(page)).toContainText("“Later” was never saved: it is in the trash.");
     await expect(list(page)).not.toContainText("Later");
+  });
+
+  it("is said to stay to whoever goes back from it, with the way to take it away, after the list is drawn anew", async () => {
+    await published("Guide", "Start here.\n", { project: "Harbor" });
+    const page = await open("/p/Harbor/pages", mika);
+    await page.getByRole("main").getByRole("link", { name: "New page" }).click();
+    await page.getByLabel("Title").fill("Sooner");
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeVisible();
+    await backAndDrawnAnew(page);
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Sooner” stays as it was begun.");
+    await expect(list(page)).toContainText("Sooner");
+    await said(page).getByRole("button", { name: "Move it to the trash" }).click();
+    await expect(said(page)).toContainText("“Sooner” was never saved: it is in the trash.");
+    await expect(list(page)).not.toContainText("Sooner");
   });
 
   it("is a page like any other once it is saved", async () => {

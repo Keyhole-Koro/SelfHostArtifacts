@@ -29,13 +29,16 @@ for (const sign of ["pointerdown", "pointermove", "keydown", "input", "wheel", "
     { capture: true, passive: true },
   );
 
-/** They are in the middle of something: another screen is on its way, a menu is open, a text is being written. */
+/**
+ * They are in the middle of something: another screen is on its way, a menu is open, a text is being written. The line
+ * at the lower edge holds nothing back: it stays when the screen is drawn anew (toast.browser.ts).
+ */
 const isBusy = (): boolean =>
   isGoingOn() ||
   isHolding() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
-  !!document.querySelector("details[data-menu][open], [data-preview]:not([hidden]), .toast, .lifted, .pulled") ||
+  !!document.querySelector("details[data-menu][open], [data-preview]:not([hidden]), .lifted, .pulled") ||
   isWriting(document.activeElement as HTMLInputElement);
 const isWriting = (field: HTMLInputElement) =>
   field.matches("[type=checkbox], [type=radio]")
