@@ -116,6 +116,7 @@
 .listed > .head h1 a {
   display: flex;
   align-items: center;
+  min-width: 40px; /* for a finger, also where the name is two letters (設定) */
   min-height: 44px;
 }
 .listed > .head h1 svg {
@@ -202,4 +203,12 @@
   padding: 0 8px;
   font-size: var(--t2);
   color: var(--ink-2);
+}
+/* For a finger, over the lines above and below it. */
+@media (pointer: coarse) {
+  .items .deck-of summary.btn {
+    position: relative;
+    height: 40px;
+    margin: -10px 0;
+  }
 }

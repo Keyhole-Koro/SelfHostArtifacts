@@ -93,7 +93,9 @@ function layOut(papers: Papers, canvas: Canvas, lowest: number, all: Arrangement
     const sheet = papers.get(parent);
     const placed = sheet && all.sheets.get(sheet);
     if (!placed) continue;
-    all.lines.push({ sheet, index, axis, box: meet(shift(rect, on), placed.room), layer: placed.layer + 1 });
+    // Above the papers that stand in the rooms of this canvas: for a finger a line is wider than the gap that it lies
+    // in, and reaches over the edges of what it parts (papers.css).
+    all.lines.push({ sheet, index, axis, box: meet(shift(rect, on), placed.room), layer: lowest + 80 });
   }
   for (const { id, y, h } of labels) {
     const paper = papers.get(id);

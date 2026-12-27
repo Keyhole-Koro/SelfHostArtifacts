@@ -8,7 +8,7 @@
 import { pdfFileOf, pdfPage } from "../../render/links.ts";
 import { type Arrived, arrived } from "../../render/messages.ts";
 import { giveKeys } from "../../ui/dom.browser.ts";
-import { readerActs } from "../script/stage.browser.ts";
+import { isReaders, readerActs, readerIsIn } from "../script/stage.browser.ts";
 import { close, open, touch } from "./actions.browser.ts";
 import { endCarry, moveCarry, startCarry } from "./carry.browser.ts";
 import type { Desk } from "./desk.browser.ts";
@@ -71,12 +71,12 @@ function hear(desk: Desk, message: Arrived, from: Sheet): void {
 
 /** Keys that are for this screen, though a page has them. */
 function hearKey(desk: Desk, key: unknown, from: Sheet): void {
-  // For a browser nobody has acted who presses Escape. So a page can say it by itself: it closes one thing then, and
-  // nothing is lost with that. A paper closes itself. The page closes what the key closes on this screen (the nearest
-  // first, a card at a passage by itself), and only while the keys are in it.
+  // For a browser nobody has acted who presses Escape. So a page can say it by itself. A paper only closes itself with
+  // it. The page closes what the key closes on this screen (the nearest first, a card at a passage by itself), one
+  // thing each time, and only while the reader is at work in it (`isReaders`): never what they have just opened here.
   if (key === "Escape" && !letGo()) {
     if (isPaper(from)) close(desk, from);
-    else if (!hadCard && document.activeElement === desk.frameOf(from))
+    else if (!hadCard && isReaders(desk.frameOf(from)))
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   }
   // It is pressed here, too (ui/frame/keys.browser.ts).
@@ -114,6 +114,7 @@ function hearTouch(desk: Desk, from: Sheet): void {
   // The keys are in the frame that is touched. This document may still name another one that it has given them to.
   const [named, frame] = [document.activeElement, desk.frameOf(from)];
   if (named instanceof HTMLIFrameElement && named !== frame) giveKeys(frame);
+  readerIsIn(frame);
   const now = Date.now();
   if (now - (touches.get(from) ?? 0) < 300) return;
   touches.set(from, now);

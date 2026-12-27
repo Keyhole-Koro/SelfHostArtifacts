@@ -102,7 +102,7 @@ describe("a refusal in Japanese", () => {
     await expect(said(page)).toContainText("と答えています");
     // Which phrases share a line is for the browser to say.
     const lines = await linesOf(said(page).locator("p"));
-    expect(lines).toHaveLength(3);
+    expect(lines).toHaveLength(2);
     for (const phrase of ["「船長は、", "いつもの", "鋼の", "ロープが", "よいそうです」と", "答えています。"])
       expect(lines.join("|")).toContain(phrase);
   });

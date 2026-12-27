@@ -31,8 +31,8 @@ const say = (id: string, body: string, more: Record<string, string> = {}, who = 
 const threadIn = (address: string): string => new URLSearchParams(address.split("?")[1]).get("thread") ?? "";
 
 /** The card that the script puts at the passage: it is drawn beside the stage. */
-const card = (html: string): string => partOf(drawn(html), 'class="remark sheet"');
-const cards = (html: string): number => drawn(html).split('<section class="remark sheet"').length - 1;
+const card = (html: string): string => partOf(drawn(html), 'class="remark sheet lifts"');
+const cards = (html: string): number => drawn(html).split('<section class="remark sheet lifts"').length - 1;
 /** Without what the script takes when somebody begins a thread about a passage, or has pressed one. */
 const drawn = (html: string): string => html.replace(/<template data-(?:new|coming)-card>[\s\S]*?<\/template>/g, "");
 const panel = (html: string): string => partOf(html, 'data-region="panel"');
@@ -191,9 +191,10 @@ describe("the address of a thread", () => {
     const thread = threadIn(to);
     const { html } = await see(`/a/${boat}?comments=1`);
     const beside = panel(html).split(`id="c-${thread}"`)[1]!;
-    expect(/<a href="([^"]*)"><time/.exec(beside)?.[1]?.replaceAll("&amp;", "&")).toBe(
-      `/a/${boat}?comments=1&thread=${thread}`,
-    );
+    const [, href, alone] = /<a href="([^"]*)" data-alone="([^"]*)"><time/.exec(beside) ?? [];
+    expect(href?.replaceAll("&amp;", "&")).toBe(`/a/${boat}?comments=1&thread=${thread}`);
+    // On a phone the comments cover the page: the card stands there without them.
+    expect(alone).toBe(`/a/${boat}?thread=${thread}`);
     expect(panel(html), "one about the whole page has its place beside it").toMatch(/<a href="#c-\w+"><time/);
     expect(/<a href="([^"]*)"><time/.exec(card((await see(to)).html))?.[1]).toBe(to);
     // The time of an answer leads to that answer.

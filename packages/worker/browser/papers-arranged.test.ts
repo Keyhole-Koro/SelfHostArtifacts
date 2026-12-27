@@ -1,9 +1,9 @@
 /** Papers have their places: a person moves them, floats them, shares the room between them, and drops links. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { expect, inside, kept, mayLog, onPaper, open, paper, papers, TABLET } from "./browser.ts";
+import { BROWSER, expect, inside, kept, mayLog, onPaper, open, paper, papers, TABLET } from "./browser.ts";
 import { openBeside, openLine } from "./page.ts";
-import { left } from "./project.ts";
+import { finger, left, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
 
 const more = { project: "Harbor" };
@@ -328,6 +328,52 @@ describe("papers", () => {
     await expect.poll(() => place(page, "Garden").then(({ x, width }) => x + width)).toBeLessThanOrEqual(834);
   });
 
+  for (const [size, screen, along] of [
+    ["beside the page", TABLET, "x"],
+    ["below it, on an upright tablet", UPRIGHT, "y"],
+  ] as const)
+    it(`are sized by a finger that comes down a little beside the line, on either side of it: ${size}`, async () => {
+      const page = await open(map, mika, screen);
+      await inside(page, "Map").getByRole("link", { name: "garden" }).tap();
+      await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+      const line = page.getByRole("main").getByRole("separator");
+      const long = along === "x" ? "width" : "height";
+      const middle = async () => {
+        const at = (await line.boundingBox())!;
+        return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+      };
+      /** A point so far from the middle of the line: towards the paper, or with less than nothing towards the page. */
+      const beside = async (far: number) => {
+        const at = await middle();
+        return { ...at, [along]: at[along] + far };
+      };
+      for (const far of [-12, 12]) {
+        const at = await beside(far);
+        const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, at);
+        expect(under, `${far} px beside the line`).toContain("pp-line");
+      }
+      // A finger is never so exact: it takes the line on the paper's side, and makes the paper larger by 100.
+      const before = (await place(page, "Garden"))[long];
+      const from = await beside(12);
+      const to = { ...from, [along]: from[along] - 100 };
+      if (BROWSER === "chromium") {
+        const hand = await finger(page);
+        await hand.put(from);
+        await hand.move(from, to);
+        await hand.lift();
+      } else await drag(page, [from.x, from.y], [to.x, to.y]);
+      await expect.poll(async () => (await place(page, "Garden"))[long] - before).toBeGreaterThan(90);
+      // Nothing was carried away by its bar meanwhile.
+      await expect(page.getByText("Moves here")).toBeHidden();
+      await expect(paper(page, "Garden")).not.toHaveClass(/floating|lifted/);
+      // Away from its middle the line leaves what lies beside it to the paper and the page.
+      const far = await beside(12);
+      const off = { ...far, [along === "x" ? "y" : "x"]: far[along === "x" ? "y" : "x"] + 120 };
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, off)).not.toContain(
+        "pp-line",
+      );
+    });
+
   it("are arranged the way the person has chosen, and become tabs when there is no room for all", async () => {
     const page = await open(map, mika, TABLET);
     await arrange(page, PAPER_IN_PAPER);
@@ -342,6 +388,27 @@ describe("papers", () => {
 
     await page.reload();
     await expect((await openLine(page, "How papers open")).getByRole("radio", { name: PAPER_IN_PAPER })).toBeChecked();
+  });
+
+  it("have their tabs beside the words of the page in that layout too, not on them", async () => {
+    const page = await open(map, mika, TABLET);
+    await arrange(page, PAPER_IN_PAPER);
+    const words = inside(page, "Map").getByText("The boat");
+    const left = async (what: Locator) => (await what.boundingBox())!.x;
+    const [edge, shown] = [await left(page.locator(".desk")), page.locator(".desk > iframe")];
+    expect(await left(shown)).toBe(edge); // without a tab the page begins at the edge
+    await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).tap();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).tap();
+    const tab = page.getByRole("button", { name: "Boat", exact: true });
+    await expect(tab).toBeVisible();
+    // (For a finger a tab reaches a little further than it is drawn, which is 26 wide: papers.css.)
+    const drawn = (await left(tab)) + 26;
+    await expect.poll(() => left(shown)).toBeGreaterThanOrEqual(drawn);
+    expect(await left(words)).toBeGreaterThan(drawn);
+    // The papers begin after the tab as well: the room of the folded one, with the engine in it, lies under the page.
+    expect(await left(paper(page, "Engine"))).toBeGreaterThanOrEqual(drawn);
   });
 
   it("are arranged the simple way when the browser remembers something that cannot be chosen", async () => {

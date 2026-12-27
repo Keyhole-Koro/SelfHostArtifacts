@@ -285,7 +285,7 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(html))).toEqual(["/watch"]);
     expect(lines(panel(html))).toEqual(["papers"]);
     expect(tools(html)).toBe("Comments");
-    expect(dock(html)).toEqual(["Home", "Pages", "Menu", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Pages", "Comments", "This page"]);
     expect(stage(html)).toContain("data-say");
     expect(stage(html)).not.toContain("data-fill");
     expect(wordsOf(panel(html))).toContain("Labels sea");
@@ -397,6 +397,20 @@ describe("what was done with a page", () => {
     expect(stage(again.html)).toContain(`data-page="${id}"`);
   });
 
+  it("says so as well to whoever comes to where it was written in, and to nobody else", async () => {
+    const id = await text("Given up", { parent: plans });
+    await send(`/a/${id}/trash`);
+    // Forward leads there, after Cancel in a page that was just begun.
+    const gone = await see(`/a/${id}/edit`);
+    expect(gone.status).toBe(404);
+    expect(read(gone.html, "centre")).toMatch(/^“Given up” is in the trash .* Bring it back$/);
+    for (const who of [editor, looking, guest])
+      expect((await see(`/a/${id}/edit`, who)).html).not.toContain("Given up");
+    // It comes back as the page, and can be written in from there.
+    expect((await press(gone.html, {}, "/restore")).to).toBe(`/a/${id}?${did("back")}`);
+    expect((await see(`/a/${id}/edit`)).status).toBe(200);
+  });
+
   it("says so in the frame of the site when its project is not there any more, or it was in none", async () => {
     const [last, alone] = [await page("Skerry", "The only one"), await page(null, "Loose leaf")];
     for (const id of [last, alone]) {
@@ -408,6 +422,13 @@ describe("what was done with a page", () => {
       expect((await see(`/a/${id}`)).status).toBe(200);
       await send(`/a/${id}/trash`);
     }
+    // The line above it names the project that the page was in, which leads nowhere now. Only a page that was in none
+    // is said to have none.
+    const line = async (id: string) =>
+      wordsOf(partOf((await see(`/a/${id}`)).html, '<div class="line"').split("</nav>")[0]!);
+    expect(await line(last)).toBe("Skerry The only one");
+    expect((await see(`/a/${last}`)).html).not.toContain('class="name"');
+    expect(await line(alone)).toBe("No project Loose leaf");
   });
 
   it("is said, and nothing more, where nothing brings it back or a button beside the page does", async () => {

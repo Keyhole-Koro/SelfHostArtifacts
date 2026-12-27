@@ -156,6 +156,51 @@ describe("comments", () => {
     await expect(field(page)).toHaveValue("");
   });
 
+  it("are settled one at a time: a second press at the same spot does not settle the one that moved up", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (const words of ["First.", "Second.", "Third."]) await say(boat, words);
+    const page = await open(`${boat}?comments=1`, mika);
+    const about = (words: string) => thread(page).filter({ hasText: words });
+    const settle = (words: string) => about(words).getByRole("button", { name: "Settle" });
+    const spot = (await settle("Third.").boundingBox())!;
+    const at = { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 };
+    await page.mouse.click(at.x, at.y);
+    await expect(said(page)).toContainText("Settled");
+    // The one below has taken its place, and its button says the same.
+    const there = (await settle("Second.").boundingBox())!;
+    expect(Math.abs(there.y + there.height / 2 - at.y)).toBeLessThan(8);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(600);
+    await expect(beside(page).getByText("1 settled")).toBeVisible();
+    await expect(about("Second.")).toBeVisible();
+    // Whoever has read what came presses it.
+    await page.mouse.click(at.x, at.y);
+    await expect(beside(page).getByText("2 settled")).toBeVisible();
+  });
+
+  it("stand as far from each other among those that are settled as among the open ones", async () => {
+    const address = await published("Pier", "The pier is long.");
+    for (const body of ["First.", "Second.", "Third.", "Fourth."]) {
+      const { id } = (await (await say(address, body)).json()) as { id: string };
+      if (body > "G") await answer(address, id, "Done.", { resolve: true });
+    }
+    const page = await open(address, mika);
+    await openBeside(page, "Comments");
+    await beside(page).getByText("2 settled").click();
+    const threads = (among: string) => beside(page).locator(`${among} > .comment`);
+    /** From the end of one thread to the beginning of the next. */
+    const between = async (among: string) => {
+      const [one, next] = [(await threads(among).nth(0).boundingBox())!, (await threads(among).nth(1).boundingBox())!];
+      return Math.round(next.y - one.y - one.height);
+    };
+    await expect(threads("details")).toHaveCount(2);
+    expect(await between("details")).toBe(await between(".talk"));
+    // And the first of them is not at the line that unfolds them.
+    const [line, first] = [beside(page).getByText("2 settled"), threads("details").first()];
+    const under = (await first.boundingBox())!.y - (await line.boundingBox())!.y - (await line.boundingBox())!.height;
+    expect(under).toBeGreaterThanOrEqual(8);
+  });
+
   it("keep the keys in the list when one of them is settled, opened again or deleted with the keyboard", async () => {
     const boat = await published("Boat", "The boat is red.");
     for (const words of ["First.", "Second.", "Third.", "Fourth."]) await say(boat, words);

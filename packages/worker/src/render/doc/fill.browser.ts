@@ -97,7 +97,8 @@ function beginFilling(root: HTMLElement, drawn: Saved, shown: Map<number, HTMLEl
       // Whoever writes what the other one has written has chosen.
       if (value === saved.fields[number]?.value) hold(input);
       else if (theirs === undefined) values.set(number, value);
-      else waits.push({ number, label: input.ariaLabel ?? "", theirs, mine: String(value) });
+      // (A field without words around it has no name: the question speaks of "the same field" then.)
+      else waits.push({ number, label: nameOf(input), theirs, mine: String(value) });
     }
     const markdown = withValues(saved.md, saved.fields, values);
     const change = { type: "artifact:fill-change", version: saved.version, count: values.size, markdown } as const;
@@ -160,13 +161,17 @@ function inputFor(place: HTMLElement): Input {
   return box;
 }
 
+const nameOf = ({ ariaLabel }: Input): string => (ariaLabel && ariaLabel !== t.fillIn ? ariaLabel : "");
+
 /** What something to fill in is for, for screen readers: the first cell of its row, or the text around it. */
 function labelOf(place: HTMLElement): string {
   const cell = place.closest("td");
   const first = cell?.closest("tr")?.cells[0];
   const about = first && first !== cell ? first : (place.closest("li, p, td, th, h1, h2, h3, h4") ?? place);
-  // The items of a list in it are others.
-  const texts = [...about.childNodes].filter((node) => !/^[OU]L$/.test(node.nodeName)).map((node) => node.textContent);
+  // The items of a list in it are others. What is filled in, here or in a box beside this one, is not what it is for.
+  const isOther = (node: Node) => /^[OU]L$/.test(node.nodeName) || (node instanceof Element && node.matches(".fill"));
+  const texts =
+    about === place ? [] : [...about.childNodes].filter((node) => !isOther(node)).map((node) => node.textContent);
   return texts.join("").replace(/\s+/g, " ").trim().slice(0, 80) || t.fillIn;
 }
 

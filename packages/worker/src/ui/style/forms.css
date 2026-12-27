@@ -249,6 +249,7 @@
   scroll-margin-block: 16px;
 }
 .fold > summary {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -256,6 +257,13 @@
   color: var(--ink-2);
   font-size: var(--t2);
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  .fold > summary::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
 }
 .fold[open] > summary > svg {
   transform: rotate(180deg);

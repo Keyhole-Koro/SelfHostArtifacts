@@ -43,11 +43,12 @@ export function keepPdfPlace(desk: Desk, paper: Paper, item: PdfItem): PdfPlace 
   const { stage } = desk;
   if (!desks.has(desk)) {
     desks.add(desk);
-    // What opens beside the page is another step for the browser, and so is another place in the page: such a step
-    // knows nothing of the places yet. One that the reader comes back to knows where they were then.
+    // What opens beside the page is another step for the browser, and so is another place in the page, or another
+    // file of it: such a step knows nothing of the places yet. One that the reader comes back to knows where they
+    // were then.
     const noteSoon = () => setTimeout(() => note(desk));
     stage.when("told", noteSoon);
-    for (const step of ["artifact:hash", "artifact:navigate"] as const) stage.hears(step, noteSoon);
+    for (const step of ["artifact:hash", "artifact:navigate", "artifact:file"] as const) stage.hears(step, noteSoon);
     addEventListener("popstate", noteSoon, { signal: stage.over });
   }
   desk.viewOf(paper).over.signal.addEventListener("abort", () => {

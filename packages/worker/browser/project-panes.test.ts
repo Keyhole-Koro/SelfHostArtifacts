@@ -1,4 +1,6 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
+
+import type { FrontStep } from "@rolltop/shared";
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, DESK, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
@@ -29,6 +31,17 @@ const lightness = (it: Locator): Promise<number> =>
   it.evaluate((element) => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
     for (const drawn of [document.body, element]) {
+      canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
+      canvas.fillRect(0, 0, 1, 1);
+    }
+    return canvas.getImageData(0, 0, 1, 1).data[0] as number;
+  });
+
+/** The same for what lies on the sheet of the centre. */
+const lightnessOnSheet = (it: Locator): Promise<number> =>
+  it.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const drawn of [document.body, element.closest("main")!, element]) {
       canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
       canvas.fillRect(0, 0, 1, 1);
     }
@@ -208,6 +221,26 @@ describe("the sheet of an issue under a finger", { skip: BROWSER !== "chromium" 
   });
 });
 
+describe("an issue beside a list on a tablet", { skip: BROWSER !== "chromium" }, () => {
+  it("is no sheet: a finger that goes down on its head pulls nothing, and closes nothing", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty/issues", mika, UPRIGHT);
+    await centre(page).getByRole("link", { name: "Repair the crane" }).tap();
+    const pane = beside(page, "JET-1");
+    await expect(pane).toBeInViewport();
+    const from = await place(pane.getByRole("heading", { name: "Repair the crane" }));
+    const rest = (await pane.boundingBox())!.y;
+    const hand = await finger(page);
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y + 150 });
+    expect((await pane.boundingBox())!.y).toBe(rest);
+    await hand.lift();
+    await page.waitForTimeout(400);
+    await expect(pane).toBeInViewport();
+    await expect(page).toHaveURL(/open=JET-1/);
+  });
+});
+
 describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
   it("has nothing below its camera, neither in a sheet nor in the line that says what was done", async () => {
     await project("Groyne", "GRO");
@@ -363,6 +396,112 @@ describe("the page that is open, in the left pane", () => {
     // And by its letters, for whoever does not tell two greys apart.
     await expect(shown.locator(".w")).toHaveCSS("font-weight", "600");
     await expect(pointed.locator(".w")).toHaveCSS("font-weight", "400");
+  });
+});
+
+describe("a page with a panel beside it, where the panel takes the room of the left pane", () => {
+  it("keeps the places of its project in sight, as a line above it, at every width", async () => {
+    await project("Groyne", "GRO");
+    const chart = await published("Chart", "North is up.", { project: "Groyne" });
+    for (const [width, inThePane] of [
+      [1050, false],
+      [1100, false],
+      [1200, false],
+      [1279, false],
+      [1280, true],
+    ] as const) {
+      const page = await open(`${chart}?comments=1`, mika, { viewport: { width, height: 800 } });
+      await expect(page.getByRole("region", { name: "This page" })).toBeVisible();
+      await expect(left(page), `at ${width}`).toBeVisible({ visible: inThePane });
+      // A way to the other places of the project. In the line, the place where one is stands once: the way to the
+      // page goes on from it.
+      await expect(places(page).getByRole("link", { name: /^Issues/ }), `at ${width}`).toBeVisible();
+      const here = page.getByRole("link", { name: /^Pages/ }).filter({ visible: true });
+      await expect(here, `at ${width}`).toHaveCount(inThePane ? 2 : 1);
+      await page.context().close();
+    }
+  });
+});
+
+describe("the button of the left pane, in a narrower window", () => {
+  it("looks as the pane is before the script of the screen has come, closed and open", async () => {
+    await project("Weir", "WEI");
+    const page = await open("/settings", mika, UPRIGHT);
+    const button = page.getByRole("button", { name: "Left pane" });
+    const colour = () => button.evaluate((it) => getComputedStyle(it).color);
+    for (const stays of [false, true]) {
+      const goOn = await hold(page, /\/frame\.js/);
+      void page.goto("/p/Weir");
+      await expect(button).toBeVisible();
+      await expect(left(page)).toBeVisible({ visible: stays });
+      const before = await colour();
+      goOn();
+      await expect(button).toHaveAttribute("aria-expanded", String(stays));
+      expect(before, stays ? "open" : "closed").toBe(await colour());
+      await page.unrouteAll({ behavior: "wait" });
+      if (!stays) await button.click();
+      await expect(left(page)).toBeVisible();
+    }
+    // It is not the same colour both times: one sees which it is.
+    await button.click();
+    await expect(left(page)).toBeHidden();
+    await expect(button).not.toHaveCSS(
+      "color",
+      await page.locator("body").evaluate((it) => getComputedStyle(it).color),
+    );
+  });
+});
+
+describe("the first page of the tree, under the places", () => {
+  it("has a ground of its own, clear of the place above it, and a ring that shows as a whole", async () => {
+    await project("Mole", "MOL");
+    await published("Tides", "# Tides\n\nHigh water is at noon.", { project: "Mole" });
+    const page = await open("/p/Mole/pages", mika);
+    await follow(centre(page), "Tides");
+    const tree = left(page).getByRole("navigation", { name: "Pages" });
+    const first = tree.getByRole("link").first();
+    const place = places(page).getByRole("link", { name: /^Pages/ });
+    await first.hover();
+    const [above, row] = [(await place.boundingBox())!, (await first.boundingBox())!];
+    expect(row.y - (above.y + above.height), "between the place and the row").toBeGreaterThanOrEqual(2);
+    await place.focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    const ring = await first.evaluate((it) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(it);
+      return Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+    });
+    expect(row.y - ring, "the upper edge of the ring").toBeGreaterThanOrEqual(above.y + above.height);
+  });
+});
+
+describe("the issue that is open beside a list", () => {
+  it("is marked more than the row that the pointer is on, in a list and in a table, by day and by night", async () => {
+    await project("Tarn", "TAR");
+    const table: FrontStep = {
+      put: { id: "all", show: "list", of: "issues", as: "table", fields: ["title", "state"] },
+      in: "centre",
+    };
+    await change("Tarn", 0, [table], asked);
+    for (const [address, role] of [
+      ["/p/Tarn/issues?open=TAR-1", "link"],
+      ["/p/Tarn?open=TAR-1", "row"],
+    ] as const) {
+      const page = await open(address, mika);
+      await expect(beside(page, "TAR-1")).toBeVisible();
+      const row = (title: string) => centre(page).getByRole(role, { name: title });
+      const ground = (title: string) => (role === "row" ? row(title).getByRole("cell").first() : row(title));
+      await row("Paint the pier").hover();
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        const [sheet, open, under] = (await Promise.all(
+          [centre(page), ground("Repair the crane"), ground("Paint the pier")].map(lightnessOnSheet),
+        )) as [number, number, number];
+        const said = `${role}, ${colorScheme}`;
+        expect(Math.abs(under - sheet), `${said}: one sees where the pointer is`).toBeGreaterThan(5);
+        expect(Math.abs(open - sheet) - Math.abs(under - sheet), `${said}: the open issue`).toBeGreaterThan(5);
+      }
+    }
   });
 });
 

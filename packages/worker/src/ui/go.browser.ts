@@ -8,6 +8,14 @@ export interface Way {
 export const goTo = (address: string, how: Way["how"] = "push"): boolean =>
   document.dispatchEvent(new CustomEvent<Way>("go", { detail: { address, how } }));
 
+/** The event that says so to the script of the frame. */
+export const PUT = "put";
+/**
+ * Something else stands in this part of the screen, where the reader may have just pressed, and no other screen has come
+ * for it: a second press there, as of a double click, was not aimed at that (frame/hand.browser.ts).
+ */
+export const hasPut = (part: Element): boolean => part.dispatchEvent(new Event(PUT, { bubbles: true }));
+
 /** Scrolls to a part of the screen and marks it (:target), without a step in the history of the browser. */
 export function showPart(hash: string): void {
   const { state } = history;

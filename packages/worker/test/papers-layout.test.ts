@@ -344,7 +344,13 @@ describe("the desk", () => {
       { paper: garden, box: { x: 772, y: 572, w: 28, h: 28 } },
       { paper: kites, box: { x: 282, y: 182 } },
     ]);
-    for (const { sheet, layer } of all.lines) expect(layer).toBeGreaterThan(of(sheet).layer);
+    // A line lies above the papers that stand in the rooms of its canvas, the one in a paper too: a finger takes it
+    // over their edges. What floats covers it.
+    expect(all.lines.length).toBeGreaterThan(0);
+    for (const { layer } of all.lines) {
+      for (const standing of [root, boat, engine]) expect(layer).toBeGreaterThan(of(standing).layer);
+      for (const floating of [garden, kites]) expect(layer).toBeLessThan(of(floating).layer);
+    }
   });
 
   it("shows a little of a sheet around each paper that lies on it, whatever lays them out", () => {

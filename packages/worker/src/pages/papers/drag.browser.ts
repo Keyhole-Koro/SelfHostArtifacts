@@ -119,7 +119,7 @@ function dragCorner(desk: Desk, press: PointerEvent, corner: HTMLElement, paper:
 
 /** The two parts beside a line share what they have, and neither gets less than 15 % of it. */
 function dragLine(desk: Desk, press: PointerEvent, line: HTMLElement): void {
-  const { papers, area } = desk;
+  const { papers } = desk;
   const { parent = "", index, axis } = line.dataset;
   const sheet = papers.get(parent);
   const placed = sheet && desk.placeOf(sheet);
@@ -130,12 +130,12 @@ function dragLine(desk: Desk, press: PointerEvent, line: HTMLElement): void {
   const boxOf = (part: Part | undefined) => (isPaper(part) ? desk.placeOf(part)?.box : contentOf(placed));
   const [first, second] = [boxOf(one), boxOf(two)];
   if (!one || !two || !first || !second) return;
-  const corner = area.getBoundingClientRect();
-  const [start, length] =
-    axis === "x" ? [corner.left + first.x, first.w + second.w] : [corner.top + first.y, first.h + second.h];
-  const moved = ({ clientX, clientY }: PointerEvent) => {
-    const at = (axis === "x" ? clientX : clientY) - start;
-    divide(one, two, clamp(at / Math.max(1, length), 0.15, 0.85));
+  // The line goes as far as the pointer does. A finger takes it a little beside where it is, and it does not jump there.
+  const [before, length] = axis === "x" ? [first.w, first.w + second.w] : [first.h, first.h + second.h];
+  const along = ({ clientX, clientY }: PointerEvent) => (axis === "x" ? clientX : clientY);
+  const from = along(press);
+  const moved = (event: PointerEvent) => {
+    divide(one, two, clamp((before + along(event) - from) / Math.max(1, length), 0.15, 0.85));
     desk.draw();
   };
   line.classList.add("on");

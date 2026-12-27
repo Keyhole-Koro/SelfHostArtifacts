@@ -14,6 +14,7 @@ import {
   stateFrom,
   suggestKey,
   taskBoxes,
+  withBox,
 } from "../src/issues.ts";
 
 const KEYS = ["HAR", "ART"];
@@ -123,6 +124,18 @@ describe("task boxes", () => {
       { line: 1, text: "Nested", done: true },
       { line: 5, text: "Ship it", done: false },
       { line: 6, text: "Ship the docs", done: false },
+    ]);
+  });
+  it("finds one that has no words yet, and ticks it as it stands", () => {
+    expect(taskBoxes("- [ ]\n- [x]\n- [ ]x\n1. [ ]  ")).toEqual([
+      { line: 0, text: "", done: false },
+      { line: 1, text: "", done: true },
+      { line: 3, text: "", done: false },
+    ]);
+    expect([withBox("- [ ]", true), withBox("- [x]", false), withBox("- [ ]x", true)]).toEqual([
+      "- [x]",
+      "- [ ]",
+      "- [ ]x",
     ]);
   });
   it("ticks them by their text", () => {

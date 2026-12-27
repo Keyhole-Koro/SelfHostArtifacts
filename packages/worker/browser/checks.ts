@@ -6,7 +6,13 @@ export async function settled(page: Page): Promise<void> {
   await Promise.all(page.frames().map((frame) => frame.evaluate(still)));
 }
 async function still(): Promise<void> {
-  const moving = document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+  // What goes with the scrolling of something (the shade at the edge of a long thread) ends when its reader does.
+  const moving = document
+    .getAnimations()
+    .filter(
+      ({ effect, timeline }) =>
+        timeline instanceof DocumentTimeline && effect?.getComputedTiming().endTime !== Infinity,
+    );
   await Promise.allSettled(moving.map(({ finished }) => finished));
 }
 
@@ -16,7 +22,7 @@ function tooWide(): string[] {
   return scrollWidth > clientWidth ? [`is ${scrollWidth} px wide where ${clientWidth} are to be seen`] : [];
 }
 
-/** Runs in the page: what a finger would miss, which hits a place about 32 px wide. */
+/** Runs in the page: what a finger would miss, which hits a place about 40 px wide and high. */
 function tooSmall(): string[] {
   const missed = [];
   // A link in a sentence is as high as its line. The last ones are not to be hit now, or only by our scripts.
@@ -28,19 +34,32 @@ function tooSmall(): string[] {
     if (!target.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     target.scrollIntoView({ block: "center", inline: "center" });
     const { x, y, width, height } = target.getBoundingClientRect();
+    const [midX, midY] = [x + width / 2, y + height / 2];
     /** What is there instead of the target. */
     const other = (right: number, down: number): string | undefined => {
-      const at = document.elementFromPoint(x + width / 2 + right, y + height / 2 + down);
+      const at = document.elementFromPoint(midX + right, midY + down);
       if (!at) return "nothing";
       const row = at.closest("tr[data-row]"); // which is a link as a whole
+      // The shade just above a sheet is its grip too: a press there closes the sheet, and a finger pulls it from there
+      // (ui/frame/sheets.browser.ts).
+      const isGrip = target.matches(".grab") && at.matches(".shade");
       const isHit =
-        target.contains(at) || at.closest("label")?.control === target || row?.querySelector("a") === target;
+        target.contains(at) || at.closest("label")?.control === target || row?.querySelector("a") === target || isGrip;
       // The line that says what was done goes by itself, and a card with the next press.
       const isAbove = at.closest("[role=status]") || (at.closest(".pop") && !target.closest(".pop"));
       return isHit || isAbove ? undefined : nameOf(at);
     };
-    const there = other(-15.5, 0) ?? other(15.5, 0) ?? other(0, -15.5) ?? other(0, 15.5);
-    if (there) missed.push(`${nameOf(target)} is ${width | 0} x ${height | 0} px, and a finger hits ${there}`);
+    /** How far from its middle it is the target still, towards one side: what it has around it need not be even. */
+    const reach = (right: number, down: number): number => {
+      let far = 0;
+      while (far < 40 && !other(right * (far + 1), down * (far + 1))) far++;
+      return far;
+    };
+    const there = other(-19, 0) ?? other(19, 0) ?? other(0, -19) ?? other(0, 19);
+    const isWide = () => reach(-1, 0) + reach(1, 0) >= 38;
+    const isHigh = () => reach(0, -1) + reach(0, 1) >= 38;
+    if (there && !(isWide() && isHigh()))
+      missed.push(`${nameOf(target)} is ${width | 0} x ${height | 0} px, and a finger hits ${there}`);
   }
   return missed;
 }

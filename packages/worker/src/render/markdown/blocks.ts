@@ -54,7 +54,7 @@ export function blocksToHtml(text: string, inLine: Part["inLine"], canTick: bool
 /** Each task box carries its line in the text through the nesting, so that ticking it changes that line. */
 function markBoxes(lines: string[]): Map<number, string> {
   const boxes = taskBoxes(lines.join("\n"));
-  for (const { line } of boxes) lines[line] = lines[line]!.replace(/(\[[ xX]\]\s+)/, `$1\u0001${line}\u0001`);
+  for (const { line } of boxes) lines[line] = lines[line]!.replace(/(\[[ xX]\](?:\s+|$))/, `$1\u0001${line}\u0001`);
   return new Map(boxes.map(({ line, text }) => [line, text]));
 }
 
@@ -253,12 +253,14 @@ function list(part: Part, from: number): Block {
 }
 
 function itemToHtml([head = "", ...rest]: string[], { inLine, within, boxes }: Part): string {
-  const [box = "", done, line] = /^\[([ xX])\]\s+(?:\u0001(\d+)\u0001)?/.exec(head) ?? [];
+  // (Behind the box: a blank, or nothing at all, which is a task that has no words yet.)
+  const [box = "", done, line] = /^\[([ xX])\](?:\s+|(?=\u0001)|$)(?:\u0001(\d+)\u0001)?/.exec(head) ?? [];
   const words = head.slice(box.length);
   const text = inLine(words);
   const html = rest.length ? within([words, ...rest]) : text;
   if (!box) return `<li>${html}</li>`;
-  const label = ` aria-label="${text.replace(/<[^>]*>/g, "")}"`;
+  const says = text.replace(/<[^>]*>/g, "");
+  const label = says ? ` aria-label="${says}"` : "";
   const isDone = done !== " ";
   const tick = line ? ` data-box="${line}" data-text="${escapeHtml(boxes.get(Number(line)) ?? "")}"` : " disabled";
   return `<li class="task${isDone ? " done" : ""}"><input type="checkbox"${isDone ? " checked" : ""}${tick}${label}> ${html}</li>`;

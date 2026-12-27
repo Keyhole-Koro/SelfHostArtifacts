@@ -49,45 +49,93 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   slow line. Pressing it again does not ask for the screen anew. A page whose text is late says "Loading…" in its place.
   The state of an issue shows what you chose at once, and a second choice made meanwhile is sent after the first.
 - **A press does what you pressed.** The second press of a double click or a double tap is not taken by what the first
-  one has brought to that spot. A press beside an open menu only closes the menu. What the pointer rests on stays in its
+  one has brought to that spot: not by another screen, not by "Undo" where "Drop it" was under a page, and not by the
+  "Settle" of the thread that has moved up, and on a phone not by a row of the Menu's sheet that came up under the
+  thumb. A press beside an open menu only closes the menu, also a press into the page beside its code in the editor
+  of an HTML page, where the menu of the files stayed open. What the pointer rests on stays in its
   place when the screen follows what agents do. The line with "Undo" stays while the pointer is on it. And when you are
   signed out, a change of state no longer says that what you wrote is kept.
+- **What is said at the lower edge stays its time.** After Back out of the editor, the line that says what became of
+  your words ("… is kept on this device · Go on writing", "Saving …", "… stays as it was begun · Move it to the trash")
+  was gone again in the same instant, when the screen under it was drawn anew. A line that is said while the next
+  screen is on its way (a save that comes home on a slow line) is still there when that screen has come. And a screen
+  follows what others do also while a line stands on it. On a phone, words that have no room in one line beside the
+  button of that line have its whole width, with the button under them: beside it they stood in four short lines.
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. So does a paper that a link has opened: Space scrolls it, and Escape closes it. Escape closes what is open (a
   menu, the panel, the paper used last) also after a click into the text of a page or of a paper, in Safari also when
   that click follows quickly on one in a paper. Coming back to search results that you had scrolled, the keys are not
   in the field above, out of sight. After "Got it", "Float" and "Put back" the keys are not lost.
+  - A page cannot close what you have opened by saying "Escape" itself: its word counts only once you have pressed
+    something in the page after your last press on the screen around it. So the comments, a menu or a paper that you
+    open stay open until you turn to the page, whatever the page does. Escape as the very first key in a page that you
+    have not touched yet closes nothing beside it for that reason; after a click in it or any other key it does.
 - **Your place is kept.** The lines that you were reading stay where they are when a link opens a paper beside the page,
   when the paper closes, when the comments or details open beside it, and when a phone or a tablet is turned: the link
   that you pressed stays under the pointer. An older version of a page opens at the lines that you were reading, and so
   does the latest after it. A page of several files opens at the file that you were in when you come back to it or
   reload, not at its first one. (What you did inside a page, such as what you typed into its fields, is not kept: a
   page has no place of its own to keep it.)
+  - Back from another file of a page to its text in Markdown leaves the fields of that text ready to be filled in. The
+    line "The page was opened again here. Reload to go on filling it in." came. Only that text, which the site itself
+    draws, has its fields saved in your name: no other file of the page can, wherever the screen opens.
+- On a tablet the line between the page and a paper is taken by a finger on either side of it. The paper lay over the
+  half of its touch area that reaches into it: a finger a little to that side moved nothing, or carried the paper away
+  by its bar. The line moves as far as the finger does, from where it was taken.
 - A link to another place of a page that is open as a paper already, or to another page of the same PDF, leads there
   in that paper. It no longer opens the page a second time.
 - Papers beside a page stay wide enough to read (340 px at least). Each further paper used to make all of them
   narrower, down to 200 px. Now the ones that were used longest ago fold into tabs at the left edge when there is no
   room for one more, and a tab brings its paper back. A window under 718 px shows one thing at a time (it was 560 px).
+  In the layout "Paper in paper" the tabs lay on the first words of the page: the page and its papers now begin
+  after them, as in the simple layout.
 - A page that the search has found opens at the words that were looked for, and shows them for a moment. It opened at
   its top. The excerpt under a hit shows those words where the text says them, and no longer the words around the
   address of a link that happens to have them.
+- A page with its panel open in a window of 1100 to 1279 px keeps the places of its project (Top, Issues, Pages) as
+  a line above it. The panel takes the room of the left pane there, and there was no way to another place.
+- A task that has no words yet ("- [ ]" at the end of its line, as the editor and the templates of meeting notes
+  leave it) is a box to tick where the page is read, and in the description of an issue. It showed the letters "[ ]".
+- The question about a field that two people filled in at the same time names the field by the words around it. It
+  named it by what the reader's page had in it ("Mika filled in “Calm” …"), and a field without words around it by
+  the fallback of its label ("filled in “Fill in”"): such a field is "the same field" now.
+  In Japanese both answers say which one stays, as the question asks (「自分のを残す」「Mika のを残す」, it was
+  「Mika のにする」), and where the site cannot say who the other one was, it is 「ほかの人」 as in the question.
+- Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
+  under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
   cut at the lower edge.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
-  deleting a page leads there.
+  deleting a page leads there, and Forward after Cancel in a page that was just begun. When the page was the last
+  thing of its project, the line above names that project, to which it comes back; it said "No project".
 - In the left list of a project, the page that is open is told apart from the row that the pointer is on: it has
   heavier letters and the darker ground, by day and by night. The two looked the same, and in the dark the row under
-  the pointer was the stronger one. The same holds for what is picked there (a state, a label).
+  the pointer was the stronger one. The same holds for what is picked there (a state, a label). In the lists and
+  tables of the centre, the issue that is open beside them has the darker ground too. The first page of the tree
+  no longer touches "Pages" above it when the pointer is on it, and its focus ring shows as a whole.
 - Folding the left pane makes room to the side and moves nothing down. The places of the project (Top, Issues, Pages)
   stand beside its name in the header then; they used to come in as a line above the centre, which pushed everything
   46 px down. In a window under 1000 px they are a line under the header that stays when the left pane opens.
 - In a window between 700 and 1000 px (half of a laptop's screen, an iPad upright) the left pane stays once you have
   opened it: through a choice in it, on the other screens of the project and after a reload, until you close it. It
-  closed with every choice. On a phone, where it covers the screen, a choice still closes it.
+  closed with every choice. On a phone, where it covers the screen, a choice still closes it. The button of the pane
+  shows from the first moment whether the pane is there; until the script had come it looked as if it were open.
 - The places of a project (Top, Issues, Pages) stay at the top of the left pane while a long list goes by under them.
   After opening a page far down the list they were scrolled away, and the way to the issues began with scrolling back.
 - A press on the place where you already are (Top or Issues in the lower bar of a phone, or among the places of a
   project) brings a list that you have read down back to its top. It did nothing.
+- "Menu" is the second place of a phone's lower bar on every screen, after Home. It was the fourth in a project, the
+  third on an issue and the second on a page: whoever opened a page from the Menu and pressed the same spot again for
+  the next page landed in the editor. A project's bar now reads Home, Menu, Top, Issues, Screen.
+- With larger letters (150 % and more on a phone) the lower bar shows its signs alone. The names ran into each other,
+  and the last one was cut at the edge.
+- The board of a phone is at the column that you were looking at after the phone was turned on its side and back. It
+  came back one column off.
+- Everything a finger presses is at least 40 px high and wide on a phone and a tablet, on every screen. Smaller were:
+  the quoted passage in the comments (22 px, the only way from there to its place in the page), the time of a
+  comment, the project's name and the steps beside it in the header of a tablet, the menus of state, priority and
+  labels, "Read on" and other folds, the boxes of a task list, and the grip of a sheet. A sheet can now be pulled by
+  a finger that comes down just above it.
 - The arrow keys go from row to row in the tree of pages and in the lists of issues and pages, Home and End to the
   first and the last row. Enter opens the row and the keys stay in the list, so the next arrow goes on.
 - **A slow or failing line says so, and nothing is made twice.** A press that waits for five seconds says "Still trying…"
@@ -133,6 +181,19 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     you come back to it.
   - A selection of more than 500 characters is marked as far as a passage goes, and the card says that it is not all
     of it. Beside the page a passage takes three lines at most.
+  - On an iPhone or an iPad a tap on any other place of the page puts the card away, as a click does. Safari makes no
+    click of a tap on plain words, so only the cross closed it there.
+  - On a phone the card stays above the keyboard after you have sent an answer from it. It dropped behind the keys,
+    with its field under them, until the keyboard moved the next time.
+  - The card of a thread that is longer than the card opens at its end, with the newest comments above the field. It
+    opened at the first comment, and after every answer of an agent you scrolled down in a small box.
+  - On a phone the card of a long thread can be pulled up to nearly the whole screen, by its grip or anywhere on its
+    top line, and down again; from where it came up, a pull down on the top line closes it, as at the grip.
+  - On a phone, the time of a comment in the sheet with all comments leads to the card at its passage: the sheet
+    goes down and the card stands there. The card came up under the sheet, where nobody saw it.
+  - A page that draws its text with a script of its own, after it has loaded or again and again, keeps the marks of
+    its passages and their cards. Such a page had no marker and no card, and a link to a thread in it ended among all
+    comments.
 - **Comments, wherever they are written**: beside a page, in the card of a passage and on an issue.
   - "Reply" puts the caret into the field at once, and brings it into sight under a long thread. Escape in an empty
     field closes it, and the keys are at "Reply" again.
@@ -140,6 +201,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     only what came after it. The same holds for every field that keeps what you write, such as a wish for a project.
     Where you change a text that is there already (the description or the title of an issue, your own comment), all
     of it stays for the next save.
+  - What you began to write is one thing on the device: with the same field open in two tabs, each shows what the
+    other writes, and is empty once it is sent there. The second tab kept the words that were sent, and Ctrl+Enter in
+    it sent them a second time.
   - A thread that somebody settles while you read it, or while you answer in it, stays where it stood, under the line
     "Settled meanwhile", until you come to the page the next time. So does a settled thread in which you have begun
     an answer. A card whose thread was settled says so, and shows the thread among the comments.

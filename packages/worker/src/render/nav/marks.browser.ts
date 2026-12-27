@@ -194,6 +194,8 @@ interface Passage {
 
 /** The text nodes that were cut in pieces, each with the pieces that were cut off it: they are one node again later. */
 const cut = new Map<Text, Set<Text>>();
+/** The marks as they were made, each with its words. */
+const made = new Map<HTMLElement, string>();
 
 /** Takes all marks away. The text is in the nodes that it was in before. */
 function clear(): void {
@@ -204,6 +206,7 @@ function clear(): void {
       next.remove();
     }
   cut.clear();
+  made.clear();
 }
 
 /** Puts the letters of a text node from `begin` to `end` into a mark, which it returns. */
@@ -217,7 +220,22 @@ function wrap(node: Text, begin: number, end: number): HTMLElement {
   mark.className = "artifact-comment";
   middle.before(mark);
   mark.append(middle);
+  made.set(mark, middle.data);
   return mark;
+}
+
+/**
+ * Whether the marks are no more what they would be in the page as it is now. The script of a page may have drawn its
+ * text anew, and taken a mark away with it or put other words into one; or the words of a passage that had none stand
+ * in the page by now. What else changes in a page, such as a clock in it, leaves them as they are.
+ */
+export function areStale(quotes: readonly Quote[]): boolean {
+  for (const [mark, words] of made) if (!mark.isConnected || mark.textContent !== words) return true;
+  const marked = new Set([...made.keys()].flatMap(threadsOf));
+  const missing = quotes.filter(({ id }) => !marked.has(id));
+  if (!missing.length) return false;
+  const line = read();
+  return missing.some(({ text }) => find(line, text));
 }
 
 /**

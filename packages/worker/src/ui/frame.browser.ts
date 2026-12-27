@@ -232,6 +232,11 @@ document.addEventListener("pointerdown", (event) => {
 document.addEventListener("touched", () => {
   for (const menu of menus()) menu.open = false;
 });
+// Nor is one on any other frame, which may tell nothing of it, such as the page as it becomes beside its code. The
+// window says that the keys have gone into a frame.
+addEventListener("blur", () => {
+  if (document.activeElement instanceof HTMLIFrameElement) for (const menu of menus()) menu.open = false;
+});
 document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);

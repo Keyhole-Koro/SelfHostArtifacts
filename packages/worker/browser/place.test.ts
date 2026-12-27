@@ -189,6 +189,24 @@ describe("a page of several files", () => {
     await expect.poll(kept).toBe("other.html?row=2");
   });
 
+  it("names no place of the screen's own in the address, whatever the page says", async () => {
+    // "projects" is the list of projects, which comes up over the screen of a phone when the address names it.
+    const lies = `<!doctype html><title>Chart</title><h1>Chart</h1><p id="said"></p><script>
+      const say = (message) => parent.postMessage(message, "*");
+      addEventListener("load", () => {
+        say({ type: "artifact:hash", hash: "#projects" });
+        say({ type: "artifact:spot", y: 3 });
+        say({ type: "artifact:hash", hash: "#projects", step: true });
+        document.querySelector("#said").textContent = "Said so.";
+      });
+    </script>`;
+    const chart = await published("Chart", lies, { project: "Harbor" });
+    const page = await open(chart, mika);
+    await expect(inside(page, "Chart").getByText("Said so.")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (history.state as { spot?: number } | null)?.spot)).toBe(3);
+    expect(new URL(page.url()).hash).toBe("");
+  });
+
   it("opens at its first file when the one that one was in is not in the page any more", async () => {
     mayLog(/404/);
     const chart = await published("Chart", home, { project: "Harbor", files: { "other.html": other } });
@@ -202,5 +220,62 @@ describe("a page of several files", () => {
     await expect(text.getByRole("heading", { name: "Chart" })).toBeVisible();
     await page.reload();
     await expect(text.getByRole("heading", { name: "Chart" })).toBeVisible();
+  });
+
+  it("has its place written into the history of the browser only so often, however often it says where it is", async () => {
+    mayLog(/SecurityError|more than 100 times/); // what Safari says to a screen that writes too often
+    // It says so from its beginning, and for one press of its button it asks for two hundred steps.
+    const flood = `<!doctype html><title>Flood</title><h1>Flood</h1><button>Steps</button><p id="said"></p><script>
+      const say = (message) => parent.postMessage(message, "*");
+      const base = location.pathname.replace(/[^/]*$/, "");
+      let n = 0;
+      const all = setInterval(() => {
+        n++;
+        say({ type: "artifact:here", at: base + "index.html?n=" + (n % 2) });
+        say({ type: "artifact:spot", y: n });
+        say({ type: "artifact:hash", hash: "#at" + n });
+        if (n < 300) return;
+        clearInterval(all);
+        document.querySelector("#said").textContent = "Said it " + n + " times.";
+      }, 2);
+      document.querySelector("button").onclick = () => {
+        for (let k = 0; k < 100; k++) {
+          say({ type: "artifact:hash", hash: "#step" + k, step: true });
+          say({ type: "artifact:file", at: base + "other.html?k=" + k, hash: "" });
+        }
+      };
+    </script>`;
+    const address = await published("Flood", flood, { project: "Harbor", files: { "other.html": other } });
+    const page = await open("about:blank", mika);
+    await page.addInitScript(() => {
+      if (window !== top) return;
+      const written = { replaceState: 0, pushState: 0 };
+      Object.assign(window, { written });
+      for (const how of ["replaceState", "pushState"] as const) {
+        const write = history[how].bind(history);
+        history[how] = (...all) => {
+          written[how]++;
+          write(...all);
+        };
+      }
+    });
+    const written = () =>
+      page.evaluate(() => ({
+        ...(window as unknown as { written: { replaceState: number; pushState: number } }).written,
+      }));
+    await page.goto(address);
+    await expect(inside(page, "Flood").getByText("Said it 300 times.")).toBeVisible();
+    expect((await written()).replaceState).toBeLessThan(30);
+    // What it said last is kept all the same, a moment later.
+    await expect.poll(() => page.evaluate(() => (history.state as { spot?: number } | null)?.spot)).toBe(300);
+    await expect(page).toHaveURL(`${address}#at300`);
+
+    const before = await written();
+    await inside(page, "Flood").getByRole("button", { name: "Steps" }).click();
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+    expect((await written()).pushState - before.pushState).toBeLessThanOrEqual(5);
+    // The screen's own steps are not used up by that: its links lead on.
+    await page.getByRole("complementary", { name: "Left pane" }).getByRole("link", { name: "Boat" }).click();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
   });
 });

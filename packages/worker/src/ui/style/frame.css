@@ -223,7 +223,7 @@ a.grab,
 .head .name::after {
   content: "";
   position: absolute;
-  inset: -8px -6px;
+  inset: -9px -6px; /* 40 px for a finger, with the line of the name */
 }
 .head .name > .tile,
 .head .name > svg {
@@ -252,9 +252,9 @@ a.grab,
 .trail > a {
   flex-shrink: 4;
   /* A finger finds the shortest name as well (課題), and the signs on both sides stand equally far from each. */
-  min-width: calc(2em + 8px);
-  padding: 8px 4px;
-  margin: -8px -4px;
+  min-width: calc(2em + 14px);
+  padding: 9px 7px;
+  margin: -9px -7px;
 }
 .trail > h1 {
   font-size: var(--t3);
@@ -296,6 +296,10 @@ a.grab,
 }
 .acts:empty {
   display: none;
+}
+/* What a tool has around it for a finger ends in the middle of the gap: no tool takes the edge of the next one. */
+.acts .tool::after {
+  inset-inline: -1px;
 }
 .foot {
   grid-area: foot;
@@ -608,6 +612,13 @@ form[aria-busy="true"] {
   .proj.has-panel:has(> .filled) > .left {
     display: none;
   }
+  /* The places went with the pane, and there was no way to another place of the project: they are a line, as above. */
+  .proj.has-panel:has(> .filled) .tabs {
+    display: flex;
+  }
+  .proj.has-panel:has(> .filled) .tabs:has([aria-current]) + .trail > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
+  }
 }
 
 /* ---- To 999 px ---- */
@@ -650,6 +661,14 @@ form[aria-busy="true"] {
   .proj:is(.stays-left, :has(> .left:is(:target, .open))) {
     --l: 240px;
   }
+  /* The server says of the left pane what holds in a wide window (aria-expanded), until the script of the screen says
+     what is (frame/sheets.browser.ts). Here its button goes by what shows the pane, from the first moment. */
+  .proj .acts .tool[data-pane="left"] {
+    color: var(--ink-3);
+  }
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))):not(.has-panel) .acts .tool[data-pane="left"] {
+    color: var(--ink);
+  }
   .proj:has(> .chosen):not(.stays-left, :has(> .left:is(:target, .open))) {
     --r: 314px;
   }
@@ -669,6 +688,7 @@ form[aria-busy="true"] {
   }
   .dock {
     display: flex;
+    container: dock / inline-size;
     background: var(--ground);
     border-top: 1px solid var(--line);
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
@@ -688,10 +708,31 @@ form[aria-busy="true"] {
     color: var(--ink-2);
     white-space: nowrap;
   }
-  /* Five names have no room in half of a phone, which is one at twice the size. The signs have it. */
-  @media (max-width: 260px) {
+  /* Where the names have no room, the signs have it: in half of a phone, which is one at twice the size, and for
+     whoever reads with larger letters. A name is five letters and a half wide at most, and the bar is measured in
+     letters, so it is one rule for both. A name that is put away is no wider than its place: the last one would make
+     the screen wider than the window. */
+  @container dock (max-width: 18.75rem) {
     .dock:has(> :nth-child(5)) a > span:not([class]) {
       position: absolute;
+      max-width: 100%;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container dock (max-width: 15.25rem) {
+    .dock:has(> :nth-child(4)) a > span:not([class]) {
+      position: absolute;
+      max-width: 100%;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container dock (max-width: 11.5rem) {
+    .dock a > span:not([class]) {
+      position: absolute;
+      max-width: 100%;
+      overflow: hidden;
       clip-path: inset(50%);
     }
   }
@@ -765,6 +806,14 @@ form[aria-busy="true"] {
   .head .name:has(~ .trail) {
     width: auto;
   }
+  /* For a finger, the tile and the step beside it share the gap between them, five px each. */
+  .head .name:has(~ .trail)::after {
+    inset-inline: -5px;
+  }
+  .trail > a {
+    padding-inline: 5px 9px;
+    margin-inline: -5px -9px;
+  }
   /* Of what stands above it there is room for one step, and none for the list, to which the bar leads. */
   .head .name:has(~ .trail) > svg,
   .trail > :is(a:first-of-type, a:not(:last-of-type), svg:not(:last-of-type)),
@@ -781,9 +830,10 @@ form[aria-busy="true"] {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* What is pressed in it reaches up to the name, which has 40 px above that for a finger, as each of these has. */
   .facts {
     flex: none;
-    margin: -4px -8px -8px -16px;
+    margin: -2px -8px -8px -16px;
     padding: 10px 16px 12px;
     gap: 20px;
   }
@@ -847,6 +897,7 @@ form[aria-busy="true"] {
     inset: 0;
     background: rgb(20 19 16 / 0.36);
     animation: dim 0.2s;
+    touch-action: pinch-zoom; /* a finger just above a sheet pulls it (frame/sheets.browser.ts) */
   }
   .app:has(.sheet:is(:target, .open, .chosen, .panel)) .shade {
     display: block;
@@ -872,7 +923,8 @@ form[aria-busy="true"] {
     left: auto;
     flex: none;
     width: auto;
-    margin: -26px -4px -30px;
+    height: 26px; /* no more than the room above the first row, which a finger has as a whole */
+    margin: -26px -4px -24px;
     background: linear-gradient(var(--paper) 26px, transparent 0);
   }
   .grab::before {
@@ -893,7 +945,7 @@ form[aria-busy="true"] {
     padding-inline: 8px;
   }
   .rail.sheet > .grab {
-    margin: -26px -8px -6px;
+    margin: -26px -8px 0;
   }
   .rail.sheet .all {
     order: 1;

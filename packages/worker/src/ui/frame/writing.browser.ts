@@ -3,11 +3,12 @@
  * meanwhile, the network may be gone or the session over.
  */
 import { all, type Field, isConverting, on } from "../dom.browser.ts";
-import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
+import { followDrafts, forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
 import { keepTicks } from "./menus.browser.ts";
 
 keepFit();
+followDrafts((field) => fitAll(field.parentElement ?? document));
 on("input", "[data-draft]", (field: Field) => {
   keepDraft(field);
   alike(field);

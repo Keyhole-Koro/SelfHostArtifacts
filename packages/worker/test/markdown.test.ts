@@ -148,6 +148,19 @@ describe("markdown of issues", () => {
     expect(moved("[x](https://before.example.com.evil.example/a)")).toContain('target="_blank"');
   });
 
+  it("draws a task without words as a box too, as the editor writes it, and not as its letters", () => {
+    const md = "- [ ]\n- [x]\n1. [ ]\n- [ ] \n- [ ]x\n- []";
+    expect(html(md)).toBe(
+      '<ul><li class="task"><input type="checkbox" disabled> </li><li class="task done"><input type="checkbox" checked disabled> </li></ul>' +
+        '<ol><li class="task"><input type="checkbox" disabled> </li></ol>' +
+        '<ul><li class="task"><input type="checkbox" disabled> </li><li>[ ]x</li><li>[]</li></ul>',
+    );
+    // It can be ticked like any other, and its line is the one that changes.
+    expect(html("- [ ] one\n- [ ]", { boxes: true })).toContain(
+      '<input type="checkbox" data-box="1" data-text=""> </li>',
+    );
+  });
+
   it("shows no picture from elsewhere, only a link to it", () => {
     expect(html("![x](https://evil.example/pixel.png)")).toBe(
       '<p><a href="https://evil.example/pixel.png" target="_blank" rel="noopener noreferrer">x ↗</a></p>',
