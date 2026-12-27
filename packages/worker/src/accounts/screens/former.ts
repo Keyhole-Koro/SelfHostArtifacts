@@ -5,7 +5,7 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import { atOrigin, isFormer } from "../../core/env.ts";
+import { atOrigin, type Config, isFormer } from "../../core/env.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import type { Work } from "../../core/work.ts";
 import { aloneScreen } from "../../ui/alone.ts";
@@ -74,9 +74,12 @@ export async function passkeyButtons(
   };
 }
 
+/** The host for which new passkeys are made, also when this is asked at a former one. */
+const presentRpId = (config: Config): string => atOrigin(config, config.origins[0]!).rpId;
+
 /** Where somebody goes on to who has signed in with this passkey: `next`, or first to what they are told once. */
 export async function goingOnTo({ db, config }: Work, passkey: PasskeyRow, next: string): Promise<string> {
-  if (config.origins.length === 1 || passkey.told_at) return next;
+  if (config.origins.length === 1 || passkey.told_for === presentRpId(config)) return next;
   return (await usesFormer({ db, config }, passkey.user_id))
     ? `/auth/passkey-here?next=${encodeURIComponent(next)}`
     : next;
@@ -84,9 +87,9 @@ export async function goingOnTo({ db, config }: Work, passkey: PasskeyRow, next:
 
 /** The former host whose passkey somebody has used last, while they have none of the present host. */
 async function usesFormer({ db, config }: Pick<Work, "db" | "config">, userId: string): Promise<string | undefined> {
-  const [present = config.origin, ...former] = config.origins;
+  const [, ...former] = config.origins;
   const theirs = await listPasskeys(db, userId);
-  if (theirs.some(({ rp_id }) => rp_id === atOrigin(config, present).rpId)) return undefined;
+  if (theirs.some(({ rp_id }) => rp_id === presentRpId(config))) return undefined;
   const [last] = theirs
     .filter(({ rp_id }) => rp_id !== null)
     .sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? ""));
@@ -117,18 +120,18 @@ formerScreens.get("/passkey-here", passkeyed, async (c) => {
   const { work, viewer, config } = c.var;
   if (config.origins.length === 1) return c.notFound();
   const next = safeNext(c.req.query("next"), config.origin);
-  const isTold = (await listPasskeys(work.db, viewer.userId)).every(({ told_at }) => told_at);
+  const isTold = (await listPasskeys(work.db, viewer.userId)).every(({ told_for }) => told_for === config.rpId);
   const host = isTold ? undefined : await usesFormer(work, viewer.userId);
   if (!host) return c.redirect(next);
-  await markTold(work.db, viewer.userId, new Date().toISOString());
+  await markTold(work.db, viewer.userId, config.rpId);
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   const acts: Html = html`<p class="acts"><button class="btn go" autofocus>${t.createPasskey}</button><a class="btn" href="${next}" data-part>${t.later}</a></p>`;
   const verify = `/account/passkeys/verify?next=${encodeURIComponent(next)}`;
   return c.html(
     aloneScreen(visit, {
-      heading: t.newPasskey,
-      inner: html`<p>${title(t.usedFormer(host))}</p><p>${title(t.whyNew(config.host))}</p>${passkeyForm("register", { options: "/account/passkeys/options", verify }, acts)}`,
+      heading: t.newPasskey(config.host),
+      inner: html`<p>${title(t.usedFormer(host))}</p><p>${title(t.whyNew(config.host, host))}</p>${passkeyForm("register", { options: "/account/passkeys/options", verify }, acts)}`,
       csrf: viewer.csrf,
       scripts: [PASSKEY_SCRIPT],
     }),

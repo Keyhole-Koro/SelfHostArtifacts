@@ -78,11 +78,11 @@ export interface PasskeyRow {
   last_used_at: string | null;
   /** The host that it was made for, without a port. Null: made before that was noted. */
   rp_id: string | null;
-  /** When its owner was told, once, that one for the host where the site is now is good to have. */
-  told_at: string | null;
+  /** The host of which its owner was told last, once, that a passkey for it is good to have. */
+  told_for: string | null;
 }
 
-export type NewPasskey = Omit<PasskeyRow, "last_used_at" | "told_at">;
+export type NewPasskey = Omit<PasskeyRow, "last_used_at" | "told_for">;
 
 export const listPasskeys = (db: D1Database, userId: string): Promise<PasskeyRow[]> =>
   all(db, sql`select * from passkeys where user_id = ${userId} order by created_at`);
@@ -123,8 +123,8 @@ export const passkeyHosts = (db: D1Database): Promise<{ rp_id: string | null; ow
   );
 
 /** It is the person who was told, whichever of their passkeys it was about. */
-export async function markTold(db: D1Database, userId: string, now: string): Promise<void> {
-  await run(db, sql`update passkeys set told_at = ${now} where user_id = ${userId} and told_at is null`);
+export async function markTold(db: D1Database, userId: string, host: string): Promise<void> {
+  await run(db, sql`update passkeys set told_for = ${host} where user_id = ${userId}`);
 }
 
 /**

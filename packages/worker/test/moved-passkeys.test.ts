@@ -22,7 +22,7 @@ const post = (at: string, path: string, body: unknown, headers: Record<string, s
     body: JSON.stringify(body),
   });
 const passkeys = async (key: SoftPasskey) =>
-  (await env.DB.prepare("select rp_id, told_at from passkeys where id = ?").bind(key.id).first<any>())!;
+  (await env.DB.prepare("select rp_id, told_for from passkeys where id = ?").bind(key.id).first<any>())!;
 const setHost = (key: SoftPasskey, host: string | null) =>
   env.DB.prepare("update passkeys set rp_id = ? where id = ?").bind(host, key.id).run();
 
@@ -35,7 +35,7 @@ async function someone(name: string, host: string | null = FORMER, role: "root" 
   const cookie = cookieFrom(asked, "__Host-artifact_webauthn");
   const res = await post(ORIGIN, `${invite}/verify`, { name, response }, { cookie });
   expect(res.status).toBe(200);
-  expect(await passkeys(key)).toEqual({ rp_id: PRESENT, told_at: null });
+  expect(await passkeys(key)).toEqual({ rp_id: PRESENT, told_for: null });
   await setHost(key, host);
   return { key, session: cookieFrom(res, "__Host-artifact_session") };
 }
@@ -295,7 +295,7 @@ describe("a new passkey for the present host", () => {
     expect(html).toContain('data-verify="/account/passkeys/verify?next=%2Fa%2Fx"');
     expect(html).toMatch(/<a [^>]*href="\/a\/x"[^>]*>Later<\/a>/);
     expect(html).toContain('<meta name="csrf"');
-    for (const one of [key, second]) expect((await passkeys(one)).told_at).toBeTruthy();
+    for (const one of [key, second]) expect((await passkeys(one)).told_for).toBe(PRESENT);
     expect((await browserGet(next, session)).headers.get("location")).toBe("/a/x");
     expect(await nextOf(await signIn(ORIGIN, key, { of: FORMER, next: "/a/x" }))).toBe("/a/x");
 
@@ -306,6 +306,34 @@ describe("a new passkey for the present host", () => {
       .bind(PRESENT, old.id)
       .run();
     expect(await nextOf(await signIn(ORIGIN, old, { of: FORMER, next: "/a/x" }))).toBe("/a/x");
+  });
+
+  it("names the address that it is for, and is offered once more when the site has moved on", async () => {
+    // It may be the address of old to which the site has come back: nothing says that one is new, or the other one old.
+    const { key } = await someone("Alex");
+    const at = async (host: string, headers = {}) => {
+      env.APP_HOST = host;
+      const res = await signIn(`https://${host}`, key, { of: FORMER, next: "/a/x" });
+      const cookie = cookieFrom(res, "__Host-artifact_session");
+      const next = await nextOf(res);
+      const shown =
+        next.startsWith(HERE) && (await SELF.fetch(`https://${host}${next}`, { headers: { cookie, ...headers } }));
+      return shown ? wordsOf(await shown.text()) : next;
+    };
+    const { APP_HOST } = env;
+    try {
+      const said = await at("rolltop.example.com");
+      expect(said).toContain("Create a passkey for rolltop.example.com You signed in");
+      expect(said).not.toMatch(/\b(new|old|former) address/i);
+      expect(await at("rolltop.example.com")).toBe("/a/x");
+      const ja = await at("third.example.com", { "accept-language": "ja" });
+      expect(ja).toContain("third.example.com のパスキーを作りませんか");
+      expect(ja).toContain(`third.example.com のパスキーを作っておくと、${FORMER} がなくなっても困りません。`);
+      expect(ja).not.toMatch(/新しいアドレス|前のアドレス/);
+      expect(await at("third.example.com")).toBe("/a/x");
+    } finally {
+      env.APP_HOST = APP_HOST!;
+    }
   });
 
   it("is made though the device holds one of the former host, and leads on to where they wanted", async () => {

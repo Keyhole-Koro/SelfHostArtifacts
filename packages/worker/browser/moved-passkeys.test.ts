@@ -74,7 +74,7 @@ describe("a passkey from before the site moved", () => {
     await expect(button(`Use a passkey of ${BEFORE}`)).toBeFocused();
     await page.keyboard.press("Enter");
 
-    await expect(heading("Create a passkey for the new address")).toBeVisible();
+    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
     await button("Create a passkey").click();
     await expect(page).toHaveURL(`https://${NOW}${tides}#low-water`);
 
@@ -101,7 +101,7 @@ describe("a passkey from before the site moved", () => {
     await expect(page).toHaveURL(`https://${BEFORE}/auth/former?next=${encodeURIComponent(tides)}#low-water`);
     await button("Sign in with a passkey").click();
 
-    await expect(heading("Create a passkey for the new address")).toBeVisible();
+    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
     expect(new URL(page.url()).host).toBe(NOW);
     await page.getByRole("link", { name: "Later" }).click();
     await expect(page).toHaveURL(`https://${NOW}${tides}#low-water`);

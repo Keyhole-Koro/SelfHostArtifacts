@@ -33,10 +33,10 @@ export const COMING_IN = inLanguages({
       `If your passkey was made at ${host} and this browser does not find it, use it there. You come back here signed in.`,
     signInAt: (host: string) => `Sign in at ${host}`,
     isFormer: (present: string) => `This is another address of the site. With your passkey you go on to ${present}.`,
-    newPasskey: "Create a passkey for the new address",
+    newPasskey: (present: string) => `Create a passkey for ${present}`,
     usedFormer: (host: string) =>
       `You signed in with a passkey made at ${host}. It goes on working as long as that address leads here.`,
-    whyNew: (present: string) => `With one for ${present} you no longer depend on it.`,
+    whyNew: (present: string, host: string) => `With one for ${present} you no longer depend on ${host}.`,
     later: "Later",
 
     becomeOwner: "Become the owner of this site",
@@ -88,10 +88,10 @@ export const COMING_IN = inLanguages({
       `${host} で作ったパスキーがこのブラウザで見つからないときは、そちらで使えます。ログインすると、ここに戻ります。`,
     signInAt: (host) => `${host} でログイン`,
     isFormer: (present) => `ここは、このサイトの別のアドレスです。パスキーでログインすると、${present} に進みます。`,
-    newPasskey: "新しいアドレスのパスキーを作りませんか",
+    newPasskey: (present) => `${present} のパスキーを作りませんか`,
     usedFormer: (host) =>
-      `いまのログインには、${host} で作ったパスキーを使いました。前のアドレスがここにつながっている間は、これからも使えます。`,
-    whyNew: (present) => `${present} のパスキーを作っておくと、前のアドレスがなくなっても困りません。`,
+      `いまのログインには、${host} で作ったパスキーを使いました。そのアドレスがここにつながっている間は、これからも使えます。`,
+    whyNew: (present, host) => `${present} のパスキーを作っておくと、${host} がなくなっても困りません。`,
     later: "あとで",
 
     becomeOwner: "このサイトのオーナーになる",
