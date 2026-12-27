@@ -1,7 +1,7 @@
 /** The search as people see it: one field for the pages and issues of all projects that are open to them. */
 import { beforeAll, describe, expect, it } from "@rolltop/testing";
-import { sessionCookie } from "./support/helpers.ts";
-import { begin, guest, issue, linkTo, owner, page, partOf, see, wordsOf } from "./support/project.ts";
+import { publish, sessionCookie } from "./support/helpers.ts";
+import { agent, begin, guest, issue, linkTo, owner, page, partOf, see, wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 const JAPANESE = { "accept-language": "ja" };
@@ -55,7 +55,7 @@ describe("the screen of the search", () => {
     const chart = await page("Harbor", "Chart");
     const list = "- [ ] Ask **the keeper**\n\n| Light | Height |\n|---|--:|\n| North | 40 m |";
     // The address of the link has what is looked for, too: "40", and "keeper" in another way of writing.
-    await page("Harbor", "Lights", {
+    const lights = await page("Harbor", "Lights", {
       text: `See [the chart](/a/${chart}#40-KEEPER) of the shoals.\n\n${"The tide is high. ".repeat(2)}\n${list}`,
     });
     await issue("Harbor", "Mend the lamp", { body: `# Goal\n\n${list}` });
@@ -70,6 +70,18 @@ describe("the screen of the search", () => {
     }
     expect(wordsOf(await find("shoals"))).not.toContain(chart.slice(-4));
     expect(wordsOf(await find("of"))).not.toContain(chart.slice(-4));
+    // A version that came without its text is found by that of the one before, and its excerpt is of that, too.
+    await publish(agent, { "index.html": "<h1>Lights</h1>" }, { id: lights, title: "Lights", base_version: 1 });
+    expect(marked((await find("keeper")).split("Lights")[1]!)).toEqual(["keeper"]);
+  });
+
+  it("looks at 200 places for the excerpts of one screen, and not at 200 in each text", async () => {
+    // A long list of links: each has the word in its address, where nobody reads it, and the text says it at its end.
+    const links = `[c](/a/moorings) ${"The tide is high and the wind is low. ".repeat(6)}\n\n`.repeat(150);
+    for (const name of ["Berths north", "Berths south"])
+      await page("Harbor", name, { text: `${links}The moorings are full.` });
+    // To see what a place shows, it is drawn. The first text takes 150 of them, and the second one has 50 left.
+    expect(marked(await find("moorings"))).toEqual(["moorings"]);
   });
 
   it("shows nobody what is closed to them, nor that there is anything", async () => {

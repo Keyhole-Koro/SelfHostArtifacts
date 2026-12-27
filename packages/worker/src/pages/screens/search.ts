@@ -59,8 +59,10 @@ async function find(work: Work, env: Env, words: string): Promise<Found> {
   return { pages, issues };
 }
 
-/** So many excerpts are cut anew for one screen. */
+/** So many excerpts are cut anew for one screen, */
 const CUT_ANEW = 20;
+/** and so many places of their texts are drawn for it, to see what each shows: that is the work of a small page each time. */
+const DRAWN = 200;
 
 /** Whether an excerpt shows one of the words that were looked for, to whoever reads it. */
 const shows = (snippet: string): boolean => plainText(snippet).includes(MARK_START);
@@ -73,12 +75,19 @@ async function cutWhereRead(work: Work, hits: HybridHit[], query: string): Promi
   const unseen = hits.filter(({ snippet }) => snippet.includes(MARK_START) && !shows(snippet)).slice(0, CUT_ANEW);
   if (unseen.length === 0) return hits;
   const ids = unseen.map(({ id }) => id);
+  // The index finds a text by its words alone: asked for the text of one page, it goes through those of all pages. So the
+  // text is read where it is kept by the page's key, with its version; the index has that of the newest that came with one.
   const texts = await all(
     work.db,
-    sql<{ id: string; body: string }>`select id, body from page_text where id in ${among(ids)}`,
+    sql<{ id: string; body: string }>`select a.id, coalesce((select v.text from versions v
+        where v.artifact_id = a.id and v.version <= a.current_version and v.text is not null
+        order by v.version desc limit 1), '') as body
+      from artifacts a where a.id in ${among(ids)}`,
   );
   const words = wordsOf(splitLabels(query).rest);
-  const anew = new Map(texts.map(({ id, body }) => [id, excerptAt(body, words, shows)]));
+  let left = DRAWN;
+  const showsStill = (excerpt: string) => left-- > 0 && shows(excerpt);
+  const anew = new Map(texts.map(({ id, body }) => [id, excerptAt(body, words, showsStill)]));
   return hits.map((hit) => ({ ...hit, snippet: (ids.includes(hit.id) && anew.get(hit.id)) || hit.snippet }));
 }
 
