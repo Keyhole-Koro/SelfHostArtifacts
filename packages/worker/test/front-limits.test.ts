@@ -45,9 +45,10 @@ const MOST: Record<string, number> = {
   "/p/Harbor/pages?q=page": 6_300,
   "/p/Pond/pages?q=page": 1_000,
   "/new?project=Harbor": 5_600,
-  "/a/HARpage7": 5_900,
+  // With the names of those who can be named behind an "@": a comment is begun at any passage, in a card.
+  "/a/HARpage7": 6_100,
   "/a/HARpage7?comments=1": 6_200,
-  "/a/HARpage7?about=1": 7_700,
+  "/a/HARpage7?about=1": 7_900,
   "/a/HARpage7?versions=1": 5_800,
   "/issues/HAR-7": 7_200,
   "/issues/HAR-7?edit=1": 7_200,

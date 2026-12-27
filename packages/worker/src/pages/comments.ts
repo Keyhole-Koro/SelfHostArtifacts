@@ -78,10 +78,30 @@ export interface OpenThread {
   count: number;
 }
 
-/** Those of a page, the oldest first. */
-export const openThreadsQuery = (page: string): Sql<OpenThread> =>
-  sql`select id, quote, 1 + (select count(*) from comments r where r.reply_to = comments.id) as count from comments
-    where artifact_id = ${page} and ${STARTS_THREAD} and resolved_at is null order by created_at, id`;
+/** A comment of a page, as far as its threads are counted. */
+interface Said {
+  id: string;
+  quote: string | null;
+  reply_to: string | null;
+  resolved_at: string | null;
+}
+
+/**
+ * All that was said about a page, the oldest first: the threads that wait are found among it (`openThreads`). One pass
+ * over the comments of the page. Nothing finds the answers to a comment by themselves, so counting them thread by
+ * thread would read all comments of the site for each thread.
+ */
+export const saidQuery = (page: string): Sql<Said> =>
+  sql`select id, quote, reply_to, resolved_at from comments where artifact_id = ${page} order by created_at, id`;
+
+/** The threads that wait to be settled among what was said about a page, the oldest first. */
+export function openThreads(said: Said[]): OpenThread[] {
+  const answers = new Map<string, number>();
+  for (const { reply_to } of said) if (reply_to) answers.set(reply_to, (answers.get(reply_to) ?? 0) + 1);
+  return said
+    .filter(({ reply_to, resolved_at }) => !reply_to && resolved_at === null)
+    .map(({ id, quote }) => ({ id, quote, count: 1 + (answers.get(id) ?? 0) }));
+}
 
 /** The words of a passage as they are compared: a page has blanks where a quote has others. */
 const wordsOf = (quote: string): string => quote.replace(/\s+/g, " ").trim();

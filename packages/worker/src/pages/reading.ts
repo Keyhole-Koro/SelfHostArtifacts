@@ -5,7 +5,15 @@ import { all, allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { personOf, type Reader, type Work } from "../core/work.ts";
 import { type IssueOfPage, issuesOfPageQuery } from "../issues/lists.ts";
 import { peopleQuery } from "../projects/store.ts";
-import { commentsQuery, namesQuery, type OpenThread, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
+import {
+  commentsQuery,
+  namesQuery,
+  type OpenThread,
+  openThreads,
+  saidQuery,
+  type Thread,
+  threadsOf,
+} from "./comments.ts";
 import { type DesignPage, designPages } from "./design.ts";
 import { HOME_LABEL, homeQuery, labelsQuery } from "./lists.ts";
 import { noSuchPage, noSuchVersion } from "./pages.ts";
@@ -62,7 +70,7 @@ export async function lookAt(
 ): Promise<PageLook> {
   const { db, actor } = reader;
   const latest = sql`(select current_version from artifacts where id = ${id})`;
-  const [[row], [version], authors, labels, path, [home], open, others, people] = await allOf(db, [
+  const [[row], [version], authors, labels, path, [home], said, others, people] = await allOf(db, [
     sql<PageRecord & { changes: number }>`select a.*, ${changeableBy(actor)} as changes from artifacts a
       where a.id = ${id} and a.deleted_at is null and ${visibleTo(actor)}`,
     versionQuery(id, asked),
@@ -70,7 +78,7 @@ export async function lookAt(
     sql<{ label: string }>`select label from labels where artifact_id = ${id} order by label`,
     pathQuery(id),
     homeQuery(sql`(select project from artifacts where id = ${id})`),
-    openThreadsQuery(id),
+    saidQuery(id),
     editingQuery(id, personOf(actor) ?? ""),
     namesQuery(id),
   ]);
@@ -85,7 +93,7 @@ export async function lookAt(
     labels: labels.map(({ label }) => label),
     path,
     home: home?.id,
-    open,
+    open: openThreads(said),
     editing: others.map(({ name }) => name),
     people,
     may: { join: full, change: full && changes === 1, own: full && isOwner(actor) },
