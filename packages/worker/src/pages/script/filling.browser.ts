@@ -278,7 +278,7 @@ class Filling {
   #leave(): void {
     // What the reader was asked about is not saved over what the other one wrote. They can take it along.
     if (this.#held && this.#stage.over.aborted && !this.#isStopped) {
-      const written = this.#held.map(({ label, mine }) => `${label}: ${mine}`).join("\n");
+      const written = this.#held.map(({ label, mine }) => (label ? `${label}: ${mine}` : mine)).join("\n");
       sayWithCopy(t.leftAsked(this.#title, this.#held[0]!.label, this.#held.length - 1), written);
     }
     if (!this.#isStopped) void this.save();

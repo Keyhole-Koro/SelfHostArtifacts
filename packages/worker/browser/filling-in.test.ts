@@ -221,6 +221,31 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     expect(await stored(address)).toContain("| Bread | {{field: Noa}} |\n| Salt | {{field: Rock salt}} |");
   });
 
+  it("names a field by the words around it, never by what is in it, and one without words not at all", async () => {
+    mayLog(/409/);
+    await published("Swell", "Long, from the west.");
+    const address = await published("Log", "{{field: Calm}}\n\nWind: {{field: North}} and sea: {{field: Flat}}\n");
+    const [hers, his] = [await open(address, mika), await open(address, noa)];
+    const boxes = (page: typeof hers) => inside(page, "Log").getByRole("textbox");
+    await expect(boxes(his)).toHaveCount(3);
+    expect(await boxes(his).evaluateAll((all) => all.map((box) => box.ariaLabel))).toEqual([
+      "Fill in",
+      "Wind: and sea:",
+      "Wind: and sea:",
+    ]);
+    await boxes(hers).first().fill("Mika");
+    await expect(hers.getByText("Saved", { exact: true })).toBeVisible();
+    await boxes(his).first().fill("Noa");
+    await expect(strip(his)).toContainText(
+      "Not saved yet: Mika filled in the same field at the same time, with “Mika”. Which one stays?",
+    );
+    await left(his).getByRole("link", { name: "Swell", exact: true }).click();
+    await expect(said(his)).toContainText(
+      "What you wrote in a field on “Log” is not saved: someone else filled in the same at the same time.",
+    );
+    await expect(said(his).getByRole("button", { name: "Copy the text" })).toHaveAttribute("data-copy", "Noa");
+  });
+
   it("asks for a reload when somebody else has changed what there is to fill in", async () => {
     const address = await published("Shopping", "- [ ] milk\n- [ ] rice\n- [ ] eggs\n- [ ] salt\n- [ ] tea\n");
     const page = await open(address, mika);

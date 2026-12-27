@@ -95,6 +95,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   a line above it. The panel takes the room of the left pane there, and there was no way to another place.
 - A task that has no words yet ("- [ ]" at the end of its line, as the editor and the templates of meeting notes
   leave it) is a box to tick where the page is read, and in the description of an issue. It showed the letters "[ ]".
+- The question about a field that two people filled in at the same time names the field by the words around it. It
+  named it by what the reader's page had in it ("Mika filled in “Calm” …"), and a field without words around it by
+  the fallback of its label ("filled in “Fill in”"): such a field is "the same field" now.
 - Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
   under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
