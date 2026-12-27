@@ -3,7 +3,7 @@ import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { createDevice, signedJson, type TestDevice } from "../test/support/helpers.ts";
 import { answered, comeBack, expect, open, PHONE } from "./browser.ts";
-import { beside, centre, right } from "./project.ts";
+import { beside, centre, right, send } from "./project.ts";
 import { agent, issue, type Person, person } from "./seed.ts";
 
 const DECK = "https://deck.example.com";
@@ -107,6 +107,65 @@ describe("a list of issues that stays open", () => {
     await lookAgain(page);
     await expect(row(page, "Sound the channel")).toHaveText(/Idle on laptop/);
     await expect(page.getByText(/private word|asks|Agent Deck/)).toHaveCount(0);
+  });
+});
+
+describe("a table of issues", () => {
+  const LONG =
+    "Order rope for the east pier, and ask the chandler whether hemp is still to be had before the winter storms";
+  /** Where the sign, the title and the mark of a line of the table stand. */
+  async function placesOf(page: Page, title: string) {
+    const cell = centre(page).getByRole("row", { name: title }).locator(".cell");
+    const box = async (what: string) => (await cell.locator(what).boundingBox())!;
+    return { sign: await box("svg"), title: await box("a"), mark: await box(".at-work") };
+  }
+  const asTable = (project: string) =>
+    send("/fronts", {
+      project,
+      base: 0,
+      steps: [
+        { put: { id: "table", show: "list", of: "issues", as: "table", fields: ["title", "key"] }, in: "centre" },
+      ],
+      what: "A table",
+      why: "To see it",
+      asked: "Do that",
+    });
+
+  it("keeps a long title beside its sign when a conversation works on the issue, and has the mark under where the title begins", async () => {
+    const at = { project: "Dock", key: "DOC" };
+    const rope = await issue(LONG, { ...at, state: "in_progress" });
+    await issue("Tar the bollards", { ...at, state: "todo" });
+    await asTable("Dock");
+    const page = await open("/p/Dock", mika);
+    const line = centre(page).getByRole("row", { name: LONG });
+    const before = (await line.getByRole("link").boundingBox())!;
+    await tell(rope, { session: "claude:rope", state: "waiting" });
+    await lookAgain(page);
+    await expect(line).toHaveText(/laptop awaits your reply/);
+    const { sign, title, mark } = await placesOf(page, LONG);
+    // The title begins beside the sign, on its line, and takes as many lines as before: nothing but the mark is new.
+    expect(title.x).toBeGreaterThan(sign.x + sign.width);
+    expect(title.y).toBeLessThan(sign.y + sign.height);
+    expect([title.x, title.y, title.height]).toEqual([before.x, before.y, before.height]);
+    expect(Math.abs(mark.x - title.x)).toBeLessThan(1);
+    expect(mark.y).toBeGreaterThanOrEqual(title.y + title.height);
+  });
+
+  it("has the mark under where the title begins on a phone too, where the line of a table is a row", async () => {
+    const at = { project: "Basin", key: "BAS" };
+    const rope = await issue(LONG, { ...at, state: "in_progress" });
+    const nets = await issue("Mend the nets", { ...at, state: "todo" });
+    await tell(rope, { session: "claude:rope", state: "waiting" });
+    await tell(nets, { session: "claude:nets", state: "working" });
+    await asTable("Basin");
+    const page = await open("/p/Basin", mika, PHONE);
+    for (const name of [LONG, "Mend the nets"]) {
+      const { sign, title, mark } = await placesOf(page, name);
+      expect(title.x).toBeGreaterThan(sign.x + sign.width);
+      expect(title.y).toBeLessThan(sign.y + sign.height);
+      expect(Math.abs(mark.x - title.x)).toBeLessThan(1);
+      expect(mark.y).toBeGreaterThanOrEqual(title.y + title.height);
+    }
   });
 });
 

@@ -415,16 +415,28 @@ small:has(> .marks:empty:only-child) {
 .at-work > .n {
   color: var(--ink-2);
 }
-/* In a table it stands under the title. */
+/* In a table it stands under the title, which keeps its place beside the sign and the room that it has without a mark:
+   by its own width it would go to a line of its own as soon as the cell may wrap. */
 td .cell:has(> .marks:not(:empty)) {
   flex-wrap: wrap;
   row-gap: 1px;
 }
+td .cell:has(> .marks:not(:empty)) > a {
+  flex: 1 0 0;
+  min-width: 0;
+}
+/* It begins where the title does: after the sign (16px) and the gap. */
 td .cell > .marks {
   flex-basis: 100%;
   padding-left: 26px;
   font-size: var(--t2);
   line-height: 20px;
+}
+/* Where a table is rows, the sign hangs before the cell (fronts/front.css). */
+@container (max-width: 470px) {
+  .tablebox td .cell > .marks {
+    padding-left: 0;
+  }
 }
 /* All of them on the issue: what is no way into a Deck is not pressed. */
 .work-all div.row:hover {
