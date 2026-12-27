@@ -98,6 +98,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - The question about a field that two people filled in at the same time names the field by the words around it. It
   named it by what the reader's page had in it ("Mika filled in “Calm” …"), and a field without words around it by
   the fallback of its label ("filled in “Fill in”"): such a field is "the same field" now.
+  In Japanese both answers say which one stays, as the question asks (「自分のを残す」「Mika のを残す」, it was
+  「Mika のにする」), and where the site cannot say who the other one was, it is 「ほかの人」 as in the question.
 - Settled threads beside a page, once unfolded, stand as far from each other as the open ones. Each began right
   under the "Open again" of the one before.
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was

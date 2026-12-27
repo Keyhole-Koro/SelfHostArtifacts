@@ -43,7 +43,7 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     keepMine: "Keep mine",
     takeTheirs: (by: string) => (by ? `Take ${by}’s` : "Take theirs"),
     /** The reader has taken what the other one wrote, and has nothing else to save. */
-    tookTheirs: (by: string) => `It stays as ${by || "the other one"} filled it in.`,
+    tookTheirs: (by: string) => `It stays as ${by || "someone else"} filled it in.`,
     /** Somebody has changed what there is to fill in. */
     otherFields:
       "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
@@ -83,8 +83,9 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     leftAsked: (title, label, more) =>
       `「${title}」の${label ? `「${label}」${more ? `とほか${more}か所` : ""}` : more ? `${more + 1}か所` : "項目"}に書いたものは、保存していません。ほかの人も同じ時に書き込んでいます。`,
     keepMine: "自分のを残す",
-    takeTheirs: (by) => `${by || "相手"}のにする`,
-    tookTheirs: (by) => `${by || "相手"}が書き込んだままにしました。`,
+    // 「どちらを残しますか。」に、どちらの答えも「残す」で答える。名前が分からないときは、問いと同じ「ほかの人」。
+    takeTheirs: (by) => `${by || "ほかの人"}のを残す`,
+    tookTheirs: (by) => `${by || "ほかの人"}が書き込んだものを残しました。`,
     otherFields: "書き込んでいる間に、ほかの人が項目を変えました。書いた分は保存してあります。開き直すと続けられます。",
     openedAgain: "ここでページが開き直されました。続きを書き込むには、もう一度開いてください。",
     signedOut: "ログインが切れていて、保存できませんでした。書いたものを写しておき、開き直してログインしてください。",
