@@ -1,28 +1,51 @@
 /** The simple layout, and the arithmetic of boxes that it has in common with the others here. */
 import type { Axis, Box, Divider, Placement, Rect } from "./engine.ts";
-import { isPaper, type Papers, type Sheet } from "./state.ts";
+import { isPaper, type Paper, type Papers, type Sheet } from "./state.ts";
 
 /** The height of a paper's bar, as in papers.css. */
 export const BAR = 40;
 /** Around a paper, and between two parts of a room, for the line that the reader can drag. */
 export const GAP = 6;
-/** The least that a part of a room gets, while there is so much for each. */
-const LEAST_WIDTH = 160;
+/**
+ * The least that a part of a room gets: a column of text that can still be read, some 40 letters of it. A room has as
+ * many parts beside each other as get that.
+ */
+export const LEAST_WIDTH = 340;
 const LEAST_HEIGHT = 110;
+/** What the tabs of the folded papers take of a canvas's left edge (papers.css draws them 26 wide), */
+export const TABS = 26 + GAP;
+/** how far they are from each other and from the ends of that edge, */
+const BETWEEN = 4;
+/** and how long one is: its name is written along it. */
+const [SHORTEST_TAB, LONGEST_TAB, LETTER] = [56, 168, 8];
 
 /**
  * The simple layout of a canvas. The parts of a room lie side by side or one above the other, whichever keeps them
  * closer to square, and share it by their weights: nothing changes its size unless the reader changes it.
+ *
+ * Where a room has no place for all of its papers at their least size, those that were used longest ago are folded
+ * away, with what is in them: each has a tab at the canvas's left edge, which brings it back. What the sheet shows
+ * itself stays, and so does the paper that was used last, however small the room is.
  */
 export function simpleLayout(papers: Papers, root: Sheet, width: number, height: number, rootBar: boolean): Placement {
+  const all = layOut(papers, root, width, height, rootBar, 0);
+  // The tabs need the edge that the page has had until now: everything moves over, and what has no room then is folded too.
+  return all.labels.length > 0 ? layOut(papers, root, width, height, rootBar, TABS) : all;
+}
+
+function layOut(papers: Papers, root: Sheet, width: number, height: number, rootBar: boolean, tabs: number): Placement {
   const boxes = new Map<string, Box>();
   const dividers: Divider[] = [];
+  const folded: Paper[] = [];
   const place = (sheet: Sheet, { x, y, w, h }: Rect, bar: boolean): void => {
     const top = bar ? Math.min(BAR, h) : 0;
-    const room = { x, y: y + top, w, h: h - top };
-    const parts = papers.partsOf(sheet);
+    const edge = sheet === root ? Math.min(tabs, w) : 0;
+    const room = { x: x + edge, y: y + top, w: w - edge, h: h - top };
     const axis = axisFor(room);
     const [length, least] = axis === "x" ? [room.w, LEAST_WIDTH] : [room.h, LEAST_HEIGHT];
+    const away = withoutRoom(papers.inRoom(sheet), length, least);
+    folded.push(...away);
+    const parts = papers.partsOf(sheet).filter((part) => !away.includes(part as Paper));
     const weights = parts.map((part) => part.weight);
     let at = 0;
     const rects = shares(Math.max(0, length - GAP * (parts.length - 1)), weights, least).map((share) => {
@@ -48,7 +71,27 @@ export function simpleLayout(papers: Papers, root: Sheet, width: number, height:
     });
   };
   place(root, { x: 0, y: 0, w: width, h: height }, rootBar);
-  return { boxes, dividers, labels: [], gone: [] };
+  const from = rootBar ? Math.min(BAR, height) : 0;
+  return { boxes, dividers, labels: tabsOf(folded, from, height), gone: [] };
+}
+
+/** The papers of a room that have no place in it: all but those that were used last, as many as there is room for. */
+function withoutRoom(inRoom: readonly Paper[], length: number, least: number): Paper[] {
+  const places = Math.max(1, Math.floor((length + GAP) / (least + GAP)) - 1);
+  const lastUsed = [...inRoom].sort((one, other) => other.touched - one.touched).slice(0, places);
+  return inRoom.filter((paper) => !lastUsed.includes(paper));
+}
+
+/** The tabs of these papers, under each other from `top` on. They are shorter where there are too many for the edge. */
+function tabsOf(folded: readonly Paper[], top: number, height: number): Placement["labels"] {
+  const most = (height - top - BETWEEN) / Math.max(1, folded.length) - BETWEEN;
+  let y = top + BETWEEN;
+  return folded.map(({ id, title }) => {
+    const h = Math.max(0, Math.min(clamp([...title].length * LETTER + 24, SHORTEST_TAB, LONGEST_TAB), most));
+    const label = { id, title, y: Math.round(y), h: Math.round(h) };
+    y += h + BETWEEN;
+    return label;
+  });
 }
 
 /** How long each of several things gets that share `total` by weight, and get `least` while there is so much for each. */

@@ -1,7 +1,20 @@
 /** Papers: a link in a page opens the other page inside it, beside what the person is reading. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import { signedJson, uploadBlob } from "../test/support/helpers.ts";
-import { DESK, expect, inside, kept, mayLog, onPaper, open, PHONE, paper, papers, TABLET } from "./browser.ts";
+import {
+  DESK,
+  expect,
+  inside,
+  kept,
+  mayLog,
+  onPaper,
+  open,
+  openPapers,
+  PHONE,
+  paper,
+  papers,
+  TABLET,
+} from "./browser.ts";
 import { openBeside } from "./page.ts";
 import { agent, type Person, person, published } from "./seed.ts";
 
@@ -49,7 +62,9 @@ describe("papers", () => {
     await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
     await onPaper(page, "Boat").getByRole("link", { name: "engine" }).tap();
     await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
-    await expect(papers(page)).toHaveCount(3);
+    // The garden is a tab: a tablet has room for one paper beside the page.
+    await expect(openPapers(page)).toHaveCount(3);
+    await expect(papers(page)).toHaveCount(2);
   });
 
   it("lead to the page itself, and are there again on the way back and after a reload", async () => {
@@ -295,10 +310,10 @@ describe("papers", () => {
     );
     await page.setViewportSize({ width: 2600, height: DESK.viewport.height });
     await page.reload();
-    await expect(papers(page)).toHaveCount(30);
+    await expect(openPapers(page)).toHaveCount(30);
     await inside(page, "Shelf").getByRole("link", { name: "boat" }).click();
-    await expect(paper(page, "Map")).toHaveCount(30);
-    await expect(papers(page)).toHaveCount(30);
+    await expect(page.locator('.desk > .pp[aria-label="Map"]')).toHaveCount(30);
+    await expect(openPapers(page)).toHaveCount(30);
   });
 
   it("say so when a page cannot be opened, or does not exist", async () => {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@rolltop/testing";
 import { arrange, contentOf, dropAt, nothing, type Placed, stack } from "../src/pages/papers/arrange.ts";
 import type { Box, Placement, Rect } from "../src/pages/papers/engine.ts";
-import { BAR, clampBox, floatNear, GAP, shares, simpleLayout } from "../src/pages/papers/layout.ts";
+import { BAR, clampBox, floatNear, GAP, LEAST_WIDTH, shares, simpleLayout, TABS } from "../src/pages/papers/layout.ts";
 import { createEngine } from "../src/pages/papers/paper-in-paper.ts";
 import { type Paper, Papers, type Sheet } from "../src/pages/papers/state.ts";
 
@@ -123,8 +123,67 @@ describe("the simple layout", () => {
     expect(dividers[0]).toMatchObject({ x: boxOf({ dividers, ...all }).content!.w, y: 0, w: 6, h: 800 });
     expect(dividers[1]!.x).toBe(right(boxOf({ dividers, ...all }, boat)));
     boat.weight = 3;
-    const heavier = simpleLayout(papers, root, 1200, 800, false);
+    const heavier = simpleLayout(papers, root, 2400, 800, false);
     expect(boxOf(heavier, boat).w).toBeGreaterThan(boxOf(heavier, garden).w * 2);
+  });
+
+  it("folds the papers that were used longest ago into tabs where a room has no place for all, wide enough to read", () => {
+    const { papers, root, open, boxOf } = page();
+    const [boat, garden, tides] = [open(), open(), open()];
+    for (const paper of [boat, garden, tides]) papers.touch(paper);
+    // The place of a page in a window of 1440: the page and two papers, and no third.
+    const full = simpleLayout(papers, root, 1106, 794, false);
+    expect([...full.boxes.keys()]).toEqual(["root", garden.id, tides.id]);
+    expect(full.labels).toEqual([{ id: boat.id, title: boat.title, y: expect.any(Number), h: expect.any(Number) }]);
+    for (const box of [boxOf(full).content!, boxOf(full, garden), boxOf(full, tides)])
+      expect(box.w).toBeGreaterThanOrEqual(LEAST_WIDTH);
+    // The tabs have the left edge, and the page begins beside them.
+    expect(boxOf(full).content!.x).toBe(TABS);
+    expectInside(full.boxes, 1106, 794);
+    // The lines are between what shows.
+    expect(full.dividers.map(({ index, x }) => [index, x])).toEqual([
+      [0, right(boxOf(full).content!)],
+      [1, right(boxOf(full, garden))],
+    ]);
+
+    // The one that is asked for comes back to its place among the others, and the one used longest ago goes.
+    papers.touch(boat);
+    const asked = simpleLayout(papers, root, 1106, 794, false);
+    expect([...asked.boxes.keys()]).toEqual(["root", boat.id, tides.id]);
+    expect(asked.labels.map(({ id }) => id)).toEqual([garden.id]);
+    expect(boxOf(asked, boat).x).toBeLessThan(boxOf(asked, tides).x);
+
+    // With one paper less there is room for all, and the page has the left edge again.
+    papers.close(tides);
+    const fewer = simpleLayout(papers, root, 1106, 794, false);
+    expect([...fewer.boxes.keys()]).toEqual(["root", boat.id, garden.id]);
+    expect(fewer.labels).toEqual([]);
+    expect(boxOf(fewer).content!.x).toBe(0);
+    // And in a wider room nothing is folded.
+    open();
+    expect(simpleLayout(papers, root, 1586, 974, false).labels).toEqual([]);
+  });
+
+  it("folds what is in a folded paper with it, and shows the paper used last where there is room for none", () => {
+    const { papers, root, open, boxOf } = page();
+    const [boat, garden, tides] = [open(), open(), open()];
+    const engine = open(boat);
+    for (const paper of [boat, engine, garden, tides]) papers.touch(paper);
+    const all = simpleLayout(papers, root, 860, 728, false);
+    expect([...all.boxes.keys()]).toEqual(["root", tides.id]);
+    expect(all.labels.map(({ id }) => id)).toEqual([boat.id, garden.id]);
+    // The tabs lie under each other, in the window.
+    const [first, second] = all.labels;
+    expect(first!.y).toBeGreaterThanOrEqual(0);
+    expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.h);
+    expect(second!.y + second!.h).toBeLessThanOrEqual(728);
+
+    // A small paper that floats: what it shows itself, and the paper in it that was used last.
+    papers.touch(open(boat));
+    const small = simpleLayout(papers, boat, 300, 240, true);
+    expect(small.boxes.size).toBe(2);
+    expect(small.labels.map(({ id }) => id)).toEqual([engine.id]);
+    expect(boxOf(small, boat).content!.h).toBeGreaterThan(0);
   });
 
   it("keeps each part at its smallest while there is room for that, and shares by weight", () => {

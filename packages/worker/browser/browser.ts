@@ -135,6 +135,8 @@ export const papers = (page: Page): Locator => page.getByRole("main").getByRole(
 export const paper = (page: Page, title: string): Locator =>
   page.getByRole("main").getByRole("region", { name: title });
 export const onPaper = (page: Page, title: string): FrameLocator => paper(page, title).frameLocator("iframe");
+/** All that are open: also the papers that are folded away where there is no room for them, which nobody sees. */
+export const openPapers = (page: Page): Locator => page.locator(".desk > .pp");
 
 /** What the site has kept in the browser, such as the papers that are open: it does that a moment after each change. */
 export const kept = (page: Page): Promise<string> => page.evaluate(() => Object.values(localStorage).join());

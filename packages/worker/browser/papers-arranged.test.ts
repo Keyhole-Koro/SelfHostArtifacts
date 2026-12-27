@@ -11,12 +11,14 @@ let mika: Person;
 let boat: string;
 let garden: string;
 let map: string;
+let chart: string;
 beforeAll(async () => {
   mika = await person("Mika", "root");
   const engine = await published("Engine", "It needs oil.", more);
   boat = await published("Boat", `Red, with an [engine](${engine}).`, more);
   garden = await published("Garden", "Beans and tomatoes.", more);
   map = await published("Map", `The [boat](${boat}) and the [garden](${garden}).`, more);
+  chart = await published("Chart", `The [boat](${boat}), the [garden](${garden}) and the [engine](${engine}).`, more);
 });
 
 const place = async (page: Page, title: string) => (await paper(page, title).boundingBox())!;
@@ -49,10 +51,12 @@ const PAPER_IN_PAPER = "Paper in paper";
 
 /** So far from the left edge of the window is the left side of the page, on the widest of the screens. */
 const LEFT = 340;
+/** A window in which the page and two papers have room to spare: each can be made narrower, and still be read. */
+const WIDE = { viewport: { width: 1920, height: 900 } };
 
 describe("papers", () => {
   it("are moved by their bar, and share the room as the line between them is dragged", async () => {
-    const page = await open(map, mika);
+    const page = await open(map, mika, WIDE);
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
     await inside(page, "Map").getByRole("link", { name: "garden" }).click();
     await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
@@ -69,6 +73,7 @@ describe("papers", () => {
     };
     await carryToTheLeft();
     await page.keyboard.press("Escape"); // it stays where it was
+    await expect(page.getByText("Moves here")).toBeHidden(); // the key comes by way of the paper, which has the keys
     await page.mouse.up();
     expect((await place(page, "Garden")).x).toBeGreaterThan(boatAt.x);
     await carryToTheLeft();
@@ -156,7 +161,7 @@ describe("papers", () => {
   });
 
   it("are as they were when the page is opened again", async () => {
-    const page = await open(map, mika);
+    const page = await open(map, mika, WIDE);
     await inside(page, "Map").getByRole("link", { name: "garden" }).click();
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
     await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
@@ -258,6 +263,61 @@ describe("papers", () => {
     await page.mouse.up();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect.poll(async () => (await place(page, "Boat")).x).toBeGreaterThan(boatAt.x);
+  });
+
+  it("become tabs, the one used longest ago first, when there is no room to read one more beside the page", async () => {
+    const page = await open(chart, mika);
+    const widths = () =>
+      page
+        .locator(".desk")
+        .evaluate((desk) =>
+          [...desk.querySelectorAll<HTMLElement>(":scope > iframe, .pp:not(.pp-away)")].map(
+            (one) => one.getBoundingClientRect().width,
+          ),
+        );
+    const tab = (title: string) => page.getByRole("main").getByRole("button", { name: title, exact: true });
+    for (const link of ["boat", "garden"]) await inside(page, "Chart").getByRole("link", { name: link }).click();
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
+    await onPaper(page, "Boat")
+      .locator("body")
+      .evaluate((body) => body.insertAdjacentHTML("beforeend", "<input>"));
+    await onPaper(page, "Boat").locator("input").fill("Oars");
+    await paper(page, "Garden").getByText("Garden", { exact: true }).click();
+
+    // A third one: the page and two papers stay wide enough to read, and the first paper is a tab at the edge.
+    await inside(page, "Chart").getByRole("link", { name: "engine" }).click();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    await expect(paper(page, "Boat")).toBeHidden();
+    await expect(tab("Boat")).toBeVisible();
+    // (A paper lies a little inside its part of the room.)
+    expect(await widths()).toHaveLength(3);
+    for (const width of await widths()) expect(width).toBeGreaterThanOrEqual(340 - 12);
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+
+    // The tab brings it back as it was, with a key too, and the keys are in it. Then the next one is a tab.
+    await tab("Boat").focus();
+    await page.keyboard.press("Enter");
+    await expect(onPaper(page, "Boat").locator("input")).toHaveValue("Oars");
+    await expect(paper(page, "Garden")).toBeHidden();
+    await expect(tab("Garden")).toBeVisible();
+    await expect(tab("Boat")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".pp")?.ariaLabel)).toBe("Boat");
+    // Escape closes the paper that has the keys, and there is room for all again.
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "Boat")).toHaveCount(0);
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+    await expect(tab("Garden")).toBeHidden();
+    expect((await inside(page, "Chart").locator("body").boundingBox())!.x).toBeLessThan(LEFT);
+
+    // In a narrower window there is room for one beside the page, and in a still narrower one for none.
+    await page.setViewportSize({ width: 1194, height: 834 });
+    await expect(tab("Garden")).toBeVisible();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    for (const width of await widths()) expect(width).toBeGreaterThanOrEqual(340 - 12);
+    await page.setViewportSize({ width: 1000, height: 834 });
+    await expect(tab("Garden")).toBeHidden();
+    await expect.poll(async () => (await place(page, "Engine")).width).toBeGreaterThan(600);
   });
 
   it("find room again when a tablet is turned", async () => {

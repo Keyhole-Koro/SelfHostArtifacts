@@ -62,6 +62,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   does the latest after it.
 - A link to another place of a page that is open as a paper already, or to another page of the same PDF, leads there
   in that paper. It no longer opens the page a second time.
+- Papers beside a page stay wide enough to read (340 px at least). Each further paper used to make all of them
+  narrower, down to 200 px. Now the ones that were used longest ago fold into tabs at the left edge when there is no
+  room for one more, and a tab brings its paper back. A window under 718 px shows one thing at a time (it was 560 px).
 - A page that the search has found opens at the words that were looked for, and shows them for a moment. It opened at
   its top. The excerpt under a hit shows those words where the text says them, and no longer the words around the
   address of a link that happens to have them.

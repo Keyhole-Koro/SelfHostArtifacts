@@ -11,6 +11,7 @@ import { find, giveKeys, make } from "../../ui/dom.browser.ts";
 import type { Stage } from "../script/stage.browser.ts";
 import { type Arrangement, arrange, contentOf, type Drop, dropAt, nothing, type Placed, stack } from "./arrange.ts";
 import type { Rect } from "./engine.ts";
+import { GAP, LEAST_WIDTH, TABS } from "./layout.ts";
 import { isPaper, type Paper, Papers, type Sheet } from "./state.ts";
 
 /** What the document has for a paper. */
@@ -25,8 +26,11 @@ interface View {
   over: AbortController;
 }
 
-/** So wide a desk has to be for two things that lie beside each other. */
-const ROOM = 560;
+/**
+ * So wide a desk has to be for two things that lie beside each other, each wide enough to be read, and for the tabs of
+ * the papers that are folded away then.
+ */
+const ROOM = 2 * LEAST_WIDTH + GAP + TABS;
 
 export class Desk {
   readonly stage: Stage;

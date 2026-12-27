@@ -36,8 +36,11 @@ export function dragPapers(desk: Desk): void {
     const paper = desk.paperOf(clicked);
     if (!clicked || !paper) return;
     if (clicked.closest(".pp-close")) close(desk, paper);
-    else if (clicked.closest(".pp-tab")) reveal(desk, paper);
-    else if (clicked.closest(".pp-float")) {
+    else if (clicked.closest(".pp-tab")) {
+      reveal(desk, paper);
+      // The tab is gone, and the keys with it: they are for the paper that it has brought back.
+      desk.focusOn(paper);
+    } else if (clicked.closest(".pp-float")) {
       (papers.isFloating(paper) ? putBack : float)(desk, paper);
       // The button is gone, and the other one is in its place. Whoever pressed it with a key is at that one now, and
       // takes it back with the same key. After a press with the pointer, the keys are for the paper.
@@ -121,7 +124,9 @@ function dragLine(desk: Desk, press: PointerEvent, line: HTMLElement): void {
   const sheet = papers.get(parent);
   const placed = sheet && desk.placeOf(sheet);
   if (!placed) return;
-  const [one, two] = papers.partsOf(sheet).slice(Number(index));
+  // The line counts what shows: a paper that is folded away has no place between two others.
+  const shown = papers.partsOf(sheet).filter((part) => !isPaper(part) || desk.placeOf(part));
+  const [one, two] = shown.slice(Number(index));
   const boxOf = (part: Part | undefined) => (isPaper(part) ? desk.placeOf(part)?.box : contentOf(placed));
   const [first, second] = [boxOf(one), boxOf(two)];
   if (!one || !two || !first || !second) return;
