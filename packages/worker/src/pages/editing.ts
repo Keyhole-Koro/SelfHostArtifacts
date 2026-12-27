@@ -22,7 +22,7 @@ import { mergeFiles, mergeFilled, mergeMarkdown, refuseMarks } from "./merging.t
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { entriesOfOthers } from "./sets.ts";
-import { getPage, getVersion, type NewVersion, type PageRecord, savedBy, type VersionRow } from "./store.ts";
+import { getPage, getVersion, type NewVersion, type PageRecord, savedByWhom, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
 
 /**
@@ -208,7 +208,7 @@ export async function saveEdit(work: Work, edited: Edited, save: Save): Promise<
   if (!isMarkdown && save.files) return saveFiles(work, edited, save, save.files);
   if (save.markdown === undefined && !save.files) return saveTitle(work, edited, save);
   // The page became HTML after it was opened, or Markdown: it has no place for what was written.
-  throw conflict(work, page.current_version, { by: await savedBy(work.db, page.id, page.current_version) });
+  throw conflict(work, page.current_version, await savedByWhom(work, version));
 }
 
 /** Nothing but the title was written, so the page keeps what is in it by now, whoever that is from. */

@@ -107,6 +107,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Whoever goes elsewhere while a save is on its way is told there how it went ("Saving “Boat”…", then "“Boat” is
     saved."), and nothing claims afterwards that there is something unsaved to go on with. If it could not be saved, what
     was written is kept, with a button to go on writing.
+  - Whoever has the same page open in two tabs, or on two devices, is not set against their own name when both have
+    changed the same lines ("You changed the same place in version 2, in another tab or on another device", and the
+    choices are "This tab", "Version 2" and "Both"), and hears of the other save as soon as they look at the tab again.
   - Cancel in a page that was begun a moment ago and never saved moves it to the trash again, and says so, with Undo.
     Whoever only goes elsewhere is told that the page stays, with a button to move it to the trash. From then on, and
     for whoever comes back to it later, Cancel is the plain Cancel: the page stays.

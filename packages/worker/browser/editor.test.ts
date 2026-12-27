@@ -5,7 +5,7 @@ import { comeBack, DESK, expect, hold, inside, kept, mayLog, open, PHONE, TABLET
 import { problems } from "./checks.ts";
 import { strip, textOf } from "./page.ts";
 import { said } from "./project.ts";
-import { type Person, person, published, stored } from "./seed.ts";
+import { elsewhere, type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -769,6 +769,33 @@ describe("writing together with others", () => {
     await save(his);
     await expect(inside(his, "Plan").getByText("Sail on Monday. At noon.")).toBeVisible();
     expect(await stored(plan)).toBe("Sail on Monday. At noon.\n\n- bread and fish\n- bread and salt\n");
+  });
+});
+
+describe("the same person in two tabs, or on two devices,", () => {
+  it("is told of their own save as soon as they look at the other one again, and is not set against their own name", async () => {
+    mayLog(/409/);
+    const plan = await published("Plan", "Sail on Monday.\n");
+    const [here, there] = [await edit(plan), await edit(plan, await elsewhere(mika))];
+    await writeBehind(there, "Sail on Monday.", " At noon.");
+    await save(there);
+    await expect(there).toHaveURL(plan);
+    await comeBack(here);
+    // At once, and not with the next time that the editor asks by itself.
+    const newer = "Version 2 was saved meanwhile. Your changes are put into it when you save.";
+    await expect(strip(here)).toHaveText(newer, { timeout: 3000 });
+    await writeBehind(here, "Sail on Monday.", " At night.");
+    await save(here);
+    const sides = here.locator(".sides");
+    await expect(sides.locator("p").first()).toHaveText(
+      "You changed the same place in version 2, in another tab or on another device. Choose what stays.",
+    );
+    await expect(sides.getByRole("button")).toHaveText(["This tab", "Version 2", "Both", "Go on with this"]);
+    await expect(sides.locator(".side small")).toHaveText(["This tab", "Version 2"]);
+    await expect(sides).not.toContainText("Mika");
+    await sides.getByRole("button", { name: "This tab" }).click();
+    await sides.getByRole("button", { name: "Go on with this" }).click();
+    await expect(textOf(here)).toHaveText("Sail on Monday. At night.");
   });
 });
 

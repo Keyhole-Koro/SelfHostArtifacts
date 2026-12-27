@@ -60,6 +60,8 @@ export interface Saved {
 export interface Clash {
   current_version: number;
   by: string;
+  /** The reader has saved that version themselves, in another tab or on another device. */
+  yours?: boolean;
   conflicts?: number;
   [more: string]: unknown;
 }
@@ -158,7 +160,8 @@ export class Editor {
     // Before the frame's script takes it for a link like any other.
     document.addEventListener("click", (event) => this.#clicked(event), { signal, capture: true });
     document.addEventListener("keydown", (event) => this.#pressed(event), { signal });
-    document.addEventListener("visibilitychange", () => document.hidden && this.#keep(), { signal });
+    // Whoever looks at it again hears at once what was saved meanwhile, also by themselves in another tab.
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.#keep() : this.#beat()), { signal });
     addEventListener("pagehide", () => this.#left(), { signal });
     addEventListener("pageshow", (event) => event.persisted && this.#beat(), { signal });
   }

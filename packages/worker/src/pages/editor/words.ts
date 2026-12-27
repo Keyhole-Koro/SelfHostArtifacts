@@ -145,6 +145,11 @@ export const EDIT_WORDS = inLanguages({
       `${by || "Someone"} changed ${n === 1 ? "the same place" : `the same ${n} places`} in version ${v}. Choose what stays.`,
     mine: "Yours",
     theirs: (by: string) => by || "Theirs",
+    // The other version is the reader's own
+    ownClash: (n: number, v: number) =>
+      `You changed ${n === 1 ? "the same place" : `the same ${n} places`} in version ${v}, in another tab or on another device. Choose what stays.`,
+    here: "This tab",
+    versionThere: (v: number) => `Version ${v}`,
     both: "Both",
     none: "Deleted",
     take: "Go on with this",
@@ -295,6 +300,10 @@ export const EDIT_WORDS = inLanguages({
       `${by || "だれか"}が第${v}版で、同じ所を${n === 1 ? "" : `${n}か所`}変えています。残すほうを選んでください。`,
     mine: "自分",
     theirs: (by) => by || "相手",
+    ownClash: (n, v) =>
+      `第${v}版で、あなたが別のタブか端末から、同じ所を${n === 1 ? "" : `${n}か所`}変えています。残すほうを選んでください。`,
+    here: "このタブ",
+    versionThere: (v) => `第${v}版`,
     both: "両方",
     none: "削除",
     take: "これで続ける",
