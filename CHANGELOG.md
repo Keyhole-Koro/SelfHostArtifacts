@@ -41,9 +41,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **All screens are new**, for a phone, a tablet and a desk, in light and dark, and in English and Japanese. Going from
   one to another keeps your place, and what you typed.
 - **Back takes one step out of what you stepped into.** What opens beside a screen (the comments, details and versions
-  of a page, an issue beside a list) is one step, however often you look and whatever you look at. Closing it, saving and
-  cancelling lead back to the step before, so that Back never opens again what you have closed, and never shows the same
-  screen twice.
+  of a page, an issue beside a list) is one step, however often you look and whatever you look at. Closing it, the button
+  Save and Cancel lead back to the step before, so that Back never opens again what you have closed, and never shows the
+  same screen twice. (Ctrl+S in the editor of a page saves and stays there.)
 - **A press is answered at once, where you pressed.** What you press looks pressed until its screen is there, also on a
   slow line. Pressing it again does not ask for the screen anew. A page whose text is late says "Loading…" in its place.
   The state of an issue shows what you chose at once, and a second choice made meanwhile is sent after the first.
