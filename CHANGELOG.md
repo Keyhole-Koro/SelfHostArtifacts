@@ -62,6 +62,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   does the latest after it. A page of several files opens at the file that you were in when you come back to it or
   reload, not at its first one. (What you did inside a page, such as what you typed into its fields, is not kept: a
   page has no place of its own to keep it.)
+  - Back from another file of a page to its text in Markdown leaves the fields of that text ready to be filled in. The
+    line "The page was opened again here. Reload to go on filling it in." came. Only that text, which the site itself
+    draws, has its fields saved in your name: no other file of the page can, wherever the screen opens.
 - A link to another place of a page that is open as a paper already, or to another page of the same PDF, leads there
   in that paper. It no longer opens the page a second time.
 - Papers beside a page stay wide enough to read (340 px at least). Each further paper used to make all of them

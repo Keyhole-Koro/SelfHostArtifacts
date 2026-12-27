@@ -306,6 +306,9 @@ function sayWithCopy(words: string, written: string): void {
 export function fillIn(stage: Stage): void {
   stage.when("opened", () => {
     stage.strip.say("filling");
-    if (stage.about.canFill) fillings.add(new Filling(stage, stage.open));
+    // Only the text that the site itself draws holds the line, and it is the first in a frame that is opened at it.
+    // Opened at another file of the page, the frame has nobody whose word is saved (place.browser.ts opens it anew
+    // on the way to the text).
+    if (stage.about.canFill && stage.file === undefined) fillings.add(new Filling(stage, stage.open));
   });
 }

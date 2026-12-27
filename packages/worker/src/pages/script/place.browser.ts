@@ -64,10 +64,20 @@ export function keepPlace(stage: Stage): void {
   let isFirst = false;
   /** How many files have been in the frame since it was opened. */
   let files = 0;
+  /**
+   * The screen leads the frame to the file of the step that it is at. A page that is filled in gets a new frame for
+   * that: what its text says is saved in the reader's name, so the text is always the first in its frame, and no other
+   * file of the page is ever put into a frame that still waits for the text to speak (filling.browser.ts).
+   */
+  const lead = () => {
+    const { base, entry, frame } = stage.open;
+    if (stage.about.canFill) void stage.showLatest();
+    else frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
+  };
   stage.when("opened", () => {
     isFirst = true;
     files = 0;
-    const { frame, entry, over } = stage.open;
+    const { frame, over } = stage.open;
     // The file that the reader was in may be in the page no longer, as in a newer version of it: then nothing says
     // that it is there, and the page opens as it does for whoever comes to it.
     let isThere = stage.file === undefined;
@@ -77,7 +87,7 @@ export function keepPlace(stage: Stage): void {
       isThere = true;
       stage.file = file = undefined;
       note();
-      frame.contentWindow?.location.replace(entry + stage.hash);
+      lead();
     };
     frame.addEventListener("load", () => setTimeout(giveUp, SAYS_SO_WITHIN), { once: true, signal: over });
   });
@@ -145,8 +155,7 @@ export function keepPlace(stage: Stage): void {
       stage.spot = spot = kept().spot;
       stage.hash = isOurs(location.hash) ? "" : location.hash;
       [isFirst, files] = [true, 0];
-      const { base, entry, frame } = stage.open;
-      frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
+      lead();
     },
     { signal: stage.over },
   );
