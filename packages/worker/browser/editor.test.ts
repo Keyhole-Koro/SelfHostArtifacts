@@ -696,6 +696,25 @@ describe("a page that was just begun", () => {
     await expect(said(page)).toContainText("“Nothing in it” was never saved: it is in the trash.");
   });
 
+  it("says that it is in the trash to whoever goes forward to it again after Cancel, and comes back from there", async () => {
+    await published("Guide", "Start here.\n", { project: "Harbor" });
+    const page = await open("/p/Harbor/pages", mika);
+    await page.getByRole("main").getByRole("link", { name: "New page" }).click();
+    await page.getByLabel("Title").fill("Given up");
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Given up” was never saved: it is in the trash.");
+    mayLog(/Failed to load resource/); // the address of a page in the trash is that of nothing (404)
+    for (let step = 0; step < 3 && !/\/a\/\w+/.test(page.url()); step++) await page.goForward();
+    const centre = page.getByRole("main");
+    await expect(centre.getByRole("heading", { name: "“Given up” is in the trash" })).toBeVisible();
+    await centre.getByRole("button", { name: "Bring it back" }).click();
+    await expect(inside(page, "Given up").getByRole("heading", { name: "Given up" })).toBeVisible();
+    await expect(page).toHaveURL(/\/a\/\w+$/);
+  });
+
   it("stays for whoever goes elsewhere without a word in it, which is said with the way to take it away", async () => {
     const page = await beginPage("Later");
     await page.getByRole("link", { name: "Pages" }).first().click();

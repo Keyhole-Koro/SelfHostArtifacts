@@ -41,6 +41,7 @@ import { codeEditor } from "./edit-code.ts";
 import type { Again, Writing } from "./edit-parts.ts";
 import { textEditor } from "./edit-text.ts";
 import { pageFrame } from "./page-frame.ts";
+import { trashedHere, trashedScreen } from "./page-trashed.ts";
 import { stepsAbove } from "./page-view.ts";
 
 export const EDIT_SCRIPT = asset("edit.js", editScript);
@@ -49,7 +50,17 @@ export const CODE_SCRIPT = asset("code.js", codeScript);
 export const editScreen = new Hono<AppEnv>();
 editScreen.onError(inTheirWords(PAGE_REFUSED));
 
-editScreen.get("/a/:id/edit", passkeyed, (c) => editing(c, c.req.param("id"), c.req.query("file")));
+editScreen.get("/a/:id/edit", passkeyed, async (c) => {
+  try {
+    return await editing(c, c.req.param("id"), c.req.query("file"));
+  } catch (error) {
+    // Forward leads here after Cancel in a page that was just begun, and Back after the page was deleted: whoever can
+    // bring it back reads that it is in the trash, as at the address of the page itself.
+    const trashed = error instanceof Refusal && error.status === 404 && (await trashedHere(c));
+    if (!trashed) throw error;
+    return trashedScreen(c, trashed);
+  }
+});
 
 /** `file`: one of a page in HTML, if it is not the first one. */
 async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Again): Promise<Response> {

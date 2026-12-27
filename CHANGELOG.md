@@ -85,7 +85,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
   cut at the lower edge.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
-  deleting a page leads there.
+  deleting a page leads there, and Forward after Cancel in a page that was just begun.
 - In the left list of a project, the page that is open is told apart from the row that the pointer is on: it has
   heavier letters and the darker ground, by day and by night. The two looked the same, and in the dark the row under
   the pointer was the stronger one. The same holds for what is picked there (a state, a label).
