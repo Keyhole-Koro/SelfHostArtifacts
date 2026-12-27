@@ -9,6 +9,7 @@
 //   pnpm test --browser          the tests in packages/*/browser instead, which use the site in Chromium
 //   pnpm test --browser --webkit the same in WebKit, the engine of Safari, in Playwright's container (Docker or Podman)
 //   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
+//   pnpm test --part=1/3         one of three parts of any of these, to run them on three computers
 //
 // Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, --test-only for the tests
 // that are marked with it.only, …
@@ -22,6 +23,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -40,7 +42,9 @@ const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--webkit", "--runtim
 
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const [watch, coverage, browser, webkit, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
-const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
+const PART = "--part=";
+const part = args.find((arg) => arg.startsWith(PART))?.slice(PART.length);
+const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg) && !arg.startsWith(PART));
 // ./test/issues.test.ts and /home/me/rolltop/packages/… are paths, anything else is part of one. pnpm goes to the folder of
 // the package before it starts us, and says in INIT_CWD where it was called.
 const words = args
@@ -48,6 +52,21 @@ const words = args
   .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(process.env.INIT_CWD ?? "", arg)) : arg));
 /** The run that is under way. */
 let child;
+
+/** Those of the files that are in the part to run: the longest first, each to the part that has the least so far. */
+function filesOfPart(all) {
+  const [, which, of] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(part)?.map(Number) ?? [];
+  if (!(which <= of)) throw new Error(`Not a part: ${PART}${part}. The first of three is ${PART}1/3`);
+  if (of > all.length) throw new Error(`There are only ${all.length} test files, too few for ${of} parts.`);
+  const parts = Array.from({ length: of }, () => ({ size: 0, files: new Set() }));
+  const sized = all.map((file) => ({ file, size: statSync(join(ROOT, file)).size }));
+  for (const { file, size } of sized.sort((a, b) => b.size - a.size || (a.file < b.file ? -1 : 1))) {
+    const least = parts.reduce((least, one) => (one.size < least.size ? one : least));
+    least.files.add(file);
+    least.size += size;
+  }
+  return parts[which - 1].files;
+}
 
 /** The test files to run, as paths from the root, by the folder of their package. */
 function chosenFiles() {
@@ -72,6 +91,13 @@ function chosenFiles() {
         'The name of a test goes behind a =, like the value of any option: --test-name-pattern="closes an issue"',
     );
   if (all.length === 0) throw new Error("There are no such tests in this folder.");
+  if (part === undefined) return chosen;
+  const ours = filesOfPart(all);
+  for (const [home, files] of chosen) {
+    const some = files.filter((file) => ours.has(file));
+    if (some.length) chosen.set(home, some);
+    else chosen.delete(home);
+  }
   return chosen;
 }
 

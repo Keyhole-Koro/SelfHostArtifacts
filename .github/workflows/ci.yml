@@ -71,9 +71,14 @@ jobs:
       - *install
       - run: pnpm test:runtime
 
+  # The site in a browser takes the longest by far, so three machines share it.
   chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - *checkout
       - *pnpm
@@ -81,14 +86,18 @@ jobs:
       - *install
       # Not cached: that takes as long as the download.
       - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm test:browser
+      - run: pnpm test:browser --part=${{ matrix.part }}/3
 
   webkit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - *checkout
       - *pnpm
       - *node
       - *install
-      - run: pnpm test:browser --webkit
+      - run: pnpm test:browser --webkit --part=${{ matrix.part }}/3
