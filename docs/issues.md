@@ -64,6 +64,9 @@ rolltop issue deck https://deck.example.com                        # where your 
   others count.
 - A computer has at most 40 conversations on issues. One of which nothing was heard for 13 hours is marked `stale`, and
   after 7 days it is gone. Taking a computer away in Settings takes its conversations away.
+- `rolltop issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the
+  computer you choose. Settings → Computers shows the address of each computer's Deck, and takes it off. Only you see
+  these, and the way into a conversation; people you invited see the computer, the agent and the branch.
 - `rolltop issue pulse --json` has a value `w` beside `v`: it changes when a conversation on an issue begins, ends or
   changes, and `v` does not. `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each
   issue under `work`.
