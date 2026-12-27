@@ -17,8 +17,11 @@ export default async function together(open) {
     { "index.html": "<title>Crane</title>" },
     { project: "Harbor", parent: page },
   );
-  const say = async (who, form, id = page) =>
-    /#c-(\w+)/.exec((await who.post(`/a/${id}/comments`, form)).headers.get("location"))?.[1];
+  // The answer leads to the comment: to its line, or since 1.0 to its card, where it begins a thread at a passage.
+  const say = async (who, form, id = page) => {
+    const to = (await who.post(`/a/${id}/comments`, form)).headers.get("location");
+    return (/#c-(\w+)/.exec(to) ?? /[?&]thread=(\w+)/.exec(to))?.[1];
+  };
   const agent = async (body, id = page) =>
     (await laptop.send("POST", `/api/v1/artifacts/${id}/comments`, body)).json?.id;
 
