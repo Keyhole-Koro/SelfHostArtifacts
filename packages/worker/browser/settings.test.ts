@@ -62,11 +62,19 @@ describe("the settings of the site", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();
     await page.getByRole("link", { name: "Back to the people" }).click();
-    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await expect(line(page, "Invite link")).toContainText("Not used yet");
+    // A second one is cancelled alone, by the button in its line: the first one still works.
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await expect(line(page, "Invite link")).toHaveCount(2);
+    await line(page, "Invite link").last().locator("summary").click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(said(page)).toHaveText("The link does not work any more");
+    await expect(line(page, "Invite link")).toHaveCount(1);
     const robin = await open(new URL(link!).pathname);
     await expect(robin.getByRole("textbox", { name: "Your name" })).toBeVisible();
     await sure(page, "Cancel", "");
-    await expect(line(page, "1 invite link")).toHaveCount(0);
+    await expect(line(page, "Invite link")).toHaveCount(0);
   });
 
   it("show a new invite link again when its screen is loaded anew, or come back to", async () => {
@@ -78,7 +86,7 @@ describe("the settings of the site", () => {
     await page.reload();
     await expect(shown).toHaveText(link!);
     await page.goBack();
-    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await expect(line(page, "Invite link")).toContainText("Not used yet");
     await page.goForward();
     await expect(shown).toHaveText(link!);
     // Another browser of the owner has the address, and not the link.
@@ -88,7 +96,7 @@ describe("the settings of the site", () => {
     // When it is cancelled, its screen says so, and makes the next one.
     await page.getByRole("link", { name: "Back to the people" }).click();
     await sure(page, "Cancel", "");
-    await expect(said(page)).toHaveText("The links do not work any more");
+    await expect(said(page)).toHaveText("The link does not work any more");
     await page.goBack();
     await expect(page.getByText(/^This link cannot be shown any more/)).toBeVisible();
     await page.getByRole("button", { name: "Create an invite link" }).click();

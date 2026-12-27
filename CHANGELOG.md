@@ -214,6 +214,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   Before, the screen became "Nothing here" and the invite link could not be seen again.
 - The screen with the QR code says by itself that the code is over, once a phone has read it or its two minutes are up.
   Before, it went on showing a code that did nothing until the screen was loaded anew.
+- Settings, People: each invite link that nobody has used has a line of its own, which says until when it works, and
+  its own Cancel. Before, one button cancelled all of them at once.
 - After making a public link, a new one, or an invite link, the keys are on Copy: Enter copies it. The line in a page's
   details in which you changed something (who sees it, the public link, moving) is still open when the screen is
   loaded anew.

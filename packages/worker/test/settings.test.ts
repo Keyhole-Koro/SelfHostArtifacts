@@ -81,18 +81,32 @@ describe("the settings", () => {
     expect(toast((await see(`/account?${did("constructor")}`)).html)).toBe("");
   });
 
-  it("show a new invite on a screen of its own, and cancel all that nobody has taken up", async () => {
-    const invites = async () => read((await see("/settings/people")).html, "centre");
-    expect(await invites()).not.toContain("invite link Not used yet");
+  it("show a new invite on a screen of its own, and cancel each one that nobody has taken up alone", async () => {
+    const people = async () => (await see("/settings/people")).html;
+    const cancels = (html: string) => [...html.matchAll(/action="(\/settings\/invites\/[0-9a-f]{64}\/revoke)"/g)];
+    expect(read(await people(), "centre")).not.toContain("Not used yet");
     const made = await browserPost("/settings/invites", owner.cookie, { csrf: owner.csrf });
     const { html } = await see(made.headers.get("location")!);
     expect([made.status, heading(html)]).toEqual([303, "Invite link"]);
-    expect(html).toMatch(new RegExp(`data-copy="${ORIGIN}/invite/[A-Za-z0-9_-]{40,}"`));
+    const [link] = new RegExp(`${ORIGIN}/invite/[A-Za-z0-9_-]{40,}`).exec(html)!;
+    expect(html).toContain(`data-copy="${link}"`);
+    // A second one, a day later: each has a line that says until when it works, and its own button.
+    await run(env.DB, sql`update invites set expires_at = ${new Date(Date.now() + 6 * 864e5).toISOString()}`);
     await send("/settings/invites");
-    expect(await invites()).toContain("2 invite links Not used yet");
-    const { to } = await send("/settings/invites/revoke");
-    expect(toast((await see(to)).html)).toBe("The links do not work any more");
-    expect(await invites()).not.toContain("Not used yet");
+    const both = await people();
+    expect(read(both, "centre").match(/Invite link Not used yet Until \w{3} \d+(, \d{4})? \d+:\d\d/g)).toHaveLength(2);
+    expect(cancels(both)).toHaveLength(2);
+    // The one that was made last goes, and the first one still works.
+    const { to } = await send(cancels(both)[1]![1]!);
+    expect(toast((await see(to)).html)).toBe("The link does not work any more");
+    expect(toast((await see(to, owner, JAPANESE)).html)).toBe("招待リンクを無効にしました");
+    expect(cancels(await people())).toEqual([cancels(both)[0]]);
+    expect((await see(new URL(link).pathname, guest)).status).toBe(200);
+    // Whoever presses the same button on a screen that is still open is told that it is gone already.
+    const late = await send(cancels(both)[1]![1]!);
+    expect([late.status, late.text]).toEqual([409, expect.stringContaining("was used or cancelled")]);
+    await send(cancels(both)[0]![1]!);
+    expect(read(await people(), "centre")).not.toContain("Not used yet");
   });
 });
 

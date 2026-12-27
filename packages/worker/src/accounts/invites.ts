@@ -5,7 +5,7 @@ import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import {
-  deleteUnusedInvites,
+  deleteUnusedInvite,
   type InviteRow,
   insertInvite,
   type NewPasskey,
@@ -39,9 +39,11 @@ export async function inviteViewer(work: Work, by: string): Promise<string> {
   return token;
 }
 
-export async function cancelInvites(work: Work): Promise<void> {
-  const count = await deleteUnusedInvites(work.db);
-  await audit(work, "invite.revoke_open", { type: "invite" }, { metadata: { count } });
+/** Cancels one invite that nobody has used: `id` is what the list of them calls it, the hash of its token. */
+export async function cancelInvite(work: Work, id: string): Promise<void> {
+  if (!(await deleteUnusedInvite(work.db, id)))
+    throw new Refusal(409, "invite_gone", "This invite link was used or cancelled meanwhile. Look at the list again.");
+  await audit(work, "invite.revoke", { type: "invite" });
 }
 
 /** The invite that a link leads to, while it works. */

@@ -229,10 +229,10 @@ export const PEOPLE_WORDS = inLanguages({
     removes: (name: string) =>
       `${name} cannot open this site any more, and computers that they connected are removed too. What they wrote stays.`,
     invite: "Create an invite link",
-    open: (n: number) => (n === 1 ? "1 invite link" : `${n} invite links`),
     openAre: "Not used yet",
+    until: "Until",
     cancel: "Cancel",
-    cancels: "Whoever has such a link cannot use it any more.",
+    cancels: "Whoever has this link cannot use it any more.",
     invited: "Invite link",
     sendIt: `Send it to one person: it works once, within ${INVITE_DAYS} days. It stays on this screen, in this browser, until it is used.`,
     notShown:
@@ -240,7 +240,7 @@ export const PEOPLE_WORDS = inLanguages({
     back: "Back to the people",
     did: {
       removed: (name: string) => `${name} was removed`,
-      cancelled: "The links do not work any more",
+      cancelled: "The link does not work any more",
     },
   },
   ja: {
@@ -253,10 +253,10 @@ export const PEOPLE_WORDS = inLanguages({
     remove: "外す",
     removes: (name: string) => `${name}はこのサイトを開けなくなり、つないだパソコンも外れます。書いたものは残ります。`,
     invite: "招待リンクを作る",
-    open: (n: number) => `招待リンク${n}件`,
     openAre: "まだ使われていません",
+    until: "期限",
     cancel: "無効にする",
-    cancels: "リンクを受け取った人も、もう使えなくなります。",
+    cancels: "このリンクを受け取った人も、もう使えなくなります。",
     invited: "招待リンク",
     sendIt: `招待する人に送ってください。${INVITE_DAYS}日以内に1人だけ使えます。使われるまで、このブラウザのこの画面でもう一度見られます。`,
     notShown:
@@ -316,6 +316,7 @@ export const ACCOUNT_REFUSED = inLanguages<Refused>({
     last_passkey: "最後の1つは外せません。先に別のパスキーを足してください。",
     invite_used: "この招待は、ほかの人が先に使いました。",
     invite_ended: "この招待リンクは、もう使えません。新しいリンクを送ってもらってください。",
+    invite_gone: "この招待リンクは、もう使われたか、無効になっています。一覧を見直してください。",
     bad_name: "名前は1〜64文字で入れてください。",
   },
 });

@@ -187,9 +187,9 @@ export async function insertInvite(db: D1Database, invite: NewInvite): Promise<v
 export const workingInvite = (db: D1Database, tokenHash: string, now: string): Promise<InviteRow | undefined> =>
   first(db, sql`select * from invites where token_hash = ${tokenHash} and ${works(now)}`);
 
-export async function countWorkingInvites(db: D1Database, now: string): Promise<number> {
-  return (await first<{ n: number }>(db, sql`select count(*) as n from invites where ${works(now)}`))!.n;
-}
+/** Those that somebody could still use, the one that ends first at the top: as they were made, where they last the same. */
+export const listWorkingInvites = (db: D1Database, now: string): Promise<InviteRow[]> =>
+  all(db, sql`select * from invites where ${works(now)} order by expires_at, token_hash`);
 
 /**
  * Uses an invite, and makes the user with their first passkey. False, and nobody is made, when it does not work now, or
@@ -213,8 +213,9 @@ export async function useInvite(
   return used > 0;
 }
 
-export const deleteUnusedInvites = (db: D1Database): Promise<number> =>
-  run(db, sql`delete from invites where used_at is null`);
+/** False when somebody has used it, or it is gone already. */
+export const deleteUnusedInvite = async (db: D1Database, tokenHash: string): Promise<boolean> =>
+  (await run(db, sql`delete from invites where token_hash = ${tokenHash} and used_at is null`)) > 0;
 
 export interface LoginLinkRow {
   token_hash: string;

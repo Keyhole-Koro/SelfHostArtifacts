@@ -56,7 +56,12 @@ describe("a new invite link", () => {
         env.DB.prepare("update invites set expires_at = ?")
           .bind(new Date(Date.now() - 1000).toISOString())
           .run(),
-      () => browserPost("/settings/invites/revoke", owner.cookie, { csrf: owner.csrf }),
+      async () => {
+        const [, cancel] = /action="(\/settings\/invites\/[0-9a-f]{64}\/revoke)"/.exec(
+          (await read("/settings/people", owner)).html,
+        )!;
+        await browserPost(cancel!, owner.cookie, { csrf: owner.csrf });
+      },
     ]) {
       const at = await made("/settings/invites", owner);
       expect((await read(at, owner)).html).toMatch(INVITE);
