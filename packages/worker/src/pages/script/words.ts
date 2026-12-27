@@ -27,20 +27,23 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     /** Somebody has changed the same lines. */
     clash: (n: number, by: string) =>
       `Not saved: ${by || "someone"} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
-    /** Somebody has filled in the same field, or `more` fields besides: the reader says which one stays. */
+    /**
+     * Somebody has filled in the same field, or `more` fields besides: the reader says which one stays. A field without
+     * words around it has no `label`.
+     */
     sameField: (by: string, label: string, theirs: string, more: number) =>
       more
-        ? `Not saved yet: ${by || "someone"} filled in “${label}” and ${more} other ${more > 1 ? "fields" : "field"} at the same time as you. They are marked in the page. Which ones stay?`
+        ? `Not saved yet: ${by || "someone"} filled in ${label ? `“${label}” and ${more} other ${more > 1 ? "fields" : "field"}` : `the same ${more + 1} fields`} at the same time as you. They are marked in the page. Which ones stay?`
         : theirs
-          ? `Not saved yet: ${by || "someone"} filled in “${label}” at the same time, with “${theirs}”. Which one stays?`
-          : `Not saved yet: ${by || "someone"} emptied “${label}” at the same time. Which one stays?`,
+          ? `Not saved yet: ${by || "someone"} filled in ${label ? `“${label}”` : "the same field"} at the same time, with “${theirs}”. Which one stays?`
+          : `Not saved yet: ${by || "someone"} emptied ${label ? `“${label}”` : "the same field"} at the same time. Which one stays?`,
     /** The reader has left the page without an answer to that. */
     leftAsked: (title: string, label: string, more: number) =>
-      `What you wrote for “${label}”${more ? ` and ${more} other ${more > 1 ? "fields" : "field"}` : ""} on “${title}” is not saved: someone else filled in the same at the same time.`,
+      `What you wrote ${label ? `for “${label}”${more ? ` and ${more} other ${more > 1 ? "fields" : "field"}` : ""}` : more ? `in ${more + 1} fields` : "in a field"} on “${title}” is not saved: someone else filled in the same at the same time.`,
     keepMine: "Keep mine",
     takeTheirs: (by: string) => (by ? `Take ${by}’s` : "Take theirs"),
     /** The reader has taken what the other one wrote, and has nothing else to save. */
-    tookTheirs: (by: string) => `It stays as ${by || "the other one"} filled it in.`,
+    tookTheirs: (by: string) => `It stays as ${by || "someone else"} filled it in.`,
     /** Somebody has changed what there is to fill in. */
     otherFields:
       "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
@@ -85,15 +88,16 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
       `保存できませんでした。${by || "だれか"}が第${n}版で同じ行を変えています。書いたものを写しておき、開き直してから書き込んでください。`,
     sameField: (by, label, theirs, more) =>
       more
-        ? `まだ保存していません。${by || "ほかの人"}も同じ時に、「${label}」とほか${more}か所に書き込みました。ページの中の印の付いた所です。どちらを残しますか。`
+        ? `まだ保存していません。${by || "ほかの人"}も同じ時に、${label ? `「${label}」とほか${more}か所` : `同じ${more + 1}か所`}に書き込みました。ページの中の印の付いた所です。どちらを残しますか。`
         : theirs
-          ? `まだ保存していません。${by || "ほかの人"}も同じ時に、「${label}」に「${theirs}」と書き込みました。どちらを残しますか。`
-          : `まだ保存していません。${by || "ほかの人"}が同じ時に、「${label}」を空にしました。どちらを残しますか。`,
+          ? `まだ保存していません。${by || "ほかの人"}も同じ時に、${label ? `「${label}」` : "同じ項目"}に「${theirs}」と書き込みました。どちらを残しますか。`
+          : `まだ保存していません。${by || "ほかの人"}が同じ時に、${label ? `「${label}」` : "同じ項目"}を空にしました。どちらを残しますか。`,
     leftAsked: (title, label, more) =>
-      `「${title}」の「${label}」${more ? `とほか${more}か所` : ""}に書いたものは、保存していません。ほかの人も同じ時に書き込んでいます。`,
+      `「${title}」の${label ? `「${label}」${more ? `とほか${more}か所` : ""}` : more ? `${more + 1}か所` : "項目"}に書いたものは、保存していません。ほかの人も同じ時に書き込んでいます。`,
     keepMine: "自分のを残す",
-    takeTheirs: (by) => `${by || "相手"}のにする`,
-    tookTheirs: (by) => `${by || "相手"}が書き込んだままにしました。`,
+    // 「どちらを残しますか。」に、どちらの答えも「残す」で答える。名前が分からないときは、問いと同じ「ほかの人」。
+    takeTheirs: (by) => `${by || "ほかの人"}のを残す`,
+    tookTheirs: (by) => `${by || "ほかの人"}が書き込んだものを残しました。`,
     otherFields: "書き込んでいる間に、ほかの人が項目を変えました。書いた分は保存してあります。開き直すと続けられます。",
     openedAgain: "ここでページが開き直されました。続きを書き込むには、もう一度開いてください。",
     signedOut: "ログインが切れていて、保存できませんでした。書いたものを写しておき、開き直してログインしてください。",

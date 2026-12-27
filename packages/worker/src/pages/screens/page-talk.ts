@@ -17,7 +17,7 @@ import {
 import { PAGE_WORDS } from "../page-words.ts";
 import { PAGE_SCRIPT_WORDS } from "../script/words.ts";
 import { whoSaid } from "../who.ts";
-import type { PageShown } from "./page-shown.ts";
+import { besideWords, type PageShown } from "./page-shown.ts";
 
 export interface TalkShown extends PageShown {
   actor: Actor;
@@ -81,11 +81,14 @@ function begin({ screen, page }: PageShown): Html {
 const withCard = ({ url }: Screen, thread: string | null, answer: string | null = null): string =>
   addressWith(url, { thread, answer });
 
-/** The card: its place in the page is the script's (script/card.browser.ts), and on a phone it is a sheet. */
+/**
+ * The card: its place in the page is the script's (script/card.browser.ts), and on a phone it is a sheet, which is
+ * pulled higher for a long thread (`lifts`, ui/frame/pulled.browser.ts).
+ */
 const card = (shown: PageShown, id: string, label: string, inner: Piece): Html => {
   const { screen } = shown;
   const t = PAGE_WORDS[screen.lang];
-  return html`<section class="remark sheet" role="dialog" data-card="${id}" aria-label="${label}"${names(shown)}><a class="grab" href="${withCard(screen, null)}" aria-label="${t.close}"></a>${inner}</section>`;
+  return html`<section class="remark sheet lifts" role="dialog" data-card="${id}" aria-label="${label}"${names(shown)}><a class="grab" href="${withCard(screen, null)}" aria-label="${t.close}"></a>${inner}</section>`;
 };
 const closes = ({ screen }: PageShown): Html =>
   html`<a class="tool" href="${withCard(screen, null)}" data-close aria-label="${PAGE_WORDS[screen.lang].close}">${icon("close")}</a>`;
@@ -221,6 +224,11 @@ function draw(shown: TalkShown, thread: Thread, one: ListedComment, inCard?: InC
     at: one.created_at,
     // What is said about a passage is read at the passage: an answer in the card of its thread, where it is meant.
     link: hasPlace(thread) ? withCard(screen, thread.first.id, one.reply_to && one.id) : undefined,
+    // On a phone all comments are a sheet over the page: it gives way to the card, which would come up under it.
+    alone:
+      hasPlace(thread) && !inCard
+        ? addressWith(screen.url, { ...besideWords(), thread: thread.first.id, answer: one.reply_to && one.id })
+        : undefined,
     apart: !!inCard,
     meant: !!inCard && inCard.meant === one.id,
     // What was said about an older version need not be true of this one any more.

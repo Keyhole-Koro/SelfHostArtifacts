@@ -82,6 +82,10 @@
   color: var(--shu);
   font-weight: 600;
 }
+/* On the darker ground of the row that is open, the red is as easy to read as on the paper. */
+:is(.row[aria-current], .row:active, tr[aria-selected="true"]) .yours {
+  color: color-mix(in srgb, var(--shu) 86%, var(--ink));
+}
 
 /* ---- Tables ---- */
 .tablebox {
@@ -143,14 +147,18 @@ td .cell {
 :where(.tablebox) tr[data-row] {
   cursor: pointer;
 }
+/* The row that is open, as in a list (ui/style/parts.css): darker than the one under the pointer. A row that has a
+   ground has round corners, and no line under it. */
 :where(.tablebox) tr[aria-selected="true"] td {
-  background: var(--fill);
+  background: var(--fill-2);
+}
+:where(.tablebox) tr:is([aria-selected="true"], [aria-busy="true"]) td {
   border-bottom-color: transparent;
 }
-:where(.tablebox) tr[aria-selected="true"] td:first-child {
+:where(.tablebox) tr:is([aria-selected="true"], [aria-busy="true"]) td:first-child {
   border-radius: 10px 0 0 10px;
 }
-:where(.tablebox) tr[aria-selected="true"] td:last-child {
+:where(.tablebox) tr:is([aria-selected="true"], [aria-busy="true"]) td:last-child {
   border-radius: 0 10px 10px 0;
 }
 /* The row that was pressed, until what it opens is there (ui/style/frame.css) */
@@ -160,6 +168,13 @@ td .cell {
 @media (hover: hover) {
   :where(.tablebox) tr[data-row]:hover:not([aria-selected="true"], [aria-busy="true"]) td {
     background: var(--fill);
+    border-bottom-color: transparent;
+  }
+  :where(.tablebox) tr[data-row]:hover td:first-child {
+    border-radius: 10px 0 0 10px;
+  }
+  :where(.tablebox) tr[data-row]:hover td:last-child {
+    border-radius: 0 10px 10px 0;
   }
 }
 
@@ -398,6 +413,8 @@ td .cell {
   mask-image: linear-gradient(#000 5.1em, transparent);
 }
 .rest > summary {
+  position: relative; /* above the text that it is cut from, which it reaches into */
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -707,10 +724,7 @@ td .cell {
   .tablebox tr:has(.cell > svg) {
     padding-left: 38px;
   }
-  .tablebox tr:is([aria-selected="true"], :active) {
-    background: var(--fill);
-  }
-  .tablebox tr[aria-busy="true"] {
+  .tablebox tr:is([aria-selected="true"], [aria-busy="true"], :active) {
     background: var(--fill-2);
   }
   .tablebox tr td {
@@ -719,6 +733,15 @@ td .cell {
     border: 0;
     line-height: 20px;
     background: none;
+  }
+  /* The row has the ground here, not each of its cells. */
+  @media (hover: hover) {
+    .tablebox tr[data-row]:hover:not([aria-selected="true"], [aria-busy="true"]) {
+      background: var(--fill);
+    }
+    .tablebox tr[data-row]:hover:not([aria-selected="true"], [aria-busy="true"]) td {
+      background: none;
+    }
   }
   .tablebox tr td:first-child {
     display: block;

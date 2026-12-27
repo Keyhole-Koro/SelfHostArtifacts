@@ -111,8 +111,10 @@
 .part > .rows > .row:focus-visible {
   outline-offset: -2px;
 }
+/* What is open or shown, by a ground that is darker than that of the row under the pointer: one reads down a list with
+   the pointer on one row and another one open. */
 .row[aria-current] {
-  background: var(--fill);
+  background: var(--fill-2);
 }
 .row .t {
   flex: 1;
@@ -325,8 +327,11 @@ a.fact[target] {
   align-items: center;
   animation: rise 0.22s var(--ease);
 }
-.toast p {
+/* Its few lines are of one length, in Japanese too (ui/style/base.css): it says one or two sentences. */
+.toast p,
+.toast p:has(> .w:lang(ja)) {
   padding: 10px 14px 10px 0;
+  text-wrap: balance;
 }
 .toast :is(a, button, .btn):not(.pop *) {
   display: inline-flex;
@@ -362,8 +367,16 @@ a.fact[target] {
     /* Above what stands at the lower edge there: the bar with the ways, or a field. */
     bottom: calc(71px + env(safe-area-inset-bottom));
     width: 100%;
+    /* Words that have no room in one line beside their button have all the width, and the button stands under them,
+       at the right. Beside it they were lines of a few words each, cut where there was room and not where they part. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
   }
   .toast p {
-    flex: 1;
+    flex: 1 1 auto;
+  }
+  .toast > :not(p) {
+    margin-block: 4px;
   }
 }

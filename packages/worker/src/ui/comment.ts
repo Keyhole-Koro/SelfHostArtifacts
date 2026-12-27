@@ -20,6 +20,8 @@ export interface Comment {
   page?: string;
   /** Where its time leads, if not to itself among the others. */
   link?: string;
+  /** And where on a phone, if these comments cover there what the link is to show (`data-alone`). */
+  alone?: string | undefined;
   /** No address leads to it here: it stands a second time on the screen. */
   apart?: boolean;
   /** The address of the screen names it: it is marked for a moment. */
@@ -45,6 +47,7 @@ export const comment = (
     id,
     page = "",
     link = `${page}#c-${id}`,
+    alone,
     apart = false,
     meant = false,
     who,
@@ -56,7 +59,7 @@ export const comment = (
     under,
   }: Comment,
 ): Html =>
-  html`<article class="${meant ? "comment meant" : "comment"}"${attributes({ id: !apart && `c-${id}`, "data-key": apart && `c-${id}` })}><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${link}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
+  html`<article class="${meant ? "comment meant" : "comment"}"${attributes({ id: !apart && `c-${id}`, "data-key": apart && `c-${id}` })}><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${link}"${attributes({ "data-alone": alone })}>${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
 
 /** Those that answer a comment, under it. */
 export const answersIn = (all: readonly Html[]): Piece => all.length > 0 && html`<div class="answers">${all}</div>`;

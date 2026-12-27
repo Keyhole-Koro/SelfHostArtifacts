@@ -23,7 +23,8 @@ const TEXT_FIELD = new RegExp(WRITTEN, "g");
 /** The field with which a text begins, and what is written in it: after two braces, or after two with a backslash each. */
 export const FIELD_AT: RegExp = new RegExp(`^(?:${WRITTEN})`);
 export const valueIn = (written = ""): string => written.replace(/\\(.)/g, "$1").trim();
-const TASK = /^((?:[ \t]*>)*[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t])/;
+/** The box of a task. One without words behind it is a task too: the editor leaves "- [ ]" where one is to be written. */
+const TASK = /^((?:[ \t]*>)*[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t]|\r?$)/;
 
 /** The fields of a text, in its order. */
 export function fieldsIn(md: string): Field[] {
@@ -118,13 +119,16 @@ function purposesOf(md: string): string[] {
 /**
  * The text to draw. A mark with the number of its field stands in place of each text box, and behind each box to tick
  * and the space after it. `key` are digits that nobody who writes a page can know, so no text has marks of its own.
+ *
+ * A box at the end of its line gets the space too: the renderer draws a box only where something stands behind it.
  */
 export function withMarks(md: string, fields: Field[], key: string): string {
   return replaced(
     md,
     fields.map(({ start, end, value }, i) => {
       const by = `\ue000${key}${i}\ue001`;
-      return typeof value === "boolean" ? { start: end + 1, end: end + 1, by } : { start, end, by };
+      if (typeof value !== "boolean") return { start, end, by };
+      return /[ \t]/.test(md[end] ?? "") ? { start: end + 1, end: end + 1, by } : { start: end, end, by: ` ${by}` };
     }),
   );
 }

@@ -60,6 +60,31 @@ export function restoreDrafts(root: ParentNode): void {
   }
 }
 
+/**
+ * A draft is one thing on this device. What is written or sent in another tab is in the fields of this one too: a
+ * field that still held what was sent elsewhere would send it a second time. Not in the field that somebody writes in
+ * right now. `changed` is told each field that has other words by it.
+ */
+export function followDrafts(changed: (field: Field) => void): void {
+  addEventListener("storage", ({ key, newValue }) => {
+    if (!key?.startsWith(PREFIX)) return;
+    for (const field of all<Field>(`[data-draft="${CSS.escape(key.slice(PREFIX.length))}"]`)) {
+      if (field === document.activeElement && document.hasFocus()) continue;
+      if (field instanceof HTMLInputElement && field.type === "radio") field.checked = newValue === field.value;
+      else if (newValue) restore(field, newValue);
+      else forget(field);
+      changed(field);
+    }
+  });
+}
+
+/** Nothing is begun in it any more. */
+function forget(field: Field): void {
+  const base = baseOf(field);
+  field.value = field.defaultValue;
+  if (base) base.value = base.defaultValue;
+}
+
 function restore(field: Field, draft: string): void {
   const base = baseOf(field);
   if (base) {

@@ -47,6 +47,21 @@ async function writeBehind(page: Page, words: string, more: string): Promise<voi
   await page.keyboard.type(more);
 }
 
+/**
+ * The way back shows the screen at once as it was, and a moment later as the site has it now. Resolves when that has
+ * come, after `back` has led there.
+ */
+async function backAndDrawnAnew(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const isDrawn = new Promise<void>((done) =>
+      document.addEventListener("turned", (event) => (event as CustomEvent).detail === "refresh" && done()),
+    );
+    Object.assign(window, { isDrawn });
+  });
+  await page.goBack();
+  await page.evaluate(() => (window as unknown as { isDrawn: Promise<void> }).isDrawn);
+}
+
 describe("writing in a page", () => {
   it("changes its title and its text, without a page load", async () => {
     const boat = await published("Boat", BOAT);
@@ -460,12 +475,37 @@ describe("what somebody has written and not saved", () => {
     const drop = strip(page).getByRole("button", { name: "Drop it" });
     await drop.click();
     await expect(textOf(page)).toHaveText("The boat is red.");
+    await page.waitForTimeout(600); // "Undo" has come where they pressed: they read it before they press there again
     await strip(page).getByRole("button", { name: "Undo" }).click();
     await expect(textOf(page)).toHaveText("The boat is red. It floats.");
     await page.getByRole("link", { name: "Cancel" }).click();
     await expect(said(page).getByText("Dropped")).toBeVisible();
     await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
     await said(page).getByRole("button", { name: "Undo" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+  });
+
+  it("is dropped by a double click as by one: the second press does not take it back", async () => {
+    const boat = await published("Boat", BOAT);
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    await page.reload();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    const drop = strip(page).getByRole("button", { name: "Drop it" });
+    const undo = strip(page).getByRole("button", { name: "Undo" });
+    // "Undo" comes where "Drop it" was.
+    const spot = (await drop.boundingBox())!;
+    const at = { x: spot.x + 12, y: spot.y + spot.height / 2 };
+    await page.mouse.click(at.x, at.y, { clickCount: 2, delay: 30 });
+    await expect(undo).toBeVisible();
+    const there = (await undo.boundingBox())!;
+    expect(at.x, "the second press was on it").toBeGreaterThan(there.x);
+    expect(at.x).toBeLessThan(there.x + there.width);
+    await expect(textOf(page)).toHaveText("The boat is red.");
+    // Whoever has read it presses it.
+    await page.waitForTimeout(600);
+    await page.mouse.click(at.x, at.y);
     await expect(textOf(page)).toHaveText("The boat is red. It floats.");
   });
 
@@ -535,6 +575,49 @@ describe("what somebody has written and not saved", () => {
     await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
     await expect(strip(page)).toBeEmpty();
     expect(await kept(page)).not.toContain("It floats.");
+  });
+
+  it("is still said to whoever has gone back, when the screen there is drawn anew a moment later", async () => {
+    const boat = await published("Boat", BOAT);
+    const page = await open(boat, mika);
+    await page.getByRole("link", { name: "Edit" }).click();
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    await backAndDrawnAnew(page);
+    await expect(said(page)).toContainText("What you wrote in “Boat” is kept on this device.");
+    // The line goes on from there, and so does a save that was on its way.
+    await said(page).getByRole("button", { name: "Go on writing" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    const goOn = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await backAndDrawnAnew(page);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    goOn();
+    await expect(said(page)).toHaveText("Saved");
+  });
+
+  it("is said on the screen that comes, when the save comes home while that screen is on its way", async () => {
+    const tides = await published("Tides", "High at noon.\n", { project: "Harbor" });
+    const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
+    const boat = await published("Boat", BOAT, { project: "Harbor" });
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    const saves = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.getByRole("link", { name: "Charts" }).first().click();
+    await expect(page).toHaveURL(charts);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    const comes = await hold(page, new RegExp(`${tides}$`));
+    await page.getByRole("link", { name: "Tides" }).first().click();
+    saves();
+    await expect(said(page)).toHaveText("“Boat” is saved.");
+    await expect(page).toHaveURL(charts);
+    comes();
+    await expect(page).toHaveURL(tides);
+    await expect(inside(page, "Tides").getByText("High at noon.")).toBeVisible();
+    await expect(said(page)).toHaveText("“Boat” is saved.");
   });
 
   it("stays, and one can go on, when the save of whoever has gone elsewhere does not arrive", async () => {
@@ -642,6 +725,25 @@ describe("a page that was just begun", () => {
     await expect(said(page)).toContainText("“Nothing in it” was never saved: it is in the trash.");
   });
 
+  it("says that it is in the trash to whoever goes forward to it again after Cancel, and comes back from there", async () => {
+    await published("Guide", "Start here.\n", { project: "Harbor" });
+    const page = await open("/p/Harbor/pages", mika);
+    await page.getByRole("main").getByRole("link", { name: "New page" }).click();
+    await page.getByLabel("Title").fill("Given up");
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Given up” was never saved: it is in the trash.");
+    mayLog(/Failed to load resource/); // the address of a page in the trash is that of nothing (404)
+    for (let step = 0; step < 3 && !/\/a\/\w+/.test(page.url()); step++) await page.goForward();
+    const centre = page.getByRole("main");
+    await expect(centre.getByRole("heading", { name: "“Given up” is in the trash" })).toBeVisible();
+    await centre.getByRole("button", { name: "Bring it back" }).click();
+    await expect(inside(page, "Given up").getByRole("heading", { name: "Given up" })).toBeVisible();
+    await expect(page).toHaveURL(/\/a\/\w+$/);
+  });
+
   it("stays for whoever goes elsewhere without a word in it, which is said with the way to take it away", async () => {
     const page = await beginPage("Later");
     await page.getByRole("link", { name: "Pages" }).first().click();
@@ -705,6 +807,22 @@ describe("a page that was just begun", () => {
     await expect(textOf(page)).toBeVisible();
     await page.getByRole("link", { name: "Cancel" }).click();
     await expect(said(page)).toContainText("“Nets” was never saved: it is in the trash.");
+  });
+
+  it("is said to stay to whoever goes back from it, with the way to take it away, after the list is drawn anew", async () => {
+    await published("Guide", "Start here.\n", { project: "Harbor" });
+    const page = await open("/p/Harbor/pages", mika);
+    await page.getByRole("main").getByRole("link", { name: "New page" }).click();
+    await page.getByLabel("Title").fill("Sooner");
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeVisible();
+    await backAndDrawnAnew(page);
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Sooner” stays as it was begun.");
+    await expect(list(page)).toContainText("Sooner");
+    await said(page).getByRole("button", { name: "Move it to the trash" }).click();
+    await expect(said(page)).toContainText("“Sooner” was never saved: it is in the trash.");
+    await expect(list(page)).not.toContainText("Sooner");
   });
 
   it("is a page like any other once it is saved", async () => {

@@ -15,7 +15,7 @@ import { sayLineOf } from "./said.browser.ts";
 import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { letGo, take } from "./taken.browser.ts";
-import { say } from "./toast.browser.ts";
+import { keepLine, say } from "./toast.browser.ts";
 import { sayUnsent, takeLine } from "./unsent.browser.ts";
 import { wait, waited } from "./waiting.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
@@ -262,7 +262,7 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
     if (standing !== shown) keepScreen(standing, from);
     standing = shown;
     document.title = title;
-    const after = [keepAsked(held), keepFocus(to), keepSheet(how), keepSpots(how, held)];
+    const after = [keepAsked(held), keepFocus(to), keepSheet(how), keepSpots(how, held), keepLine(how === "refresh")];
     morph(from, to);
     for (const settle of after) settle();
     // On the way back a search is again as it was, also for whoever has not left its field.

@@ -7,6 +7,7 @@ import { hear, tell } from "../frame/line.browser.ts";
 import { linkAt } from "../frame/link.browser.ts";
 import { type Box, DRAFT, LONGEST, type Quote } from "../messages.ts";
 import {
+  areStale,
   buttonOf,
   isWithin,
   light,
@@ -28,8 +29,9 @@ let quotes: Quote[] = [];
 let open: string | undefined;
 /** the one whose passage the reader has asked to see, */
 let shown: string | undefined;
-/** and the part of the page that they are about to comment on, */
+/** and the part of the page that they are about to comment on, with its words, */
 let draft: Part | undefined;
+let drafted = "";
 /** with the words that the screen has kept of it, for a page in which nothing is selected. */
 let begun = "";
 /** What was selected when the screen heard of it last. A press outside the page may take the selection away. */
@@ -39,8 +41,40 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const gliding = (): ScrollBehavior => (calm.matches ? "instant" : "smooth");
 
 function draw(): void {
+  // Its own marks are no change of the page.
+  changes.disconnect();
   mark(quotes, draft);
   light([open, shown]);
+  changes.observe(document.body, { childList: true, subtree: true, characterData: true });
+  changed = false;
+}
+
+/**
+ * The script of a page may draw its text after the page has loaded, or draw it anew whenever it likes: the marks follow
+ * the page as it is. It is looked at before the next picture, and where the page is.
+ */
+let changed = false;
+const changes = new MutationObserver(() => {
+  changed = true;
+  watch();
+});
+/** Not before this: a page that changes all the time is looked at as often as that takes little of its time. */
+let free = 0;
+/** So many times as long as marking has taken, the page is left alone after it. */
+const REST = 10;
+
+/** Marks the passages anew, if the page has changed so that the marks are not right any more. */
+function follow(): void {
+  if (!changed || performance.now() < free) return;
+  changed = false;
+  const began = performance.now();
+  if (areStale(quotes)) {
+    // What somebody is about to comment on is where its words are now.
+    if (draft) draft = passageOf(drafted)?.part;
+    draw();
+    if (open && needs && !hasRoom) makeRoom(open);
+  }
+  free = performance.now() + REST * (performance.now() - began);
 }
 
 export function markPassages(): void {
@@ -50,7 +84,9 @@ export function markPassages(): void {
   hear("artifact:highlight", (message) => {
     if (!Array.isArray(message["quotes"])) return;
     quotes = message["quotes"].filter(isQuote);
+    const had = looked;
     looked = !document.querySelector("#doc[aria-busy]");
+    if (looked && !had) lookedAt = performance.now();
     // The text of the page has come since the screen named the words of what was begun.
     if (open === DRAFT && !draft) draft = begin();
     draw();
@@ -91,10 +127,36 @@ export function markPassages(): void {
     "click",
     (event) => {
       // Whoever has selected words with this press has not pressed them: the card stays as it is, open or not.
-      if (currentRange() && String(getSelection()) !== before) return;
+      if (selects()) return;
       const pressed = elementOf(event.target)?.closest<HTMLElement>(MARKS);
       if (pressed) press(pressed, event);
-      else if (open) tell({ type: "artifact:elsewhere" });
+      else if (open && !tapped) tell({ type: "artifact:elsewhere" });
+    },
+    true,
+  );
+  // To Safari a finger has pressed only what is made to be pressed, as the marks are: of a tap on any other words, or
+  // beside them, it makes no click. So the finger says it itself, when it is lifted where it was put down. One that has
+  // scrolled is not lifted for the page: the browser has taken it away (pointercancel).
+  let finger: { id: number; x: number; y: number } | undefined;
+  let tapped = false;
+  document.addEventListener(
+    "pointerdown",
+    ({ pointerType, pointerId, clientX, clientY }) => {
+      tapped = false;
+      finger = pointerType === "mouse" ? undefined : { id: pointerId, x: clientX, y: clientY };
+    },
+    true,
+  );
+  document.addEventListener("pointercancel", () => (finger = undefined), true);
+  document.addEventListener(
+    "pointerup",
+    ({ pointerId, clientX, clientY, target }) => {
+      const put = finger;
+      finger = undefined;
+      if (!open || put?.id !== pointerId || Math.hypot(clientX - put.x, clientY - put.y) >= STILL) return;
+      if (selects() || elementOf(target)?.closest(MARKS)) return;
+      tapped = true;
+      tell({ type: "artifact:elsewhere" });
     },
     true,
   );
@@ -117,6 +179,12 @@ export function markPassages(): void {
   });
 }
 
+/** A finger that has gone less far than this has stayed where it was put: a hand is never quite still. */
+const STILL = 10;
+
+/** The press that is under way has changed what is selected: it is one that selects. */
+const selects = (): boolean => !!currentRange() && String(getSelection()) !== before;
+
 function press(pressed: HTMLElement, event: Event): void {
   if (!linkAt(event)) event.stopPropagation(); // one in a link opens what the link leads to as well (links.browser.ts)
   const [id] = threadsOf(pressed);
@@ -134,6 +202,7 @@ function begin(): Part | undefined {
   const passage = selected ? chosen : passageOf(begun);
   getSelection()?.removeAllRanges();
   if (passage) tell({ type: "artifact:passage", text: passage.text, ...(chosen && { cut: chosen.cut }) });
+  drafted = passage?.text ?? "";
   return passage?.part;
 }
 
@@ -209,6 +278,7 @@ let hasRoom = false;
  * (doc.browser.ts), and says once more that it is ready: until the screen has answered that, no passage is missing.
  */
 let looked = false;
+let lookedAt = 0;
 let watching = 0;
 
 /** Looks before every picture that the browser draws, as long as the screen has something at a place in the page. */
@@ -217,15 +287,24 @@ function watch(): void {
 }
 function look(): void {
   watching = 0;
+  follow();
   if (follows && !held) tellSelection();
   if (open) tellPlace(open);
   else placed = "";
-  if (open || follows) watch();
+  if (open || follows || changed) watch();
 }
+
+/**
+ * A page with a script of its own may draw its text a while after it has loaded: for so long the words of a passage
+ * may still come. A page that the site draws, or one without a script, has all of its text by then.
+ */
+const LATE = 2500;
+const drawsItself = !location.pathname.includes("/!artifact/") && document.scripts.length > 1;
+const mayCome = (): boolean => drawsItself && performance.now() - lookedAt < LATE;
 
 function tellPlace(id: string): void {
   const lines = placeOf(id);
-  if (!lines && !looked) return;
+  if (!lines && (!looked || mayCome())) return;
   const place: Partial<Box> & { top?: number } = lines ? { ...lines.last, top: lines.first.y } : {};
   const now = JSON.stringify([id, place]);
   if (now === placed) return;

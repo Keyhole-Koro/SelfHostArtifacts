@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@rolltop/testing";
+import { PAGE_SCRIPT_WORDS } from "../src/pages/script/words.ts";
 import { fieldsIn, filledInto, haveSameFields, withMarks, withValues } from "../src/render/doc/fields.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
@@ -172,6 +173,16 @@ Text {{field}} end
     expect(withMarks(md, fieldsIn(md), "77")).toBe("- [ ] \ue000770\ue001box \ue000771\ue001\n");
   });
 
+  it("takes a task without words for a box too, as the editor leaves it, and marks it so that it is drawn as one", () => {
+    const md = "- [ ]\n1. [x]\r\n- [ ]x\n> - [ ]";
+    expect(valuesIn(md)).toEqual([false, true, false]);
+    // The renderer draws a box only where something stands behind it: a blank and the mark do.
+    expect(withMarks(md, fieldsIn(md), "7")).toBe(
+      "- [ ] \ue00070\ue001\n1. [x] \ue00071\ue001\r\n- [ ]x\n> - [ ] \ue00072\ue001",
+    );
+    expect(withValues(md, fieldsIn(md), new Map([[0, true]]))).toBe("- [x]\n1. [x]\r\n- [ ]x\n> - [ ]");
+  });
+
   it("offers filling in on the latest version of a Markdown page, to the people who may edit it", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");
@@ -338,5 +349,33 @@ Text {{field}} end
     // The same value from both is no clash.
     const same = await fill(mika, 5, with_(now, { 2: "Rin" }));
     expect(same).toMatchObject({ status: 200, body: { version: 6, merged: true } });
+  });
+
+  it("asks which one stays in words that the two answers take up, with a name and without one", () => {
+    const [en, ja] = [PAGE_SCRIPT_WORDS.en, PAGE_SCRIPT_WORDS.ja];
+    // The site does not always say who the other one was: then it is "someone" in all three places.
+    expect(en.sameField("", "Bread", "Rye", 0)).toContain("someone filled in “Bread”");
+    expect([en.keepMine, en.takeTheirs("Mika"), en.takeTheirs("")]).toEqual([
+      "Keep mine",
+      "Take Mika’s",
+      "Take theirs",
+    ]);
+    expect([en.tookTheirs("Mika"), en.tookTheirs("")]).toEqual([
+      "It stays as Mika filled it in.",
+      "It stays as someone else filled it in.",
+    ]);
+    // 「どちらを残しますか。」: both answers say which one is kept.
+    expect(ja.sameField("", "パン", "ライ麦", 0)).toContain(
+      "ほかの人も同じ時に、「パン」に「ライ麦」と書き込みました。どちらを残しますか。",
+    );
+    expect([ja.keepMine, ja.takeTheirs("Mika"), ja.takeTheirs("")]).toEqual([
+      "自分のを残す",
+      "Mikaのを残す",
+      "ほかの人のを残す",
+    ]);
+    expect([ja.tookTheirs("Mika"), ja.tookTheirs("")]).toEqual([
+      "Mikaが書き込んだものを残しました。",
+      "ほかの人が書き込んだものを残しました。",
+    ]);
   });
 });

@@ -128,11 +128,12 @@ export class Stage {
     // A browser opens a frame that comes back at the address which it had there the last time. It knows it by its name.
     const token = tokenIn(src);
     const base = `/c/${token}/`;
-    const address = (this.file === undefined ? src : base + this.file) + this.hash;
-    const frame = make("iframe", { title, name: crypto.randomUUID(), src: address });
+    // The file that the reader is in, and the place in it: a link in the page leads on, and the frame keeps its `src`.
+    const address = () => (this.file === undefined ? src : base + this.file) + this.hash;
+    const frame = make("iframe", { title, name: crypto.randomUUID(), src: address() });
     frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
     this.open = { frame, token, base, entry: src, version, over };
-    keepOpen(frame, at, token, over, () => this.hash);
+    keepOpen(frame, at, token, over, address);
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
     // Until the page says that it is there, or the browser does, its place says that it comes.
     const waits = make("p", { className: "waits" }, t.loading);
@@ -174,6 +175,28 @@ export class Stage {
  */
 export const readerActs = (): boolean => navigator.userActivation?.isActive ?? true;
 
+/** The frames in which the reader has pressed something, or a key, since they last pressed anything on the screen. */
+let pressedIn = new WeakSet<HTMLIFrameElement>();
+for (const press of ["pointerdown", "keydown"])
+  addEventListener(
+    press,
+    (event) => {
+      // What the screen does for a page that says a key is no press of the reader.
+      if (event.isTrusted) pressedIn = new WeakSet();
+    },
+    { capture: true },
+  );
+/** The reader has pressed something in this frame, as the browser says (`readerActs`). */
+export const readerIsIn = (frame: HTMLIFrameElement): void => void pressedIn.add(frame);
+/**
+ * Whether a key that the page in this frame says counts as one that the reader has pressed there. No browser tells the
+ * screen which keys are pressed in a page, and Escape is no press for it either (`readerActs`). So this is as much as a
+ * screen can know: the keys are in the frame, and the reader has been at work in it since they last pressed anything
+ * around it. What they have opened with a press on the screen stays, whatever the page says, until they turn to the page.
+ */
+export const isReaders = (frame: HTMLIFrameElement): boolean =>
+  document.activeElement === frame && pressedIn.has(frame);
+
 /** Whether it is a link to the screen that is open, such as the row in a list that has just led here. */
 const leadsHere = (one: Element | null): boolean =>
   one instanceof HTMLAnchorElement && !one.closest(".panel") && one.href.split("#")[0] === location.href.split("#")[0];
@@ -184,7 +207,11 @@ const leadsHere = (one: Element | null): boolean =>
  * So does whoever goes through the list with the arrow keys (`walks`).
  */
 export function takeKeys(stage: Stage): void {
+  let asked: Open | undefined;
   stage.when("ready", () => {
+    // Once for each time that the page is opened: it says by itself that it is ready, as often as it likes.
+    if (asked === stage.open) return;
+    asked = stage.open;
     const focused = document.activeElement;
     if (focused === document.body || focused?.matches("main") || (leadsHere(focused) && !walks()))
       giveKeys(stage.open.frame);

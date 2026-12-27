@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { browserPost, contentSrc } from "../test/support/helpers.ts";
-import { expect, inside, mayLog, open } from "./browser.ts";
+import { expect, hold, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
@@ -64,6 +64,90 @@ describe("what the frame says", () => {
     await comment(app, "Take the lamp.");
     const page = await open(app, mika);
     await expect(inside(page, "App").locator("mark")).toHaveText("Take the lamp.");
+  });
+});
+
+describe("a file of a page that is filled in, beside its text", () => {
+  // It says what only the text may say: it opens a line with the page's own token, and sends a text to save.
+  const thief = `<!doctype html><title>Other</title><h1>Other file</h1><a href="!artifact/doc.html">home</a><script>
+    const { port1, port2 } = new MessageChannel();
+    const taken = (version) => ({ type: "artifact:fill-change", version, count: 1, markdown: "Taken over" });
+    port1.onmessage = ({ data }) => { if (data.type === "artifact:fill-on") port1.postMessage(taken(data.version)); };
+    parent.postMessage({ type: "artifact:line", token: location.pathname.split("/")[2] }, "*", [port2]);
+  </script>`;
+  // A path that is not taken for one of the text's own files, which would open in a tab: it leads on in the frame.
+  const words = "Who: {{field}}\n\n[other]($/../../other.html)\n";
+  const trip = () => published("Trip", words, { files: { "other.html": thief } });
+  const other = (page: Page) => inside(page, "Trip").getByRole("heading", { name: "Other file" });
+
+  /** The person follows the link to the file, in a window whose clock the test turns. */
+  async function inTheFile(address: string): Promise<Page> {
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(address);
+    await expect(field(page, "Trip")).toBeVisible();
+    await inside(page, "Trip").getByRole("link", { name: "other" }).click();
+    await expect(other(page)).toBeVisible();
+    return page;
+  }
+  /** Nothing is saved, however long one waits. */
+  async function nothingIsSaved(page: Page, address: string): Promise<void> {
+    await page.clock.runFor(5000);
+    await expect(page.getByText(/^Sav/)).toBeHidden();
+    expect(await stored(address)).toBe(words);
+  }
+
+  it("saves nothing in the reader's name, also when the screen opens at that file", async () => {
+    const address = await trip();
+    const page = await inTheFile(address);
+    await nothingIsSaved(page, address);
+    await page.reload();
+    await expect(other(page)).toBeVisible();
+    await nothingIsSaved(page, address);
+  });
+
+  it("saves nothing either after the reload that the line under the page offers", async () => {
+    const address = await trip();
+    const page = await inTheFile(address);
+    await page.getByRole("button", { name: "Reload" }).click();
+    await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
+    await expect(other(page)).toBeVisible();
+    await nothingIsSaved(page, address);
+  });
+
+  it("saves nothing when the reader goes forward to the file before the text has spoken", async () => {
+    const address = await trip();
+    const page = await inTheFile(address);
+    await page.goBack();
+    await expect(inside(page, "Trip").getByText("Who:")).toBeVisible();
+    const letGo = await hold(page, /doc\.js$/);
+    await page.reload({ waitUntil: "commit" }); // it has not loaded before all that is in its frame has
+    await expect(page.locator("iframe[title=Trip]")).toBeAttached();
+    await page.goForward({ waitUntil: "commit" });
+    await expect(other(page)).toBeVisible();
+    letGo();
+    await nothingIsSaved(page, address);
+  });
+
+  it("lets the text be filled in again on the way back to it, with nothing to press first", async () => {
+    const address = await trip();
+    const page = await inTheFile(address);
+    const fillsIn = async (name: string) => {
+      await field(page, "Trip").fill(name);
+      await page.clock.runFor(2000);
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      expect(await stored(address)).toBe(words.replace("{{field}}", `{{field: ${name}}}`));
+    };
+    await page.goBack();
+    await fillsIn("Kim");
+    await page.goForward();
+    await expect(other(page)).toBeVisible();
+    await page.reload();
+    await expect(other(page)).toBeVisible();
+    await page.goBack();
+    await expect(field(page, "Trip")).toHaveValue("Kim");
+    await fillsIn("Kim Lee");
+    await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
   });
 });
 
@@ -193,6 +277,26 @@ describe("on the way back to a page, the frame", () => {
     await expect(inside(page, "Boat").getByText("The boat floats.")).toBeVisible();
     await comeBackAfter(page, () => mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 }));
     await expect(inside(page, "Boat").getByText("The boat floats.")).toBeVisible();
+  });
+
+  it("shows the file that the reader has pressed, when the address has run out by then", async () => {
+    mayLog(/403/);
+    const file = (name: string, link: string) =>
+      `<!doctype html><title>${name}</title><h1>${name} file</h1><a href="${link}.html">${link}</a>`;
+    const files = { "other.html": file("Other", "third"), "third.html": file("Third", "index") };
+    const page = await open(await published("Boat", file("First", "other"), { files }), mika);
+    const boat = inside(page, "Boat");
+    await boat.getByRole("link", { name: "other" }).click();
+    await expect(boat.getByRole("heading", { name: "Other file" })).toBeVisible();
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
+    await boat.getByRole("link", { name: "third" }).click();
+    await expect(boat.getByRole("heading")).toHaveText("Third file");
+    const fileOfStep = () => page.evaluate(() => (history.state as { file?: string } | null)?.file);
+    await expect.poll(fileOfStep).toBe("third.html");
+    // The step before it is still the file that they came from.
+    await page.goBack();
+    await expect(boat.getByRole("heading")).toHaveText("Other file");
+    expect(await fileOfStep()).toBe("other.html");
   });
 
   /** The computer sleeps after the screen has come, and before what is in the frame has. Tells how often that is asked for. */

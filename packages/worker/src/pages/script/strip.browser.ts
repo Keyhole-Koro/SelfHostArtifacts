@@ -1,4 +1,5 @@
 import { make } from "../../ui/dom.browser.ts";
+import { hasPut } from "../../ui/go.browser.ts";
 
 /** What there is to say of a page while somebody reads it, and what they can do about that. */
 export interface Line {
@@ -62,6 +63,8 @@ export class Strip<About extends string> {
       make("button", { type: "button", className: "btn", onclick: press(i) }, says),
     );
     this.element.replaceChildren(...(words ? [make("p", {}, words)] : []), ...buttons);
+    // Another button may stand where one was pressed a moment ago: "Undo" for "Drop it".
+    if (buttons.length > 0) hasPut(this.element);
     if (!hadKeys) return;
     // On a touch screen that would bring up the keyboard: there they go to the button that has come in its place.
     if (hasMouse.matches) this.#goOn();

@@ -104,6 +104,10 @@
   flex: 1;
   font-size: var(--t4);
 }
+/* What closes it is above the choices below it, which reach up for a finger. */
+.panel > header > .tool {
+  z-index: 1;
+}
 .panel > .seg {
   flex-wrap: wrap;
   margin: 0 20px;
@@ -398,7 +402,7 @@
   -webkit-touch-callout: none;
 }
 .cell > .hold {
-  inset: -9px;
+  inset: -10px;
 }
 .hold:focus-visible {
   outline-offset: -3px;

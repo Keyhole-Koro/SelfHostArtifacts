@@ -7,6 +7,7 @@ import {
   begin,
   blocks,
   did,
+  dock,
   guest,
   hiddenIn,
   issue,
@@ -107,6 +108,8 @@ describe("the screen of an issue", () => {
       ),
     );
     expect(blocks(html, "right")).toEqual(["facts", "together"]);
+    // The bar of a phone: what leads on stands where it does in the project and on a page, for the thumb.
+    expect(dock(html)).toEqual(["Home 1", "Menu", "Issues", "Comment", "Edit"]);
   });
 
   it("speaks the reader's language", async () => {

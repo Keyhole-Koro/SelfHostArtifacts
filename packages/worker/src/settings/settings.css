@@ -116,6 +116,7 @@
 .listed > .head h1 a {
   display: flex;
   align-items: center;
+  min-width: 40px; /* for a finger, also where the name is two letters (設定) */
   min-height: 44px;
 }
 .listed > .head h1 svg {

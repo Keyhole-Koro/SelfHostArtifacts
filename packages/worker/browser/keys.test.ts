@@ -145,6 +145,19 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
     await expect.poll(() => scrolled(inside(page, "Map"))).toBeGreaterThan(0);
   });
 
+  it("closes it for whoever has only read on with the keys, in a page that the screen gave them to", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    await page.reload();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    await inside(page, "Map").locator("body").focus();
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scrolled(inside(page, "Map"))).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(papers(page)).toHaveCount(0);
+  });
+
   it("closes the paper in whose text they are", async () => {
     const page = await open(map, mika);
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
@@ -208,7 +221,8 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
     await expect(comments).toBeVisible();
   });
 
-  // A browser does not tell the screen which keys are pressed in a page: the page says so, and so it can say it by itself.
+  // A browser does not tell the screen which keys are pressed in a page: the page says so, and so it can say it by
+  // itself. It counts once the reader has pressed something in the page, after their last press on the screen.
   it("closes one thing each time a page says it, and nothing while the keys are somewhere else", async () => {
     const page = await open(map, mika);
     const says = () =>
@@ -232,6 +246,63 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
     await expect(papers(page)).toHaveCount(1);
     await says();
     await expect(papers(page)).toHaveCount(0);
+  });
+});
+
+describe("a page that says Escape by itself, and that it is ready, again and again", () => {
+  // From its beginning, unless its address tells it to be quiet.
+  const loud = `<!doctype html><title>Loud</title><p>The loud text.</p>${"<p>A line.</p>".repeat(60)}<script>
+    if (location.hash !== "#quiet") setInterval(() => {
+      parent.postMessage({ type: "artifact:ready", token: location.pathname.split("/")[2] }, "*");
+      parent.postMessage({ type: "artifact:key", key: "Escape" }, "*");
+    }, 50);
+  </script>`;
+  /** Long enough for all that the page says meanwhile to be heard. */
+  const heard = (page: Page) => page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+
+  it("closes no paper that comes back with the screen, though the page is given the keys", async () => {
+    const address = await published("Loud", loud.replace("</p>", ` <a href="${boat}">boat</a></p>`), {
+      project: "Harbor",
+    });
+    const page = await open(`${address}#quiet`, mika);
+    await inside(page, "Loud").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    await page.evaluate(() => history.replaceState(history.state, "", location.pathname));
+    await page.reload();
+    await expect(inside(page, "Loud").getByText("The loud text.")).toBeVisible();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    await heard(page);
+    await expect(papers(page)).toHaveCount(1);
+  });
+
+  it("closes nothing that the reader opens with a press on the screen, and does not take the keys from there", async () => {
+    const address = await published("Loud", loud, { project: "Harbor" });
+    const page = await open(address, mika);
+    await inside(page, "Loud").getByText("The loud text.").click();
+    const beside = await openBeside(page, "Comments");
+    await heard(page);
+    await expect(beside).toBeVisible();
+    await expect.poll(() => focused(page)).not.toBe("IFRAME");
+    // A press on words of the screen that take no keys: the page does not pull them to itself.
+    await page.getByRole("banner").getByText("Loud").last().click();
+    await heard(page);
+    expect(await focused(page)).toBe("BODY");
+    await expect(beside).toBeVisible();
+  });
+
+  it("does not close the card at a passage under the hands of whoever writes in it", async () => {
+    const address = await published("Chart", long("A chart of the bay."), { project: "Harbor" });
+    const api = `/api/v1/artifacts/${address.slice("/a/".length)}/comments`;
+    await signedJson(await agent(), "POST", api, { body: "Which bay?", quote: "chart" });
+    const page = await open(address, mika);
+    await inside(page, "Chart").locator("mark.artifact-comment").click();
+    const card = page.getByRole("dialog", { name: "Comments on these words" });
+    await card.getByRole("textbox").fill("The one in the north.");
+    await inside(page, "Chart")
+      .locator("html")
+      .evaluate(() => parent.postMessage({ type: "artifact:key", key: "Escape" }, "*"));
+    await heard(page);
+    await expect(card.getByRole("textbox")).toHaveValue("The one in the north.");
   });
 });
 

@@ -89,7 +89,7 @@ function broughtBack(screen: Screen) {
 trashSettings.post("/trash/pages/:id/restore", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   await restorePage(c.var.work, id);
-  const list = await itsList(c, `a/${id}(?:$|\\?)`);
+  const list = await itsList(c, `/a/${id}`);
   return list ? c.redirect(list, 303) : backTo(c, HERE, "page", id);
 });
 
@@ -103,10 +103,10 @@ trashSettings.post("/trash/issues/:id/restore", onlyOwner, fromForm, async (c) =
 
 /**
  * The list from which it was just deleted, which has the way to undo that; or its `own` address, which says that it is
- * in the trash.
+ * in the trash. That one is compared as it is: the id in it is whatever the address of the request has.
  */
 async function itsList(c: Context<AppEnv>, own?: string): Promise<string | undefined> {
   const back = safeNext((await formFields(c)).one("back"), c.var.config.origin);
-  const there = new RegExp(`^/(?:p/|pages(?:$|\\?)${own ? `|${own}` : ""})`);
-  return there.test(back) ? back : undefined;
+  const isOwn = own !== undefined && (back === own || back.startsWith(`${own}?`));
+  return isOwn || /^\/(?:p\/|pages(?:$|\?))/.test(back) ? back : undefined;
 }

@@ -74,10 +74,10 @@
 }
 @media (pointer: coarse) {
   .md li:has(> input[type="checkbox"]:not(:disabled)) {
-    padding-block: 5px;
+    padding-block: 7px;
   }
   .md input[type="checkbox"]:not(:disabled)::after {
-    inset: -11px -15px;
+    inset: -13px -15px;
   }
 }
 /* Without scripts nothing comes of it. */

@@ -243,6 +243,27 @@ describe("the page beside its files", () => {
     await expect(page).toHaveURL(`${boat}/edit`);
   });
 
+  it("closes the menu of the files when it is pressed, on its words or beside them", async () => {
+    const boat = await published("Boat", `<h1>Boat</h1>\n<p>It has a red sail.</p>\n<div style="height:300px"></div>`, {
+      files: { "tide.html": "<p>High at noon.</p>" },
+    });
+    const page = await edit(boat);
+    const menu = tools(page).locator("details").first();
+    await expect(preview(page).getByRole("heading", { name: "Boat" })).toBeVisible();
+    for (const press of [
+      () => preview(page).getByText("It has a red sail.").click(),
+      () =>
+        preview(page)
+          .locator("div")
+          .click({ position: { x: 40, y: 200 } }),
+    ]) {
+      await tools(page).locator("summary").click();
+      await expect(menu).toHaveAttribute("open", "");
+      await press();
+      await expect(menu).not.toHaveAttribute("open");
+    }
+  });
+
   it("cannot say by itself that somebody has pressed something in it", async () => {
     const pressed = `{ type: "artifact:pressed", words: "Boat", at: 0, before: 0 }`;
     const words = `<h1>Boat</h1>\n<p>Tide</p>\n<ul></ul>\n<script>setInterval(() => {
@@ -306,6 +327,7 @@ describe("what somebody has changed in the files and not saved", () => {
     await expect(code(page, "boat.css")).toHaveText("h1 { color: blue }");
     await strip(page).getByRole("button", { name: "Drop it" }).click();
     await expect(code(page, "boat.css")).toHaveText("h1 { color: red }");
+    await page.waitForTimeout(600); // "Undo" has come where they pressed: they read it before they press there again
     await strip(page).getByRole("button", { name: "Undo" }).click();
     await expect(code(page, "boat.css")).toHaveText("h1 { color: blue }");
     await save(page);

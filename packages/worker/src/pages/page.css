@@ -272,6 +272,22 @@
     border-radius: 18px 18px 0 0;
     overflow: visible;
   }
+  /* Pulled up at its upper edge or its top line, it shows more of a long thread (ui/frame/pulled.browser.ts). */
+  .remark.sheet.pulled {
+    max-height: clamp(60%, 60% + var(--lift, 0px), 88%);
+  }
+  .remark.sheet.high {
+    max-height: 88%;
+  }
+  .remark.sheet > header {
+    touch-action: none;
+  }
+  /* Nothing is shaded above this sheet: its grip itself reaches a little over the page, 40 px for a finger. */
+  .remark.sheet > .grab::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 0;
+  }
   .remark[data-coming] {
     min-height: 199px;
   }
@@ -370,10 +386,15 @@
 .branch .ic {
   margin-left: calc(var(--d, 0) * 14px);
 }
-/* The pages near it hang under the place with all of them, where the pane has the places (ui/style/frame.css). */
+/* The pages near it hang under the place with all of them, where the pane has the places (ui/style/frame.css): 2 px
+   under it, as the places of the header are apart, so that the ground of the first one does not run into the place. */
 @media (min-width: 1000px), (max-width: 700px) {
   .places + .branch {
-    margin-top: -24px;
+    margin-top: -22px;
+  }
+  /* The places stay above what scrolls, and would cover the upper edge of a ring around the first page. */
+  .places + .branch .row:focus-visible {
+    outline-offset: -2px;
   }
   .places + .branch .ic {
     margin-left: calc(26px + var(--d, 0) * 14px);
@@ -556,6 +577,17 @@
   position: absolute;
   inset: -5px 0 -6px;
 }
+/* A finger has 40 px of it, also where it is one short word. It stands a little lower for that: what the line above it
+   has around its time ends where this begins. */
+@media (pointer: coarse) {
+  .passage {
+    margin-top: 17px;
+  }
+  .passage::after {
+    inset: -9px 0;
+    min-width: 40px;
+  }
+}
 .quoting:not(:empty) {
   display: flex;
   align-items: flex-start;
@@ -576,6 +608,14 @@
 }
 .talk > .fold:not(:has(> .comment)) {
   display: none;
+}
+/* Those that are settled are as far from each other as the open ones (issues/issue.css), which that rule does not
+   reach: they are in the fold. The first one stands a little under the line that unfolds them. */
+.talk > .fold > .comment + .comment {
+  margin-top: 24px;
+}
+.talk > .fold > summary + .comment {
+  margin-top: 8px;
 }
 .thread-end {
   margin: 8px 0 -8px -10px;

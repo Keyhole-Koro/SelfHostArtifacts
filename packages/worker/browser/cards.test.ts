@@ -2,9 +2,22 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { browserGet, browserPost, signedJson } from "../test/support/helpers.ts";
-import { comeBack, DESK, expect, hold, inside, mayLog, onPaper, open, PHONE, paper, TABLET } from "./browser.ts";
+import {
+  BROWSER,
+  comeBack,
+  DESK,
+  expect,
+  hold,
+  inside,
+  mayLog,
+  onPaper,
+  open,
+  PHONE,
+  paper,
+  TABLET,
+} from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";
-import { press, pull, said } from "./project.ts";
+import { finger, press, pull, said } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -672,6 +685,125 @@ describe("on a phone, the card", () => {
     await expect(page).not.toHaveURL(/thread=/);
   });
 
+  /** A passage with a thread of so many comments, which is longer than the sheet. */
+  async function longThread(comments: number): Promise<string> {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    const first = await say(boat, "Which red?", { quote: "red" });
+    for (let n = 1; n < comments; n++) await say(boat, `Answer ${n}: like the buoy at the pier.`, { reply_to: first });
+    return boat;
+  }
+  /** How high the sheet is, and how far down its upper edge. */
+  const high = async (page: Page) => Math.round((await boxOf(card(page))).height);
+  const top = async (page: Page) => Math.round((await boxOf(card(page))).y);
+
+  it("is pulled higher at its upper edge for a long thread, down again to where it was, and then away", async () => {
+    const page = await open(await longThread(10), mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    await expect(card(page).getByRole("article")).toHaveCount(10);
+    const desk = (await boxOf(page.locator(".desk"))).height;
+    const grip = card(page).getByRole("link", { name: "Close" }).first();
+    expect(await high(page)).toBe(Math.round(desk * 0.6));
+    const shown = await card(page)
+      .locator(".said")
+      .evaluate((thread) => thread.clientHeight);
+    await pull(grip, 0, -200);
+    await expect.poll(() => high(page)).toBe(Math.round(desk * 0.88));
+    expect(
+      await card(page)
+        .locator(".said")
+        .evaluate((thread) => thread.clientHeight),
+    ).toBeGreaterThan(shown + 150);
+    // Its upper edge is in the page still, and its field where it was: at the bar.
+    expect(await top(page)).toBeGreaterThan((await boxOf(page.locator(".desk"))).y);
+    await expect(card(page).getByRole("textbox")).toBeInViewport({ ratio: 1 });
+    // An answer that is sent leaves it as high as it is.
+    await card(page).getByRole("textbox").fill("At twelve.");
+    await press(card(page), "Send");
+    await expect(card(page).getByRole("article")).toHaveCount(11);
+    expect(await high(page)).toBe(Math.round(desk * 0.88));
+
+    await pull(grip, 0, 120);
+    await expect.poll(() => high(page)).toBe(Math.round(desk * 0.6));
+    await expect(card(page)).toBeVisible();
+    await expect(page).toHaveURL(/thread=/);
+    await pull(grip, 0, 120);
+    await expect(card(page)).toBeHidden();
+    await expect(page).not.toHaveURL(/thread=/);
+  });
+
+  it("goes on a long pull from its full height at once, and a short thread is no higher for a pull", async () => {
+    const page = await open(await longThread(10), mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    await expect(card(page).getByRole("article")).toHaveCount(10);
+    const grip = card(page).getByRole("link", { name: "Close" }).first();
+    await pull(grip, 0, -200);
+    const desk = (await boxOf(page.locator(".desk"))).height;
+    await expect.poll(() => high(page)).toBe(Math.round(desk * 0.88));
+    await pull(grip, 0, 420);
+    await expect(card(page)).toBeHidden();
+    await expect(page).not.toHaveURL(/thread=/);
+
+    const short = await published("Buoy", "The buoy is green.");
+    await say(short, "Which green?", { quote: "green" });
+    await page.goto(short);
+    await marks(inside(page, "Buoy")).tap();
+    await expect(card(page)).toContainText("Which green?");
+    const before = await high(page);
+    await pull(card(page).getByRole("link", { name: "Close" }).first(), 0, -200);
+    await page.waitForTimeout(300);
+    expect(await high(page)).toBe(before);
+    await expect(card(page)).toBeVisible();
+  });
+
+  it("follows a finger on its top line: up to its full height, and down and away", {
+    skip: BROWSER !== "chromium",
+  }, async () => {
+    const page = await open(await longThread(10), mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    await expect(card(page).getByRole("article")).toHaveCount(10);
+    const desk = (await boxOf(page.locator(".desk"))).height;
+    const hand = await finger(page);
+    const line = async () => {
+      const { x, y, height } = await boxOf(card(page).getByRole("heading", { name: "10 comments" }));
+      return { x: x + 30, y: y + height / 2 };
+    };
+    let from = await line();
+    const rest = await top(page);
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y - 100 });
+    // It grows under the finger, before that is lifted.
+    await expect.poll(() => top(page), "it follows the finger").toBeLessThan(rest - 50);
+    await hand.lift();
+    await expect.poll(() => high(page)).toBe(Math.round(desk * 0.88));
+
+    from = await line();
+    await hand.put(from);
+    await hand.move(from, { x: from.x + 4, y: from.y + 30 });
+    await hand.lift();
+    await expect.poll(() => high(page), "a short way is no pull").toBe(Math.round(desk * 0.88));
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y + 100 });
+    await hand.lift();
+    await expect.poll(() => high(page)).toBe(Math.round(desk * 0.6));
+
+    from = await line();
+    await hand.put(from);
+    await hand.move(from, { x: from.x, y: from.y + 150 });
+    await hand.lift();
+    await expect(card(page)).toBeHidden();
+    await expect(page).not.toHaveURL(/thread=/);
+    // In the thread a finger scrolls, and pulls nothing.
+    await marks(inside(page, "Boat")).tap();
+    await expect(card(page).getByRole("article")).toHaveCount(10);
+    const within = await boxOf(card(page).locator(".said"));
+    const middle = { x: within.x + 100, y: within.y + within.height / 2 };
+    await hand.put(middle);
+    await hand.move(middle, { x: middle.x, y: middle.y + 150 });
+    await hand.lift();
+    await expect(card(page)).toBeVisible();
+    expect(await high(page)).toBe(Math.round(desk * 0.6));
+  });
+
   it("has the room of the bar while the keyboard is up, and its field stays above the keys", async () => {
     const boat = await published("Boat", long("The boat is red.", 3, 20));
     await say(boat, "Which red?", { quote: "red" });
@@ -697,6 +829,57 @@ describe("on a phone, the card", () => {
     await expect(page.locator(".dock")).toBeVisible();
   });
 
+  it("stays above the keys when an answer is sent from it, for the next one", async () => {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika, PHONE);
+    await marks(inside(page, "Boat")).tap();
+    const field = card(page).getByRole("textbox", { name: /^Reply to/ });
+    await field.tap();
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { get: () => innerHeight - 336, configurable: true });
+      visualViewport?.dispatchEvent(new Event("resize"));
+    });
+    await field.pressSequentially("At twelve.");
+    // A tap on a button of an iPhone leaves the keys where they are, and the keyboard up.
+    await card(page)
+      .getByRole("button", { name: "Send" })
+      .evaluate((button: HTMLButtonElement) => button.click());
+    await expect(card(page).getByRole("article")).toHaveCount(2);
+    await expect(field).toBeFocused();
+    await expect(page.locator(".dock")).toBeHidden();
+    const box = await boxOf(field);
+    expect(box.y + box.height).toBeLessThanOrEqual(844 - 336);
+  });
+
+  it("stands in the place of the sheet with all comments, when the time of a comment there is tapped", async () => {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika, PHONE);
+    await page
+      .getByRole("navigation", { name: "Main places" })
+      .getByRole("link", { name: /Comments/ })
+      .tap();
+    await expect(beside(page)).toBeInViewport();
+    await beside(page).getByRole("article").getByRole("link").first().tap();
+    // The sheet has gone, and the card is seen: nothing lies over it, and the page can be pressed.
+    await expect(card(page)).toContainText("Which red?");
+    await expect(beside(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${boat}\\?thread=\\w+$`));
+    const field = card(page).getByRole("textbox");
+    const onTop = () =>
+      field.evaluate((it) => {
+        const { x, y, width, height } = it.getBoundingClientRect();
+        return it.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    await expect.poll(onTop).toBe(true);
+    // The way back leads out of both with one step.
+    await page.goBack();
+    await expect(card(page)).toBeHidden();
+    await expect(beside(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${boat}$`));
+  });
+
   it("floats on a tablet", async () => {
     const boat = await published("Boat", "The boat is red.");
     await say(boat, "Which red?", { quote: "red" });
@@ -704,7 +887,53 @@ describe("on a phone, the card", () => {
     await marks(inside(page, "Boat")).tap();
     await isUnder(page, card(page), marks(inside(page, "Boat")));
     expect((await boxOf(card(page))).width).toBe(360);
+    // It is no sheet there: a finger that goes down on its top line pulls nothing.
+    if (BROWSER !== "chromium") return;
+    const from = await boxOf(card(page).getByRole("heading"));
+    const hand = await finger(page);
+    await hand.put({ x: from.x + 20, y: from.y + 10 });
+    await hand.move({ x: from.x + 20, y: from.y + 10 }, { x: from.x + 20, y: from.y + 160 });
+    await isUnder(page, card(page), marks(inside(page, "Boat")));
+    await hand.lift();
+    await page.waitForTimeout(400);
+    await isUnder(page, card(page), marks(inside(page, "Boat")));
   });
+
+  for (const [name, screen] of [
+    ["a phone", PHONE],
+    ["a tablet", TABLET],
+  ] as const)
+    it(`goes when a finger taps another place of the page, and not when it scrolls there: on ${name}`, async () => {
+      const boat = await published("Boat", `# Boat\n\n${long("The boat is red.", 1, 60)}`);
+      await say(boat, "Which red?", { quote: "red" });
+      const page = await open(boat, mika, screen);
+      const text = inside(page, "Boat");
+      // Words that are no link and no button: Safari makes no click of a tap on them.
+      for (const words of ["Boat", "Gulls fly."]) {
+        await marks(text).tap();
+        await expect(card(page)).toContainText("Which red?");
+        const at = await placeOf(page, "Boat", words);
+        await page.touchscreen.tap(at.x, at.y);
+        await expect(card(page)).toBeHidden();
+        await expect(page).not.toHaveURL(/thread=/);
+      }
+      // A finger that goes over the page and is lifted again has not pressed it. The page says what a finger does.
+      await marks(text).tap();
+      await expect(card(page)).toContainText("Which red?");
+      await text.locator("h1").evaluate((heading) => {
+        const finger = (type: string, clientY: number) =>
+          heading.dispatchEvent(
+            new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: 40, clientY, bubbles: true }),
+          );
+        finger("pointerdown", 40);
+        finger("pointermove", 90);
+        finger("pointerup", 90);
+        finger("pointerdown", 40);
+        finger("pointercancel", 40);
+      });
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+      await expect(card(page)).toBeVisible();
+    });
 
   it("floats on a phone that is held on its side, inside the page with its passage", async () => {
     const boat = await published("Boat", long("The boat is red."));
@@ -935,6 +1164,48 @@ describe("a card that is open", () => {
     await expect(marks(inside(page, "Boat"))).toBeInViewport({ ratio: 1 });
   });
 
+  for (const [name, screen] of [
+    ["a desk", DESK],
+    ["a phone", PHONE],
+  ] as const)
+    it(`opens with the newest of a long thread in sight, and its beginning a scroll away: on ${name}`, async () => {
+      const boat = await published("Boat", long("The boat is red."));
+      const first = await say(boat, "Which red?", { quote: "red" });
+      for (let n = 1; n <= 8; n++) await say(boat, `Answer ${n}: like the buoy at the pier.`, { reply_to: first });
+      const page = await open(boat, mika, screen);
+      const thread = card(page).locator(".said");
+      const isAtItsEnd = async () => {
+        await expect(card(page).getByText("Answer 8:")).toBeInViewport({ ratio: 1 });
+        await expect(card(page).getByText("Which red?")).not.toBeInViewport();
+        const left = await thread.evaluate((one) => one.scrollHeight - one.clientHeight - one.scrollTop);
+        expect(Math.abs(left)).toBeLessThan(2);
+      };
+      // By a press on the passage, and by an address that names the thread.
+      await marks(inside(page, "Boat")).click();
+      await isAtItsEnd();
+      // The keyboard of a phone leaves the thread less room: the comment that is answered stays above the field.
+      if (screen === PHONE) {
+        await card(page).getByRole("textbox").tap();
+        for (const keys of [336, 0]) {
+          await page.evaluate((keys) => {
+            Object.defineProperty(visualViewport, "height", { get: () => innerHeight - keys, configurable: true });
+            visualViewport?.dispatchEvent(new Event("resize"));
+          }, keys);
+          await expect(page.locator(".dock")).toBeVisible({ visible: !keys });
+          await isAtItsEnd();
+        }
+      }
+      await page.reload();
+      await isAtItsEnd();
+      await thread.evaluate((one) => one.scrollTo(0, 0));
+      await expect(card(page).getByText("Which red?")).toBeInViewport({ ratio: 1 });
+      // What comes meanwhile moves nothing under whoever reads the beginning.
+      await say(boat, "Answer 9: or like the lamp.", { reply_to: first });
+      await comeBack(page);
+      await expect(card(page).getByRole("article")).toHaveCount(10);
+      expect(await thread.evaluate((one) => one.scrollTop)).toBe(0);
+    });
+
   it("stays where one reads in it when somebody else answers, and shows one's own answer at its end", async () => {
     const boat = await published("Boat", "The boat is red.");
     const id = await say(boat, "Which red?", { quote: "red" });
@@ -1021,6 +1292,36 @@ describe("a card that is open", () => {
     await expect(field).toBeInViewport({ ratio: 1 });
     await expect(names.getByRole("option", { selected: true })).toBeInViewport({ ratio: 1 });
     await expect(mark).toBeInViewport({ ratio: 1 });
+  });
+
+  it("has in a second tab what is written in the first, and nothing any more once that is sent", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const id = await say(boat, "Which red?", { quote: "red" });
+    const one = await open(`${boat}?thread=${id}`, mika);
+    const field = (page: Page) => card(page).getByRole("textbox");
+    await field(one).fill("Noon by the clock.");
+    const other = await one.context().newPage();
+    await other.goto(`${boat}?thread=${id}`);
+    await expect(field(other)).toHaveValue("Noon by the clock.");
+    // What one tab writes on, the other has too: a draft is one thing on the device.
+    await field(one).pressSequentially(" Or by the sun?");
+    await expect(field(other)).toHaveValue("Noon by the clock. Or by the sun?");
+    await field(one).press("ControlOrMeta+Enter");
+    await expect(card(one).getByRole("article")).toHaveCount(2);
+    await expect(field(other)).toHaveValue("");
+    await comeBack(other);
+    await expect(card(other).getByRole("article")).toHaveCount(2);
+    // So nothing is there to be sent a second time.
+    await field(other).press("ControlOrMeta+Enter");
+    await other.waitForTimeout(500);
+    await comeBack(one);
+    await expect(card(one).getByRole("article")).toHaveCount(2);
+    // The field in which somebody writes right now is theirs: what another tab writes does not come into it.
+    await field(other).fill("At dusk.");
+    await field(one).pressSequentially("At dawn");
+    await field(other).pressSequentially(" Or later.");
+    await expect(field(one)).toHaveValue("At dawn");
+    await expect(field(other)).toHaveValue("At dusk. Or later.");
   });
 
   it("asks whoever began the thread to add to it, and not to reply to themselves", async () => {
@@ -1178,6 +1479,88 @@ describe("a new comment", () => {
     await expect(newCard(page).getByRole("textbox")).toHaveValue("Is it?");
     await expect(marks(text).last()).toHaveText("buoy is green");
     await expect(card(page)).toBeHidden();
+  });
+});
+
+describe("a page that draws its text by script", () => {
+  const quay = "<p>The quay is open from six to ten.</p><p>On Sundays it is closed.</p>";
+  /** Its text comes a while after the page has loaded, as after fetching what it shows. */
+  const late = (after: number, text = quay) =>
+    `<!doctype html><title>Quay</title><div id="root"><p>Loading…</p></div>
+<script>setTimeout(() => { document.getElementById("root").innerHTML = ${JSON.stringify(text)}; }, ${after});</script>`;
+  /** It draws all of its text anew every so often, as a board that follows its numbers does. */
+  const again = (every: number) =>
+    `<!doctype html><title>Quay</title><div id="root"></div><p id="drawn"></p>
+<script>let times = 0; const draw = () => { document.getElementById("root").innerHTML = ${JSON.stringify(quay)};
+document.getElementById("drawn").dataset.times = ++times; }; draw(); setInterval(draw, ${every});</script>`;
+  const drawn = (text: FrameLocator) =>
+    text.locator("#drawn").evaluate((one: HTMLElement) => Number(one.dataset["times"]));
+
+  it("has its passages marked when the text has come, and their card is where the address names it", async () => {
+    const page = await published("Quay", late(1200));
+    const id = await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await marks(text).click();
+    await expect(card(window)).toContainText("Also on Sundays?");
+    await isUnder(window, card(window), marks(text));
+    // By its address: the screen waits a moment for a text that a script may still draw.
+    const named = await open(`${page}?thread=${id}`, mika);
+    await expect(card(named)).toContainText("Also on Sundays?");
+    await isUnder(named, card(named), marks(inside(named, "Quay")));
+    await expect(beside(named)).toBeHidden();
+  });
+
+  it("leads to all comments when the words of a thread have not come after a while either", async () => {
+    const page = await published("Quay", late(300, "<p>The quay is closed for the winter.</p>"));
+    const id = await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(`${page}?thread=${id}`, mika);
+    await expect(beside(window)).toContainText("Also on Sundays?");
+    await expect(card(window)).toBeHidden();
+    await expect(window).toHaveURL(new RegExp(`${page}\\?comments=1#c-${id}$`));
+  });
+
+  it("keeps its marks, and an open card, when the text is drawn anew", async () => {
+    const page = await published("Quay", again(400));
+    await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await marks(text).click();
+    await expect(card(window)).toContainText("Also on Sundays?");
+    const before = await drawn(text);
+    await expect.poll(() => drawn(text)).toBeGreaterThan(before + 3);
+    await expect(marks(text)).toHaveText("open from six to ten.");
+    await expect(marks(text)).toHaveClass(/\bon\b/);
+    await expect(card(window)).toBeVisible();
+    await isUnder(window, card(window), marks(text));
+    // What is written in the card meanwhile stays.
+    await card(window).getByRole("textbox").fill("At noon.");
+    const then = await drawn(text);
+    await expect.poll(() => drawn(text)).toBeGreaterThan(then + 1);
+    await expect(card(window).getByRole("textbox")).toHaveValue("At noon.");
+  });
+
+  it("leaves what is selected alone while other text of the page changes", async () => {
+    const clock = `<!doctype html><title>Quay</title>${quay}<p id="clock">0</p>
+<script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 50);</script>`;
+    const page = await published("Quay", clock);
+    await say(page, "Also on Sundays?", { quote: "open from six to ten" });
+    const window = await open(page, mika);
+    const text = inside(window, "Quay");
+    await expect(marks(text)).toHaveCount(1);
+    await select(window, "Quay", "Sundays it is");
+    await expect(window.getByRole("button", { name: "Comment here" })).toBeVisible();
+    const ticks = () => text.locator("#clock").evaluate((one) => Number(one.textContent));
+    const before = await ticks();
+    await expect.poll(ticks).toBeGreaterThan(before + 10);
+    expect(await text.locator("body").evaluate(() => String(getSelection()))).toBe("Sundays it is");
+    // The mark is the same element still: nothing was taken away and put back.
+    await marks(text).evaluate((one) => ((one as HTMLElement & { seen?: boolean }).seen = true));
+    const then = await ticks();
+    await expect.poll(ticks).toBeGreaterThan(then + 10);
+    expect(await marks(text).evaluate((one) => (one as HTMLElement & { seen?: boolean }).seen)).toBe(true);
   });
 });
 

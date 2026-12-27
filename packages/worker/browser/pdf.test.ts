@@ -298,6 +298,32 @@ describe("a PDF", () => {
     await expect(fit).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("is at the same lines after a step to another file of its page, when the screen is loaded anew there", async () => {
+    const other = "<!doctype html><title>Other</title><h1>Other file</h1>";
+    const home = `<!doctype html><title>Plans</title><a href="sails.pdf#page=3">sails</a> <a href="other.html">other</a>`;
+    const files = { "sails.pdf": sheets(12), "other.html": other };
+    const page = await open(await published("Plans", home, { files }), mika);
+    await inside(page, "Plans").getByRole("link", { name: "sails" }).click();
+    const sails = onPaper(page, "sails.pdf");
+    const last = sails.locator(".page").last();
+    const top = async () => Math.round((await last.boundingBox())?.y ?? Number.NaN);
+    await expect(sails.getByText("3 / 12")).toBeVisible();
+    await sails.getByRole("button", { name: "Zoom in" }).click();
+    await page.keyboard.press("End");
+    for (let line = 0; line < 4; line++) await page.keyboard.press("ArrowUp");
+    await hasSaid(() => keptWithStep(page), /"page":1[12]/);
+    const [before, wide] = [await top(), (await last.boundingBox())!.width];
+
+    await inside(page, "Plans").getByRole("link", { name: "other" }).click();
+    await expect(inside(page, "Plans").getByRole("heading", { name: "Other file" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (history.state as { file?: string } | null)?.file)).toBe("other.html");
+    await page.reload();
+    await expect(inside(page, "Plans").getByRole("heading", { name: "Other file" })).toBeVisible();
+    await expect(sails.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(top).toBeCloseTo(before, -0.5);
+    expect((await last.boundingBox())!.width).toBeCloseTo(wide, 0);
+  });
+
   it("is at the same lines again on a phone, where it covers the page", async () => {
     const files = { "sails.pdf": sheets(12) };
     const page = await open(await published("Plans", "The [sails](sails.pdf#page=3).", { files }), mika, PHONE);
