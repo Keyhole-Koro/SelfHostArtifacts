@@ -1,9 +1,10 @@
 /** The place in a page and in its editor: each opens where one was on the other, for they show the same words. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
+import { signedJson } from "../test/support/helpers.ts";
 import { expect, inside, open, TABLET } from "./browser.ts";
 import { textOf } from "./page.ts";
-import { type Person, person, published } from "./seed.ts";
+import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -79,6 +80,42 @@ describe("the place in a page and in its editor", () => {
     await expect(
       textOf(page).getByText("Line 45 of the log of the harbour. Rain at noon.", { exact: true }),
     ).toBeVisible();
+  });
+
+  it("gives way to the place that an address asks for, when one comes to the page anew after writing", async () => {
+    const log = await published("Log", `${LOG}\n\n## Costs\n\nThe lantern costs a crown.`, { project: "Harbor" });
+    const id = log.slice("/a/".length);
+    const api = `/api/v1/artifacts/${id}/comments`;
+    const quote = "Line 70 of the log of the harbour.";
+    const sent = await signedJson(await agent(), "POST", api, { body: "Which day?", quote });
+    const { id: thread } = (await sent.json()) as { id: string };
+    const page = await open(`${log}/edit`, mika);
+    const text = inside(page, "Log");
+    const wrote = text.getByText("Line 20 of the log of the harbour.", { exact: true });
+    /** Writes in the page, and leaves by something that loads the window anew. */
+    const writeAndLeave = async (address: string) => {
+      await page.goto(`${log}/edit`);
+      await expect(textOf(page)).toBeVisible();
+      await textOf(page).getByText("Line 20 of the log of the harbour.", { exact: true }).click();
+      await expect.poll(() => caretIn(page)).toBe("Line 20 of the log of the harbour.");
+      await page.goto(address);
+    };
+    // A part of the page,
+    await writeAndLeave(`${log}#costs`);
+    await expect(text.getByRole("heading", { name: "Costs" })).toBeInViewport();
+    await expect(wrote).not.toBeInViewport();
+    // a passage that somebody said something about, as a notification leads to it,
+    await writeAndLeave(`${log}?thread=${thread}`);
+    await expect(text.getByText(quote, { exact: true })).toBeInViewport();
+    await expect(wrote).not.toBeInViewport();
+    // and the words that were looked for.
+    await writeAndLeave("/search?q=crown");
+    await page.getByRole("link", { name: /Log/ }).click();
+    await expect(text.getByText("The lantern costs a crown.", { exact: false })).toBeInViewport();
+    await expect(wrote).not.toBeInViewport();
+    // Whoever comes to the page and asks for no place is where they wrote, as before.
+    await writeAndLeave(log);
+    await expect(wrote).toBeInViewport();
   });
 
   it("is kept in a page in HTML as well, between what it shows and its code", async () => {

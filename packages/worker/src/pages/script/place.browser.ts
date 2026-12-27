@@ -122,8 +122,15 @@ export function keepPlace(stage: Stage): void {
   if (spot !== kept().spot || file !== kept().file) note();
 
   const { page } = stage.about;
-  // Where somebody has just written in it. Where they read before is known anew as soon as the page says it.
-  let written = page ? placeAt(page, "writer") : undefined;
+  // The address asks for a place in the page, of whoever comes to this step for the first time: a part of it, a passage
+  // that something was said about, or the words that were looked for (found.browser.ts).
+  const asksForPlace =
+    spot === undefined &&
+    (stage.hash !== "" || new URLSearchParams(location.search).has("thread") || !!stage.box.dataset["find"]);
+  // Where somebody has just written in it, unless they are led elsewhere: that may be left from an hour ago, by
+  // whoever went away from the editor with the whole window. Where they read before is known anew as soon as the page
+  // says it.
+  let written = page && !asksForPlace ? placeAt(page, "writer") : undefined;
   if (page) forgetPlace(page);
 
   let isFirst = false;
