@@ -163,11 +163,14 @@ describe("page restrictions", () => {
         .first<{ n: number }>())!.n;
     expect(await told(editor)).toBe(1);
     expect(await told(other)).toBe(0);
-    // Only those who may see it are offered to be named in a comment.
-    const page = await (await browserGet(`/a/${child}?comments=1`, editor.cookie)).text();
-    const names = /data-names="([^"]*)"/.exec(page)![1]!;
-    expect(names).toContain(editor.userId);
-    expect(names).not.toContain(other.userId);
+    // Only those who may see it are offered to be named in a comment, and nobody is offered their own name.
+    const namesFor = async (who: Who) =>
+      /data-names="([^"]*)"/.exec(await (await browserGet(`/a/${child}?comments=1`, who.cookie)).text())![1]!;
+    expect(await namesFor(owner)).toContain(editor.userId);
+    expect(await namesFor(owner)).not.toContain(other.userId);
+    expect(await namesFor(editor)).toContain(owner.userId);
+    expect(await namesFor(editor)).not.toContain(editor.userId);
+    expect(await namesFor(editor)).not.toContain(other.userId);
   });
 
   it("are asked at every address of a page, also of somebody who was taken off while it was open", async () => {
