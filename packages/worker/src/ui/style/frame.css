@@ -654,6 +654,14 @@ form[aria-busy="true"] {
   .proj:is(.stays-left, :has(> .left:is(:target, .open))) {
     --l: 240px;
   }
+  /* The server says of the left pane what holds in a wide window (aria-expanded), until the script of the screen says
+     what is (frame/sheets.browser.ts). Here its button goes by what shows the pane, from the first moment. */
+  .proj .acts .tool[data-pane="left"] {
+    color: var(--ink-3);
+  }
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))):not(.has-panel) .acts .tool[data-pane="left"] {
+    color: var(--ink);
+  }
   .proj:has(> .chosen):not(.stays-left, :has(> .left:is(:target, .open))) {
     --r: 314px;
   }

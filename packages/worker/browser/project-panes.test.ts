@@ -398,6 +398,32 @@ describe("the page that is open, in the left pane", () => {
   });
 });
 
+describe("the button of the left pane, in a narrower window", () => {
+  it("looks as the pane is before the script of the screen has come, closed and open", async () => {
+    await project("Weir", "WEI");
+    const page = await open("/settings", mika, UPRIGHT);
+    const button = page.getByRole("button", { name: "Left pane" });
+    const colour = () => button.evaluate((it) => getComputedStyle(it).color);
+    for (const stays of [false, true]) {
+      const goOn = await hold(page, /\/frame\.js/);
+      void page.goto("/p/Weir");
+      await expect(button).toBeVisible();
+      await expect(left(page)).toBeVisible({ visible: stays });
+      const before = await colour();
+      goOn();
+      await expect(button).toHaveAttribute("aria-expanded", String(stays));
+      expect(before, stays ? "open" : "closed").toBe(await colour());
+      await page.unrouteAll({ behavior: "wait" });
+      if (!stays) await button.click();
+      await expect(left(page)).toBeVisible();
+    }
+    // It is not the same colour both times: one sees which it is.
+    await button.click();
+    await expect(left(page)).toBeHidden();
+    await expect(button).not.toHaveCSS("color", await page.locator("body").evaluate((it) => getComputedStyle(it).color));
+  });
+});
+
 describe("the first page of the tree, under the places", () => {
   it("has a ground of its own, clear of the place above it, and a ring that shows as a whole", async () => {
     await project("Mole", "MOL");

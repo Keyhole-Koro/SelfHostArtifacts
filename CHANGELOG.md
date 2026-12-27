@@ -102,7 +102,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   46 px down. In a window under 1000 px they are a line under the header that stays when the left pane opens.
 - In a window between 700 and 1000 px (half of a laptop's screen, an iPad upright) the left pane stays once you have
   opened it: through a choice in it, on the other screens of the project and after a reload, until you close it. It
-  closed with every choice. On a phone, where it covers the screen, a choice still closes it.
+  closed with every choice. On a phone, where it covers the screen, a choice still closes it. The button of the pane
+  shows from the first moment whether the pane is there; until the script had come it looked as if it were open.
 - The places of a project (Top, Issues, Pages) stay at the top of the left pane while a long list goes by under them.
   After opening a page far down the list they were scrolled away, and the way to the issues began with scrolling back.
 - A press on the place where you already are (Top or Issues in the lower bar of a phone, or among the places of a
