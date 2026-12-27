@@ -77,6 +77,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Back from another file of a page to its text in Markdown leaves the fields of that text ready to be filled in. The
     line "The page was opened again here. Reload to go on filling it in." came. Only that text, which the site itself
     draws, has its fields saved in your name: no other file of the page can, wherever the screen opens.
+- On a tablet the line between the page and a paper is taken by a finger on either side of it. The paper lay over the
+  half of its touch area that reaches into it: a finger a little to that side moved nothing, or carried the paper away
+  by its bar. The line moves as far as the finger does, from where it was taken.
 - A link to another place of a page that is open as a paper already, or to another page of the same PDF, leads there
   in that paper. It no longer opens the page a second time.
 - Papers beside a page stay wide enough to read (340 px at least). Each further paper used to make all of them
