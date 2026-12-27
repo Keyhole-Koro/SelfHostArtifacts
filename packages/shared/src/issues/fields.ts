@@ -4,6 +4,7 @@ import { oneLine } from "../manifest.ts";
 import { MAX_ISSUE_BODY, MAX_ISSUE_COMMENT, MAX_ISSUE_LABELS } from "./limits.ts";
 import { issueRef, MAX_WEB_ADDRESS, WEB_ADDRESS } from "./names.ts";
 import { PRIORITY_NAMES, STATE_NAMES, stateFrom } from "./states.ts";
+import { deckOrigin, MAX_WORK_NAME, notADeck, WORK_AGENT, WORK_SESSION } from "./work.ts";
 
 const MAX_TITLE = 300;
 
@@ -120,3 +121,32 @@ export const NO_QUESTION = "choices are for a question; there is none";
 export const isAChoice = ({ choices = [], recommended }: { choices?: string[]; recommended?: string }): boolean =>
   recommended === undefined || choices.includes(recommended);
 export const NO_CHOICE = "recommended has to be one of the choices, word for word";
+
+/** How a program names one of its conversations. */
+export const workSession = z
+  .string()
+  .regex(WORK_SESSION, "a session is 1 to 200 of the letters A-Z a-z 0-9 : . _ -, as in claude:1a2b");
+
+/** Which agent it is. A program writes that as it likes ("Claude", "gpt-5.1"): it is kept in small letters. */
+export const workAgent = z
+  .string()
+  .transform((text) => text.trim().toLowerCase())
+  .pipe(
+    z
+      .string()
+      .regex(WORK_AGENT, "an agent is 1 to 40 letters, digits, dots, underscores and hyphens, as in claude or gpt-5.1"),
+  );
+
+/** One line, cut to what a list has room for: a program sends what it has. */
+export const workName = z
+  .string()
+  .max(10_000)
+  .transform((text) => [...text.replace(/\s+/g, " ").trim()].slice(0, MAX_WORK_NAME).join(""));
+
+/** The origin of a Deck, as deckOrigin() reads it from its address. */
+export const deck = z.string().transform((text, ctx) => {
+  const origin = deckOrigin(text);
+  if (origin) return origin;
+  ctx.addIssue({ code: "custom", message: notADeck(text) });
+  return z.NEVER;
+});

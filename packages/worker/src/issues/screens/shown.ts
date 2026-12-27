@@ -3,6 +3,7 @@ import type { Screen } from "../../ui/screen.ts";
 import type { WholeIssue } from "../detail.ts";
 import type { IssueRow } from "../rows.ts";
 import type { Titles } from "../titles.ts";
+import type { DeckRow } from "../work.ts";
 
 /** An issue as one reader sees it on its own screen. */
 export interface Shown extends WholeIssue {
@@ -16,6 +17,8 @@ export interface Shown extends WholeIssue {
   /** The names of the milestones that it can be put in, and the labels that its project uses, the most used first. */
   milestones: readonly string[];
   labels: readonly string[];
+  /** For the owner: the computers in whose Deck a conversation on it can begin. */
+  decks: readonly DeckRow[];
   /** The reader is the owner, for whom questions wait. */
   isOwner: boolean;
   /** They have signed in with a passkey: whoever came by a link of their computer only looks. */

@@ -13,7 +13,7 @@ import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
 import { type CountRow, countQuery } from "./lists/counts.ts";
 import { type Proposal, proposed } from "./owner.ts";
-import { pulseOf, pulseQuery } from "./pulse.ts";
+import { marksOf, pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import {
@@ -62,8 +62,9 @@ export interface Around {
   /** For the owner: what they wrote for the next agent. */
   wishes: WishRow[];
   said: JustSaid | undefined;
-  /** By which the screen notices that something is new. */
+  /** By which the screen notices that something is new, and that a conversation on an issue stands otherwise. */
   pulse: string;
+  marks: { now: string; at: string };
 }
 
 /**
@@ -129,6 +130,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     wishes,
     said,
     pulse: pulseOf(pulse),
+    marks: marksOf(pulse),
   };
   // From the first time that the owner opens it, a project keeps the front that it has.
   if (owner && front && !front.isKept) work.later("front", () => keepStandard(work.db, name, front.standard));

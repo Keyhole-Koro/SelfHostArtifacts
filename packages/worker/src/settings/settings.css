@@ -173,3 +173,33 @@
     gap: 30px;
   }
 }
+
+/* ---- The Deck of a computer: where it is, and the way to take that off ---- */
+.items .deck-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 1px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+/* The button stays beside the address, however long that is. */
+.items .deck-of > .its {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.items .deck-of code {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.items .deck-of summary.btn {
+  height: 32px;
+  margin: -6px 0;
+  padding: 0 8px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}

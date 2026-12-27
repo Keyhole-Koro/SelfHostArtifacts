@@ -408,6 +408,8 @@ describe("what the blocks show", () => {
       boxes: "[1,2]",
       label: "[]",
       milestone: "Summer",
+      // No front asks for the conversations that work on an issue: every row has them.
+      work: "[]",
       in_group: null,
       total: 1,
     });

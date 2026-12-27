@@ -21,7 +21,8 @@ const OPTIONS = {
 
 /** What the help says about some commands and about the options that they take. */
 function helpAbout(sections: readonly Section[]): string {
-  const taken = Object.assign({}, EVERY_COMMAND, ...sections.flatMap((s) => s.commands.map((c) => c.options)));
+  const commands = sections.flatMap((s) => s.commands).filter((c) => !c.optionsTold);
+  const taken = Object.assign({}, EVERY_COMMAND, ...commands.map((c) => c.options));
   // Two commands may have the same lines.
   const about = ({ heading, commands }: Section) => [heading, ...new Set(commands.map((c) => c.help))].join("\n");
   const options = Object.entries(OPTIONS).flatMap(([name, lines]) => (name in taken ? [lines] : []));

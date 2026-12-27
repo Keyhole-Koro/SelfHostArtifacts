@@ -10,6 +10,7 @@ import { addressAfter, addressWith } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { linkRow, pullRow, shortAddress } from "../pieces.ts";
 import type { RefRow } from "../rows.ts";
+import { workPart, workPlace } from "../work-marks.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import type { Shown } from "./shown.ts";
 
@@ -35,7 +36,11 @@ export const OPTIONS = "issue-options";
  * twice, beside the centre and in it, so nothing in here has an id.
  */
 export const facts = (shown: Shown): Html =>
-  html`<section class="block" data-block="facts" aria-label="${ISSUE_WORDS[shown.screen.lang].facts}">${values(shown)}</section>${together(shown)}${last(shown)}`;
+  html`<section class="block" data-block="facts" aria-label="${ISSUE_WORDS[shown.screen.lang].facts}">${values(shown)}${atWork(shown)}</section>${together(shown)}${last(shown)}`;
+
+/** The conversations with agents that work on it just now, and for the owner the way to begin one. */
+const atWork = ({ key, row, issue, decks, screen }: Shown): Html =>
+  workPlace(key, workPart(key, row.state, issue.work, decks, screen));
 
 function values(shown: Shown): Piece {
   const { screen, row: issue, milestones, mayChange } = shown;

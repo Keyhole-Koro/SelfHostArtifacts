@@ -94,7 +94,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     body: panes(screen, all),
     dock: bar || writing ? null : dockOf(screen, trail ? dockInside(it, drawn) : dockPlaces(it, drawn)),
     toast: drawn.toast ?? doneLine(it),
-    pulse: writing ? undefined : (drawn.pulse ?? pulseOn(it)),
+    pulse: writing ? undefined : { ...(drawn.pulse ?? pulseOn(it)), marks: it.marks },
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
   });
 }

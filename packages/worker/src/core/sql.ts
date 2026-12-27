@@ -83,6 +83,20 @@ export async function allOf<Rows extends unknown[] | []>(
   return answers.map(({ results }) => results) as Answers<Rows>;
 }
 
+/**
+ * Makes some changes and then asks, all in one transaction: the answers tell what the changes have left, and nobody else
+ * comes in between.
+ */
+export async function allAfter<Rows extends unknown[] | []>(
+  db: D1Database,
+  changes: readonly Sql[],
+  queries: Queries<Rows>,
+): Promise<Answers<Rows>> {
+  const all = [...changes, ...(queries as readonly Sql[])];
+  const answers = await db.batch(all.map((query) => statement(db, query)));
+  return answers.slice(changes.length).map(({ results }) => results) as Answers<Rows>;
+}
+
 /** Runs them in one transaction, all or none, and says how many rows each changed. */
 export async function batch(db: D1Database, queries: readonly Sql[]): Promise<number[]> {
   const results = await db.batch(queries.map((query) => statement(db, query)));

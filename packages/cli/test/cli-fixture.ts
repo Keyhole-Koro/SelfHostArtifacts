@@ -52,8 +52,8 @@ export interface Reply {
   location?: string;
 }
 
-/** What the stand-in answers. Nothing: 200 and an empty object. "hang up": it breaks off. */
-export type Answer = (method: string, url: string, body: string) => Reply | "hang up" | undefined;
+/** What the stand-in answers. Nothing: 200 and an empty object. "hang up": it breaks off. "wait": it never answers. */
+export type Answer = (method: string, url: string, body: string) => Reply | "hang up" | "wait" | undefined;
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -130,7 +130,7 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
   const requests: string[] = [];
   const bodies: string[] = [];
 
-  const replyTo = (req: IncomingMessage, body: string): Reply | "hang up" => {
+  const replyTo = (req: IncomingMessage, body: string): Reply | "hang up" | "wait" => {
     if (needsSignature(req.url!) && !isSigned(req, publicKey))
       return refusal(401, "bad_signature", "The signature does not match this request.");
     try {
@@ -149,6 +149,7 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
       if (body) bodies.push(body);
       const reply = replyTo(req, body);
       if (reply === "hang up") return req.socket.destroy();
+      if (reply === "wait") return undefined;
       const { status, json, text, picture, location } = reply;
       const type = picture ? "image/png" : text === undefined ? "application/json" : "text/html; charset=utf-8";
       res.writeHead(status ?? (location ? 302 : 200), { "content-type": type, ...(location && { location }) });
@@ -167,6 +168,11 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
     bodies,
     run: (args, { env, ...around } = {}) =>
       runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, around),
-    close: () => new Promise<void>((done) => server.close(() => done())),
+    close: () =>
+      new Promise<void>((done) => {
+        server.close(() => done());
+        // Also those that still wait for an answer.
+        server.closeAllConnections();
+      }),
   };
 }

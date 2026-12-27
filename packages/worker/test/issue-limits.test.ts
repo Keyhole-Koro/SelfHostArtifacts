@@ -265,10 +265,86 @@ describe("what a request asks of the database", () => {
     await cost("form: move", form(`/issues/${key}`, { state: "done" }), 303);
     await cost("form: comment", form(`/issues/${key}/comments`, { body: keys(0).join(" ") }), 303);
 
+    // Conversations with agents change with every turn, and each change is told: 46 of them on two computers.
+    const desk = await createDevice("desk");
+    const told = (who: TestDevice, method: string, path: string, json?: object) =>
+      signedRequest(who, method, `/api/v1/issues${path}`, json ? { body: JSON.stringify(json) } : {});
+    const sessions = some(40, (k) => ({
+      key: `LIM-${k}`,
+      session: `claude:${k}`,
+      state: "working",
+      name: `Thing ${k}`,
+    }));
+    const deck = "https://deck.example.com";
+    await cost(
+      "work: tell all 40 conversations of a computer",
+      await told(device, "POST", "/work", { deck, sessions }),
+      200,
+    );
+    for (const k of some(6, (n) => n))
+      await cost(
+        "work: tell of a conversation",
+        await told(desk, "POST", `/LIM-${k}/work`, { session: `codex:${k}`, state: "asking", agent: "codex" }),
+        200,
+      );
+    await cost(
+      "work: tell that it stands otherwise",
+      await told(device, "POST", "/LIM-1/work", { session: "claude:1", state: "waiting", at: Date.now() }),
+      200,
+    );
+    await cost(
+      "work: tell that it has ended",
+      await told(desk, "POST", "/LIM-6/work", { session: "codex:6", state: "ended" }),
+      200,
+    );
+    await cost("work: tell all 40 again", await told(device, "POST", "/work", { deck, sessions }), 200);
+    await cost("work: name the Deck", await told(device, "POST", "/deck", { url: deck }), 200);
+    await cost("work: all conversations", await told(desk, "GET", "/work"), 200);
+    await cost("work: anything new?", await told(desk, "GET", "/pulse"), 200);
+    await cost("work: list", await told(desk, "GET", ""), 200);
+    await cost("work: list of 200", await told(desk, "GET", "?state=all&limit=200"), 200);
+    await cost("work: one", await told(desk, "GET", "/LIM-1"), 200);
+    for (const [who, session] of [
+      ["owner", owner],
+      ["viewer", viewer],
+    ] as const)
+      for (const path of [
+        "/issues",
+        `/p/${P}/issues?as=board`,
+        "/pulse",
+        `/p/${P}/pulse`,
+        "/issues/LIM-1",
+        "/issues/work?all=LIM-1",
+      ])
+        await cost(`work, ${who}: ${path}`, get(path, session), 200);
+
     expect(costs.filter((c) => c.asked > 40)).toEqual([]);
     // There are 65 issues, and a page reads its lists several times: far less than each milestone or label times each issue.
     expect(costs.filter((c) => !c.name.startsWith("bring") && c.read > 65 * 100)).toEqual([]);
     // Open screens ask for this twice a minute. It takes a few rows, and for somebody invited so many for each project.
-    expect(costs.filter((c) => /pulse|anything new/.test(c.name) && c.read > 70)).toEqual([]);
+    const beforeWork = costs.filter((c) => !c.name.startsWith("work"));
+    expect(beforeWork.filter((c) => /pulse|anything new/.test(c.name) && c.read > 70)).toEqual([]);
+    // A program tells of a conversation with every turn of it. A new one reads the records of all computers once, to count
+    // those of its own (40 at the most for each), one that is known a handful; all 40 at once so much for each. Whoever
+    // looks again and again reads one row more for each conversation that there is.
+    const most: Record<string, number> = {
+      "tell of a conversation": 150,
+      "tell that it stands otherwise": 50,
+      "tell that it has ended": 50,
+      "tell all 40 conversations of a computer": 40 * 50,
+      "tell all 40 again": 40 * 50,
+      "name the Deck": 10,
+      "all conversations": 46 * 10,
+      "anything new?": 70 + 46,
+    };
+    expect(costs.filter((c) => c.read > (most[c.name.replace(/^work: /, "")] ?? Infinity))).toEqual([]);
+    // An open screen asks this twice a minute too, and its word for the conversations is one row more for each of them;
+    // for somebody invited four, as each is looked up with its issue and project. Only when that word is another one does
+    // the screen ask for its marks, which reads the conversations and none of the issues: a tenth of the list.
+    const screens: Record<string, number> = { owner: 70 + 46, viewer: 70 + 46 * 4 };
+    expect(costs.filter((c) => /^work, .*pulse/.test(c.name) && c.read > screens[c.name.split(/[ :]/)[1]!]!)).toEqual(
+      [],
+    );
+    expect(costs.filter((c) => c.name.includes("/issues/work") && (c.read > 46 * 10 || c.asked > 2))).toEqual([]);
   });
 });

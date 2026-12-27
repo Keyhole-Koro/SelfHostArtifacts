@@ -282,7 +282,16 @@ export const COMPUTER_WORDS = inLanguages({
       " on it.",
     ],
     knows: (sources: string) => `It knows the secret of ${sources}: connect GitHub again afterwards.`,
-    did: { removed: (name: string) => `${name} was removed` },
+    deck: "Agent Deck",
+    takeOff: "Take off",
+    /** Which one, for whoever hears the button and does not see what it stands beside. */
+    theDeckOf: (name: string) => `the Deck of ${name}`,
+    takesOff: (name: string) =>
+      `“Start in Agent Deck” on an issue will not offer ${name} any more, until its Deck tells its address again, as it does when it starts.`,
+    did: {
+      removed: (name: string) => `${name} was removed`,
+      undecked: (name: string) => `The Deck of ${name} was taken off`,
+    },
   },
   ja: {
     may: [
@@ -299,7 +308,15 @@ export const COMPUTER_WORDS = inLanguages({
       "を実行します。",
     ],
     knows: (sources: string) => `GitHubの${sources}のSecretを知っているので、外したあとでつなぎ直してください。`,
-    did: { removed: (name: string) => `${name}を外しました` },
+    deck: "Agent Deck",
+    takeOff: "Deckを外す",
+    theDeckOf: (name) => `（${name}）`,
+    takesOff: (name: string) =>
+      `課題の「Agent Deck で始める」に、${name}が出なくなります。${name}のDeckが次に起動してアドレスを知らせると、また出ます。`,
+    did: {
+      removed: (name: string) => `${name}を外しました`,
+      undecked: (name: string) => `${name}のDeckを外しました`,
+    },
   },
 });
 

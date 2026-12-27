@@ -45,6 +45,8 @@ export interface Syntax<O extends Options = Options, Least extends number = numb
   usage?: string;
   /** Its options besides those that every command takes. */
   options?: O;
+  /** Its own lines of the help tell its options: what the help says of an option of the same name is about others. */
+  optionsTold?: true;
 }
 
 /** What a line gives a command. */

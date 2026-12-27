@@ -16,7 +16,8 @@ const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
  * closed issues, may have the 2,700 read that are closed. No open issue has the label "over". Up to 450 are for the bell of
- * somebody who has read nothing yet.
+ * somebody who has read nothing yet. A list of issues looks for the conversations that work on each row, and every screen
+ * for the word that says whether those have changed: up to some seventy rows where nobody works on anything.
  */
 const MOST: Record<string, number> = {
   "/": 1_700,
@@ -26,14 +27,14 @@ const MOST: Record<string, number> = {
   "/p/Harbor?panel=ask": 7_100,
   "/p/Harbor?panel=past": 7_300,
   "/p/Harbor?look=3": 3_600,
-  "/p/Harbor?arrange=0": 7_100,
+  "/p/Harbor?arrange=0": 7_200,
   "/p/Harbor/issues": 8_500,
   "/p/Harbor/issues?page=3": 8_500,
   "/p/Harbor/issues?issues.waiting=true": 6_300,
   "/p/Harbor/issues?issues.label=area+3": 11_200,
   "/p/Harbor/issues?issues.label=nowhere": 13_700,
   "/p/Harbor/issues?issues.label=over": 40_000,
-  "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
+  "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_600,
   "/p/Harbor/issues?q=1234": 7_500,
   "/p/Harbor/issues?q=thing": 20_000,
   "/p/Harbor/issues?q=thing+about": 26_000,
@@ -72,7 +73,7 @@ const MOST: Record<string, number> = {
 const MOST_FOR_GUESTS: Record<string, number> = {
   "/": 2_150,
   "/p/Harbor": 9_600,
-  "/p/Harbor/issues": 11_500,
+  "/p/Harbor/issues": 11_600,
   "/p/Harbor/issues?as=board": 11_600,
   "/p/Harbor/pages": 8_000,
   "/p/Harbor/pages?q=page": 10_800,
@@ -80,9 +81,9 @@ const MOST_FOR_GUESTS: Record<string, number> = {
   "/a/HARpage7?about=1": 9_700,
   "/issues/HAR-7": 10_300,
   "/issues": 13_600,
-  "/issues?as=board": 14_300,
+  "/issues?as=board": 14_400,
   "/pages": 10_900,
-  "/activity": 5_300,
+  "/activity": 5_400,
   "/activity?project=Harbor": 5_400,
   "/notifications": 2_350,
   "/search": 1_850,

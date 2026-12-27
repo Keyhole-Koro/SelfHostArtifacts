@@ -20,6 +20,8 @@ const VERBS = {
   connect: [],
   sync: [],
   import: [],
+  work: [],
+  deck: [],
 } satisfies Record<string, string[]>;
 export type Verb = keyof typeof VERBS;
 

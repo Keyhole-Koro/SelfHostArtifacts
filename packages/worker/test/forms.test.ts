@@ -46,6 +46,7 @@ const FORMS: Record<string, string[]> = {
     "POST /projects/:name/milestones",
     "POST /projects/:name/milestones/delete",
     "POST /settings/connect/:id/revoke",
+    "POST /settings/devices/:id/deck/remove",
     "POST /settings/devices/:id/revoke",
     "POST /settings/invites",
     "POST /settings/invites/revoke",

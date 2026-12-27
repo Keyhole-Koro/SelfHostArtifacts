@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { type Answers, allOf, type Queries } from "../core/sql.ts";
-import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
+import { marksOf, type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { type DockPlace, dockOf, type Frame, frame, type Panes, panes, type RailProject } from "../ui/frame.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
@@ -50,7 +50,7 @@ export async function siteScreen<Rows extends unknown[] | []>(
       dock: drawn.writing ? null : dock && dockOf(screen, dock),
       toast,
       scripts,
-      pulse: still || drawn.writing ? undefined : (more?.(now) ?? { now, at: "/pulse" }),
+      pulse: still || drawn.writing ? undefined : { ...(more?.(now) ?? { now, at: "/pulse" }), marks: marksOf(pulse) },
     }),
   );
 }

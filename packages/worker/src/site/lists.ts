@@ -8,7 +8,7 @@ import { thingLine } from "../fronts/done.ts";
 import type { WideLook } from "../fronts/kinds.ts";
 import { countQuery } from "../fronts/lists/counts.ts";
 import { LISTS } from "../fronts/lists/index.ts";
-import { pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
+import { pulseAnswer, sitePulseQuery } from "../fronts/pulse.ts";
 import { placeAddress, type Scene } from "../fronts/scene.ts";
 import { spotIn } from "../fronts/spot.ts";
 import { pickedFor } from "../fronts/waiting.ts";
@@ -88,5 +88,5 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
 /** Whether anything is new on a screen of the whole site that stays open. */
 siteLists.get("/pulse", stillSignedIn, async (c) => {
   const { work } = c.var;
-  return c.json({ pulse: pulseOf(await first(work.db, sitePulseQuery(work))) });
+  return c.json(pulseAnswer(await first(work.db, sitePulseQuery(work))));
 });

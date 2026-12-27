@@ -374,3 +374,122 @@ textarea.title {
     display: none;
   }
 }
+
+/* ---- Where an issue is worked on: a conversation on a computer, as a light before its name ---- */
+/* Its place in a row or on the issue is there before it says anything, and takes no room until then. */
+.marks:empty,
+.work-all:empty,
+small:has(> .marks:empty:only-child) {
+  display: none;
+}
+/* Who asks is loud, who waits is plain, who works is as quiet as what stands beside it, and the rest has no light on. */
+/* What only a screen reader says of it stays in it: by itself it would stand outside a board that is scrolled sideways,
+   and make the whole screen that wide. */
+.at-work {
+  position: relative;
+  color: var(--ink-2);
+}
+.at-work i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.at-work.asking {
+  color: var(--ink);
+  font-weight: 600;
+}
+.at-work.waiting {
+  color: var(--ink);
+}
+.at-work.working i {
+  background: var(--p);
+}
+.at-work:is(.idle, .stale) i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.at-work .n {
+  color: var(--ink-2);
+}
+/* What a mark says after the computer's name, apart by a dot, goes under the name as a whole where there is no room
+   beside it, and is broken only where a line of its own is too short for it. The dot stands in the room before the
+   words, which lies before the edge then, and is cut off. */
+.at-work:has(> .said) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  overflow: clip;
+}
+.at-work > .who {
+  margin-right: 1em;
+}
+.at-work > .said {
+  margin-left: -1em;
+  padding-left: 1em;
+}
+.at-work .dot {
+  display: inline-block;
+  width: 1em;
+  margin-left: -1em;
+  text-align: center;
+}
+/* In a table it stands under the title, which keeps its place beside the sign and the room that it has without a mark:
+   by its own width it would go to a line of its own as soon as the cell may wrap. */
+td .cell:has(> .marks:not(:empty)) {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+td .cell:has(> .marks:not(:empty)) > a {
+  flex: 1 0 0;
+  min-width: 0;
+}
+/* It begins where the title does: after the sign (16px) and the gap. */
+td .cell > .marks {
+  flex-basis: 100%;
+  padding-left: 26px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+/* Where a table is rows, the sign hangs before the cell (fronts/front.css). */
+@container (max-width: 470px) {
+  .tablebox td .cell > .marks {
+    padding-left: 0;
+  }
+}
+/* All of them on the issue: what is no way into a Deck is not pressed. */
+.work-all div.row:hover {
+  background: none;
+}
+.work-all .row .ic {
+  color: var(--ink-3);
+}
+.work-all .start {
+  margin-top: 16px;
+}
+.work-all .part > .more,
+.work-all .part > .menu {
+  margin-top: 2px;
+}
+/* The question of a menu in it is one of a menu, wherever that stands. */
+.work-all .pop h3 {
+  display: block;
+  font-weight: 600;
+}
+/* A branch is one long word. */
+.work-all .row small {
+  overflow-wrap: anywhere;
+}
+/* The menu of the computers opens under its button, which stands at the left, and is no wider than what holds it. */
+.work-all .menu {
+  width: fit-content;
+  max-width: 100%;
+}
+.work-all .pop {
+  left: 0;
+  right: auto;
+  max-width: calc(100vw - 40px);
+}

@@ -108,6 +108,8 @@ export interface Row {
   sign?: Piece;
   /** What stands under the title, small, each apart from the next. */
   under?: readonly Piece[] | undefined;
+  /** What stands first among that, in an element of its own that is there when it says nothing (issues/work-marks.ts). */
+  mark?: Piece;
   /** Under that: what somebody said there, or the words that were found. Two lines of it are shown. */
   quote?: Piece;
   /** What stands at the end of the line, small. */
@@ -130,6 +132,7 @@ export function row({
   title: called,
   sign,
   under,
+  mark,
   quote,
   end,
   also,
@@ -146,7 +149,7 @@ export function row({
   });
   const name = news ? "row news" : "row";
   const says = html`${title(called)}${news && html`<span class="unseen"> (${news})</span>`}${
-    small?.length ? html`<small>${small.map((one) => html`<span>${one}</span>`)}</small>` : null
+    small?.length || mark ? html`<small>${mark}${small?.map((one) => html`<span>${one}</span>`)}</small>` : null
   }${quote && html`<span class="quote">${quote}</span>`}`;
   const last = end || end === 0 ? html`<span class="m">${end}</span>` : null;
   // A link cannot stand in another one, so there the title is the link, and reaches over the row.

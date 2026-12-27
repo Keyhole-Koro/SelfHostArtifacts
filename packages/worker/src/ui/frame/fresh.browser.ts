@@ -1,4 +1,5 @@
 import { isHolding, letRead, underPointer } from "./hand.browser.ts";
+import { putMarks } from "./marks.browser.ts";
 import { isGoingOn, isShown, lacksSomething, turn } from "./turn.browser.ts";
 
 /**
@@ -62,12 +63,15 @@ async function look(): Promise<void> {
     const answer = await fetch(at);
     // They are not signed in any more, or the project is gone: what somebody reads stays there.
     if (!answer.ok || answer.redirected) return;
-    const { pulse } = (await answer.json()) as { pulse: string };
+    const { pulse, marks } = (await answer.json()) as { pulse: string; marks?: string };
     const now = app()?.dataset;
     if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
     // New is also a screen that the way back did not reach, or not as a whole, as there was no network.
     const isNew = !isShown() || lacksSomething() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
-    if (isNew && !isBusy()) await redraw();
+    if (isBusy()) return;
+    if (isNew) await redraw();
+    // Only what changes with every turn of a conversation is other: that is put anew by itself.
+    else if (marks !== undefined && marks !== now["marks"]) await putMarks(marks);
   } catch {
     // No network: the next time.
   } finally {

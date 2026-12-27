@@ -36,6 +36,52 @@ rolltop issue done HAR-12
 rolltop issue --help                           # everything else
 ```
 
+## Where an issue is worked on
+
+A program that shows your conversations with agents, such as Agent Deck, can tell the site which of them work on which
+issue, and how each stands: it asks you something, waits for you, works, or lies idle. The issue then says on which
+computer it is worked on, by which agent and on which branch. This changes nothing of the issue, and an agent does not
+do it itself: it takes an issue up with `rolltop issue start`. The program runs these on every change of a conversation:
+
+```bash
+rolltop issue work HAR-12 --session claude:1a2b --state working --name "Search is slow" \
+  --agent claude --branch fix/har-12-search --deck https://deck.example.com --json
+rolltop issue work HAR-12 --session claude:1a2b --state ended      # the conversation is over
+rolltop issue work --all --file sessions.json --json               # all of this computer at once
+rolltop issue work --json                                          # those of all computers
+rolltop issue deck https://deck.example.com                        # where your other devices open this computer's Deck
+```
+
+- A conversation is of the computer that told of it, and is known by `--session`, the name that the program has for it:
+  1 to 200 of the letters `A-Z a-z 0-9 : . _ -`. The states are `asking`, `waiting`, `working`, `idle`, and `ended`,
+  which takes it away.
+- `--agent` is one word of 1 to 40 letters, digits, `.`, `_` and `-`, as `claude` or `gpt-5.1`. It is kept in small
+  letters. A report with a field of another form is refused (`bad_request`), and says which field.
+- What is left out stays as it was told before. `none` takes the agent, the branch or the Deck away, an empty `--name`
+  the name. `--at` is when the program saw it, in milliseconds: of two reports that arrive in the wrong order, the later
+  one counts.
+- `--deck` is the origin under which your other devices reach the program, and nothing more: no path, no key, and not
+  an address that only the computer itself can open. With it the issue leads to the conversation.
+- `--all` takes `{ "deck": "https://…", "sessions": [{ "key", "session", "state", … }] }`, at most 40. What the same
+  Deck told before and now leaves out has ended. One that cannot be tied to its issue, or that has a field of the wrong
+  form, is left out and named under `skipped` with a `code` (`not_found`, `other_project`, `too_many`, `bad_request`,
+  `bad_state`; with the last two a `message` says what is wrong), and the others count. Only a file that is no such
+  file is refused as a whole, or one in which a conversation lacks its `key` or its `session`.
+- A computer has at most 40 conversations on issues. One of which nothing was heard for 13 hours is marked `stale`, and
+  after 7 days it is gone. Taking a computer away in Settings takes its conversations away.
+- `rolltop issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the
+  computer you choose. Settings → Computers shows the address of each computer's Deck, and takes it off. Only you see
+  these, and the way into a conversation; people you invited see the computer, the agent and the branch.
+- `rolltop issue pulse --json` has a value `w` beside `v`: it changes when a conversation on an issue begins, ends or
+  changes, and `v` does not. `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each
+  issue under `work`.
+- These commands wait 15 seconds for the site and no longer.
+
+A command on issues that was asked for `--json` and fails prints one line on standard output,
+`{ "error": { "code": "not_found", "message": "…" } }`. The exit code is 1 and the words are on standard error, as
+without `--json`. `network` is the code when the site was not reached or did not answer in time, `bad_args` when the
+line made no sense; the others are the site's.
+
 ## Pull requests move them
 
 | It says | When it is opened | When it is merged into the default branch |

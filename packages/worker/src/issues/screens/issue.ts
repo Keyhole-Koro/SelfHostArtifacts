@@ -21,6 +21,7 @@ import { type MilestoneName, milestonesToChoose } from "../milestones.ts";
 import { stands, whoWrote } from "../pieces.ts";
 import { keyOf } from "../rows.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../titles.ts";
+import { type DeckRow, decksQuery } from "../work.ts";
 import { facts, isLinkKind, OPTIONS } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { KEY, theIssue } from "./request.ts";
@@ -45,7 +46,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   const mayWrite = viewer.sessionKind === "full";
   const isOwner = viewer.role === "root";
   const editing = c.req.query("edit");
-  const draw = ([may, milestones = [], labels = [], issues, pages]: SomeAnswers<Rows>) => {
+  const draw = ([may, milestones = [], labels = [], decks = [], issues, pages]: SomeAnswers<Rows>) => {
     const titles = titlesFrom(issues, pages);
     const shown: Shown = {
       ...whole,
@@ -56,6 +57,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       render: (markdown, boxes = false) => raw(renderMarkdown(markdown, { origin, ...titles, boxes })),
       milestones: milestones.map(({ name }) => name),
       labels: labels.map(({ label }) => label),
+      decks,
       isOwner,
       mayWrite,
       mayChange: mayWrite && !!may?.[0]?.may,
@@ -81,6 +83,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
         mayChangeQuery(work.actor, issue.project),
         milestonesToChoose(issue.project, issue.milestone),
         labelsInUse(issue.project),
+        decksQuery(work),
         ...titleQueries(work, textsOf(whole), origin),
       ],
       draw,
@@ -89,7 +92,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   );
 });
 
-type Rows = [may: { may: number }, MilestoneName, UsedLabel, NamedIssue, NamedPage];
+type Rows = [may: { may: number }, MilestoneName, UsedLabel, DeckRow, NamedIssue, NamedPage];
 
 /** All that can name another issue or a page. */
 const textsOf = ({ issue, comments, history }: WholeIssue): string[] => [

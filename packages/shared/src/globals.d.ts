@@ -1,8 +1,13 @@
 // URL is a global wherever this package runs (Node, Workers, browsers); only what this package uses.
 declare class URL {
   constructor(url: string, base?: string | URL);
+  readonly origin: string;
+  readonly protocol: string;
   readonly host: string;
+  readonly hostname: string;
   readonly pathname: string;
+  readonly search: string;
+  readonly hash: string;
   readonly username: string;
   readonly password: string;
 }

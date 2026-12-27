@@ -9,6 +9,7 @@ import { expireFronts } from "./fronts/store.ts";
 import { purgePictures } from "./issues/files.ts";
 import { expireHooks } from "./issues/hooks.ts";
 import { purgeIssues } from "./issues/trash.ts";
+import { expireWork } from "./issues/work.ts";
 import { expireActivity, purgeActivity } from "./pages/activity.ts";
 import { deleteUnusedFiles } from "./pages/blobs.ts";
 import { purgeComments } from "./pages/comments.ts";
@@ -33,6 +34,7 @@ const EXPIRE = [
   expireVisits,
   expireLeases,
   expireHooks,
+  expireWork,
 ];
 
 /** What has been in the trash long enough, and all that belongs to it. The pages come last: the others look at them. */
