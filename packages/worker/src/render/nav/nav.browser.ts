@@ -6,7 +6,7 @@
  * Whoever has the page's public link has a screen around it that only keeps its place. In a tab of its own a page has none.
  */
 import { tell } from "../frame/line.browser.ts";
-import { passKeysOn, tellOfTouches } from "../frame/touch.browser.ts";
+import { passKeysOn, takeKeysBack, tellOfTouches } from "../frame/touch.browser.ts";
 import { letLinksBeCarried } from "./carry.browser.ts";
 import { showFound } from "./found.browser.ts";
 import { leadLinks, openLinks, token } from "./links.browser.ts";
@@ -22,6 +22,7 @@ if (isInFrame && !IS_PUBLIC) {
   letLinksBeCarried();
   tellOfTouches();
   passKeysOn();
+  takeKeysBack();
   markPassages();
   showFound();
 } else {

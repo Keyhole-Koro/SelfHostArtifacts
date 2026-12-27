@@ -1,6 +1,6 @@
 /** Where the source of a page has the words that somebody has pressed in its preview. */
 import { textsIn } from "./html.ts";
-import type { Pressed } from "./pressed.ts";
+import { type Pressed, pressedIn, SAYS_SOMETHING } from "./pressed.ts";
 
 /** From where to where the words stand, and where the letter is. */
 export interface Place {
@@ -24,6 +24,23 @@ export function writtenAt(source: string, { words, at, before }: Pressed): Place
     }
   }
   return last ?? mostOf(source, words, at);
+}
+
+/**
+ * The other way round: the words that the page shows of what is written at `at`. Between two texts, in a tag or in a
+ * script, those are the words that come next.
+ */
+export function pressedAt(source: string, at: number): Pressed | undefined {
+  const before: string[] = [];
+  for (const [from, to] of textsIn(source)) {
+    const shown = shownOf(source, from, to);
+    if (to > at && shown.text.trim()) {
+      const letter = shown.at.findIndex((place) => place >= at);
+      return pressedIn(shown.text, Math.max(0, letter), before);
+    }
+    before.push(shown.text);
+  }
+  return undefined;
 }
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
@@ -54,9 +71,6 @@ function numbered(decimal: string | undefined, hex: string | undefined): string 
   const code = decimal ? Number(decimal) : Number.parseInt(hex!, 16);
   return code <= 0x10_ffff ? String.fromCodePoint(code) : "\ufffd";
 }
-
-/** Fewer letters than this are found by chance. A sign of Chinese or Japanese says more than one. */
-const SAYS_SOMETHING = /[\p{L}\p{N}]{4}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2}/u;
 
 function mostOf(source: string, words: string, letter: number): Place | undefined {
   const has = (from: number, to: number) => source.includes(words.slice(from, to));

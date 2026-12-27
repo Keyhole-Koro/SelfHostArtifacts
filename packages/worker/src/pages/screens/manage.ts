@@ -70,8 +70,10 @@ manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
 /** To the bin, and to the list that it was in, which has the way to bring it back. */
 manageAnswers.post("/a/:id/trash", onlyOwner, fromForm, async (c) => {
   const { id, project } = await pageToSee(c.var.work, c.req.param("id"));
-  const back = (await formFields(c)).one("back") ?? "";
-  await trashPage(c.var.work, id);
+  const fields = await formFields(c);
+  const back = fields.one("back") ?? "";
+  // The editor of a page that was just begun takes it away only as it began (../editor/begun.browser.ts).
+  await trashPage(c.var.work, id, Number(fields.one("if_version")) || undefined);
   const list = pagesAddress(project);
   return c.redirect(back.startsWith(list) ? back : list, 303);
 });

@@ -1,6 +1,6 @@
 import type { Manifest, Source, VersionFile } from "@rolltop/shared";
 import { takeOver } from "../access/restrictions.ts";
-import { all, allOf, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, allOf, among, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { ensureProject } from "../projects/store.ts";
@@ -139,6 +139,10 @@ export type Maker = Extract<Actor, { id: string }>;
 const BROWSER = "web-";
 export const isBrowser = (deviceId: string): boolean => deviceId.startsWith(BROWSER);
 
+/** Whether a person has saved this version in the browser, and no agent. */
+export const madeInBrowserBy = ({ created_by }: Pick<VersionRow, "created_by">, user: string): boolean =>
+  created_by === BROWSER + user;
+
 /** The name of the person whom such a device stands for. Those of other devices stay as they are. */
 export const nameOfPerson = (deviceName: string): string => deviceName.replace(/ \(browser\)$/, "");
 
@@ -254,19 +258,33 @@ export async function replaceText(
   return done !== undefined;
 }
 
+/** What a page left behind when it went to the trash: the pages that stood `under` it, and where they moved up to. */
+export interface Lifted {
+  above: string | null;
+  under: string[];
+}
+
 /**
  * Moving to the trash also turns the public link off, so restoring does not reopen it. The pages
  * under it move up to its parent, with its restriction, so the tree never points into the trash.
+ * Gives which those were, for whoever brings it back, and undefined when it was not there to move, or has another
+ * version by now than the `only` one that it was to go with.
  */
-export async function moveToTrash(db: D1Database, id: string): Promise<boolean> {
-  const done = await batch(db, [
+export async function moveToTrash(db: D1Database, id: string, only?: number): Promise<Lifted | undefined> {
+  const [[page], under] = await allOf<[{ parent: string | null }, { id: string }]>(db, [
+    sql`select parent from artifacts where id = ${id} and deleted_at is null`,
+    sql`select id from artifacts where parent = ${id} and deleted_at is null`,
+  ]);
+  const isThere = sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null
+    and ${only ? sql`current_version = ${only}` : sql`true`})`;
+  const done = await batchIf(db, isThere, [
     ...takeOver(sql`select id, ${id} from artifacts where parent = ${id} and deleted_at is null`),
     sql`update artifacts set parent = (select parent from artifacts where id = ${id})
       where parent = ${id} and deleted_at is null`,
     sql`update artifacts set deleted_at = ${new Date().toISOString()}, share_nonce = null, share_expires_at = null
       where id = ${id} and deleted_at is null`,
   ]);
-  return done.at(-1) === 1;
+  return page && done?.at(-1) === 1 ? { above: page.parent, under: under.map((one) => one.id) } : undefined;
 }
 
 /**
@@ -275,8 +293,11 @@ export async function moveToTrash(db: D1Database, id: string): Promise<boolean> 
  * meanwhile, and be limited to members), under the nearest page above it that is still there, else at the
  * top. Restrictions that held for it there go on doing so: it takes over those of the pages that are no
  * longer above it.
+ *
+ * With `lifted`, the pages that moved up when it went to the trash stand under it again: those that are still where
+ * that left them, when the page itself is back where it was. Whatever was moved or deleted since stays as it is.
  */
-export async function takeFromTrash(db: D1Database, id: string, parent?: string): Promise<void> {
+export async function takeFromTrash(db: D1Database, id: string, parent?: string, lifted?: Lifted): Promise<void> {
   const home = await first<{ project: string | null }>(
     db,
     sql`select project from artifacts where id = ${parent ?? id}`,
@@ -294,6 +315,15 @@ export async function takeFromTrash(db: D1Database, id: string, parent?: string)
     )`;
   await batch(db, [
     ...takeOver(sql`${tree} select ${id}, id from above where id not in (select id from there where id is not null)`),
+    // Asked while it is still in the trash: whoever sends the same twice puts nothing under it that was moved out since.
+    ...(lifted?.under.length
+      ? [
+          sql`${tree} update artifacts set parent = ${id}
+            where id in ${among(lifted.under)} and deleted_at is null and parent is ${lifted.above}
+              and project is ${project} and (select id from place) is ${lifted.above}
+              and exists (select 1 from artifacts where id = ${id} and deleted_at is not null)`,
+        ]
+      : []),
     sql`${tree} update artifacts set deleted_at = null, project = ${project}, parent = (select id from place)
       where id = ${id}`,
   ]);

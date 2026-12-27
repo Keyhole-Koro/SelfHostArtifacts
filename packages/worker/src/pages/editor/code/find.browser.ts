@@ -16,7 +16,7 @@ import {
 } from "@codemirror/search";
 import { EditorSelection, type EditorState, type Extension } from "@codemirror/state";
 import { type Command, EditorView, keymap, type Panel, runScopeHandlers, type ViewUpdate } from "@codemirror/view";
-import { find } from "../../../ui/dom.browser.ts";
+import { find, isConverting } from "../../../ui/dom.browser.ts";
 
 /** So long after the last change it is counted what there is. */
 const PAUSE = 120;
@@ -110,7 +110,7 @@ class Finding implements Panel {
   }
 
   #pressed(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isConverting(event)) return;
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
       const does = event.target === this.#instead ? replaceNext : event.shiftKey ? findPrevious : findNext;
       does(this.#view);

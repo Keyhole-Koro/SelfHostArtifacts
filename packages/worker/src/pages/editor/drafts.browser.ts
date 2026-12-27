@@ -2,6 +2,7 @@
  * What somebody has written in a page and not saved yet. This browser keeps it under a name that has who wrote it and
  * where (pages/screens/page-shown.ts), until it is saved or dropped, and for 30 days at most.
  */
+import type { Place } from "../../render/preview/pressed.ts";
 import { keep, kept } from "../../ui/kept.browser.ts";
 
 export interface Draft<Body extends object = object> {
@@ -12,6 +13,8 @@ export interface Draft<Body extends object = object> {
   /** Only what is new: another title, or what the site takes for the text (pages/editing.ts). */
   title?: string;
   body?: Body;
+  /** Where they were in it when they wrote last: whoever goes on, goes on there. */
+  place?: Place;
 }
 
 /** With this all their names begin. */
@@ -32,6 +35,10 @@ export function dropDraft(name: string): void {
   keep(name);
   inWindow.delete(name);
 }
+
+/** Says to the screen that is there now that something is kept no more, or kept again. */
+export const DRAFTS = "drafts";
+export const tellDrafts = (): boolean => document.dispatchEvent(new Event(DRAFTS));
 
 export function draftAt<Body extends object>(name: string): Draft<Body> | undefined {
   const draft = inWindow.get(name) ?? readIn(kept(name));

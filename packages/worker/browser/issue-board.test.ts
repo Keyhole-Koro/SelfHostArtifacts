@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, comeBack, DESK, expect, hold, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { beside, centre, follow, place, press, said } from "./project.ts";
+import { beside, centre, finger, follow, place, places, press, right, said, titles } from "./project.ts";
 import { changed, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -113,6 +113,79 @@ describe("carrying an issue on a board", () => {
     await expect(said(page)).toContainText("COV-2 is now in “Done”");
   });
 
+  it("shows that it is on its way, and is counted where it stands, until the site has answered", async () => {
+    mayLog(/Failed to load resource|ERR_FAILED/);
+    const page = await board("Firth", "FIR", {
+      "Splice the line": { state: "todo" },
+      "Grease the block": { state: "todo" },
+      "Scrape the hull": { state: "in_progress" },
+    });
+    const count = (name: string) => column(page, name).getByRole("heading");
+    const one = card(page, "Splice the line");
+    const goOn = await hold(page, /\/issues\/FIR-1$/);
+    await carry(page, "Splice the line", "In progress");
+    await expect(one).toHaveClass(/on-way/);
+    await expect(one).toHaveCSS("cursor", "progress");
+    expect(Number(await one.evaluate((card) => getComputedStyle(card).opacity))).toBeLessThan(1);
+    await expect(count("Not begun")).toHaveText("Not begun1");
+    await expect(count("In progress")).toHaveText("In progress2");
+    goOn();
+    await expect(said(page)).toContainText("FIR-1 is now in “In progress”");
+    await expect(one).not.toHaveClass(/on-way/);
+    await expect(count("In progress")).toHaveText("In progress2");
+
+    // Into a column that had none, and out of one that has none then.
+    const goOnAgain = await hold(page, /\/issues\/FIR-2$/);
+    await carry(page, "Grease the block", "In review");
+    await expect(count("Not begun")).toHaveText("Not begun");
+    await expect(count("In review")).toHaveText("In review1");
+    goOnAgain();
+    await expect(said(page)).toContainText("FIR-2 is now in “In review”");
+    await expect(count("In review")).toHaveText("In review1");
+    await expect(page.locator(".on-way")).toHaveCount(0);
+
+    // What does not arrive is counted where it was again.
+    await page.route(/\/issues\/FIR-3$/, (route) => route.abort());
+    await carry(page, "Scrape the hull", "Done");
+    await expect(said(page)).toContainText("Not sent");
+    await expect(count("In progress")).toHaveText("In progress2");
+    await expect(count("Done")).toHaveText("Done");
+    await expect(page.locator(".on-way")).toHaveCount(0);
+  });
+
+  it("is said where one has gone on meanwhile, with the way to take it back from there", async () => {
+    const page = await board("Narrows", "NAR", {
+      "Stow the sail": { state: "todo" },
+      "Check the buoy": { state: "todo" },
+    });
+    const goOn = await hold(page, /\/issues\/NAR-1$/);
+    await carry(page, "Stow the sail", "In review");
+    await card(page, "Check the buoy").click();
+    await expect(beside(page, "NAR-2")).toBeVisible();
+    goOn();
+    await expect(said(page)).toContainText("NAR-1 is now in “In review”");
+    await expect(beside(page, "NAR-2")).toBeVisible();
+    expect(await cards(page, "In review")).toEqual(["Stow the sail"]);
+    await expect(card(page, "Stow the sail")).not.toHaveClass(/on-way/);
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await expect.poll(() => cards(page, "Not begun")).toEqual(["Stow the sail", "Check the buoy"]);
+    await expect(beside(page, "NAR-2"), "and one stays where one is").toBeVisible();
+    await expect(page).toHaveURL(/\?as=board&open=NAR-2$/);
+
+    // On another screen too.
+    const goOnAgain = await hold(page, /\/issues\/NAR-2$/);
+    await carry(page, "Check the buoy", "In progress");
+    expect(await cards(page, "In progress")).toEqual(["Check the buoy"]);
+    await follow(places(page), /^Top/);
+    await expect(page).toHaveURL(/\/p\/Narrows$/);
+    goOnAgain();
+    await expect(said(page)).toContainText("NAR-2 is now in “In progress”");
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await expect(page).toHaveURL(/\/p\/Narrows$/);
+  });
+
   it("goes on with several at once, whichever answer comes first", async () => {
     const page = await board("Inlet", "INL", {
       "Wash the sails": { state: "todo" },
@@ -141,24 +214,6 @@ describe("carrying an issue on a board", () => {
 });
 
 describe("carrying an issue with a finger", { skip: BROWSER !== "chromium" }, () => {
-  /** What a finger does, in steps. Playwright itself can only tap. */
-  async function finger(page: Page) {
-    const screen = await page.context().newCDPSession(page);
-    const say = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
-      screen.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
-    return {
-      put: (at: { x: number; y: number }) => say("touchStart", at),
-      async move(from: { x: number; y: number }, to: { x: number; y: number }) {
-        for (let step = 1; step <= 8; step++)
-          await say("touchMove", {
-            x: from.x + ((to.x - from.x) * step) / 8,
-            y: from.y + ((to.y - from.y) * step) / 8,
-          });
-      },
-      lift: () => say("touchEnd"),
-    };
-  }
-
   it("lifts it after a moment, and brings it to its new column", async () => {
     const page = await board("Pond", "PON", { "Lift the anchor": { state: "todo" } }, TABLET);
     const [from, to] = [await place(card(page, "Lift the anchor")), await place(column(page, "In progress"))];
@@ -215,6 +270,63 @@ describe("a board", () => {
     await card(page, "Sweep the pier").tap();
     await expect(beside(page, "SHO-1")).toBeVisible();
     await expect(card(page, "Sweep the pier")).toBeInViewport({ ratio: 1 });
+  });
+
+  it("is what one comes back to after it was chosen, until the list is", async () => {
+    await issue("Caulk the seams", { project: "Bight", key: "BIG", state: "todo" });
+    await issue("Mend the net", { project: "Fjord", key: "FJO", state: "todo" });
+    const page = await open("/p/Bight/issues", mika);
+    const asked: string[] = [];
+    page.on("request", (request) => request.url().includes("/p/Bight") && asked.push(new URL(request.url()).search));
+    const way = (name: string) => centre(page).getByRole("link", { name, exact: true });
+    const leaveAndReturn = async () => {
+      await follow(places(page), /^Top/);
+      await expect(page).toHaveURL(/\/p\/Bight$/);
+      await follow(places(page), /^Issues/);
+      await expect(page).toHaveURL(/\/p\/Bight\/issues$/);
+    };
+    await way("Board").click();
+    await expect(column(page, "Not begun")).toBeVisible();
+    expect(asked, "once, and drawn with what was chosen").toEqual(["?as=board"]);
+    await leaveAndReturn();
+    await expect(column(page, "Not begun")).toBeVisible();
+    await expect(way("Board")).toHaveAttribute("aria-current", "true");
+
+    // From an issue that was opened on it, and after that is deleted.
+    await card(page, "Caulk the seams").click();
+    await follow(beside(page, "BIG-1"), "Open the issue");
+    await follow(page.getByRole("navigation", { name: "Where this is" }), "Issues");
+    await expect(column(page, "Not begun")).toBeVisible();
+    await page.goBack();
+    await press(right(page), "Delete the issue");
+    await expect(said(page)).toContainText("BIG-1 is deleted");
+    await expect(page.locator(".board")).toBeVisible();
+    await press(said(page), "Undo");
+    await expect(card(page, "Caulk the seams")).toBeVisible();
+
+    await page.goto("/p/Fjord/issues");
+    await expect(centre(page).locator(".board"), "another project is as it was left itself").toHaveCount(0);
+    await page.goto("/p/Bight/issues");
+    await expect(column(page, "Not begun")).toBeVisible();
+    await way("List").click();
+    await expect(centre(page).locator(".board")).toHaveCount(0);
+    await expect(way("List")).toHaveAttribute("aria-current", "true");
+    await leaveAndReturn();
+    await expect.poll(() => titles(page)).toEqual(["Caulk the seams"]);
+    await expect(centre(page).locator(".board")).toHaveCount(0);
+  });
+
+  it("has a card in sight again that comes back to a long column when its move is undone", async () => {
+    const page = await board("Sound", "SOU", many("todo", 20), { viewport: { width: 1200, height: 600 } });
+    // The one that was changed first is the last of its column.
+    const last = card(page, "Plank 1 of");
+    await last.scrollIntoViewIfNeeded();
+    await carry(page, "Plank 1 of", "In review");
+    await expect(said(page)).toContainText("SOU-1 is now in “In review”");
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    expect((await cards(page, "Not begun"))[0], "as the one that was changed last").toBe("Plank 1 of the todo");
+    await expect(last).toBeInViewport({ ratio: 1 });
   });
 
   it("is on the way back as one has left it", async () => {

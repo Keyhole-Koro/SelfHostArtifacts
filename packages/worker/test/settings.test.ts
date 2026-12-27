@@ -1,7 +1,7 @@
 /** The settings: their parts, who has them, what is brought back from the trash, and the log. */
 import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { run, sql } from "../src/core/sql.ts";
-import { browserPost, ORIGIN, publish } from "./support/helpers.ts";
+import { browserPost, ORIGIN, publish, signedFetch } from "./support/helpers.ts";
 import {
   agent,
   begin,
@@ -118,6 +118,50 @@ describe("the trash", () => {
     );
     expect(read(issue_.html, "centre")).toContain("ゴミ箱は空です。");
     expect((await see(`/issues/${key}`)).status).toBe(200);
+  });
+
+  it("gives a page back with the pages that stood under it, where they still are as it left them", async () => {
+    const parentOf = async (id: string) =>
+      ((await (await signedFetch(agent, "GET", `/api/v1/artifacts/${id}`)).json()) as { parent: string | null }).parent;
+    const guide = await page("Dock", "Guide");
+    const boat = await page("Dock", "Boat", { parent: guide });
+    const [tides, knots, sails] = [
+      await page("Dock", "Tides", { parent: boat }),
+      await page("Dock", "Knots", { parent: boat }),
+      await page("Dock", "Sails", { parent: boat }),
+    ];
+    const charts = await page("Dock", "Charts", { parent: tides });
+    await send(`/a/${boat}/trash`);
+    expect([await parentOf(tides), await parentOf(knots), await parentOf(charts)]).toEqual([guide, guide, tides]);
+    // Meanwhile one of them is put elsewhere, and one goes to the trash itself: those stay where they are.
+    await json("PATCH", `/api/v1/artifacts/${knots}`, { parent: tides });
+    await send(`/a/${sails}/trash`);
+    await send(`/settings/trash/pages/${boat}/restore`);
+    expect(await parentOf(boat)).toBe(guide);
+    expect([await parentOf(tides), await parentOf(knots), await parentOf(charts)]).toEqual([boat, tides, tides]);
+    // It went to the trash from where it had moved up to, and that is where it comes back.
+    await send(`/settings/trash/pages/${sails}/restore`);
+    expect(await parentOf(sails)).toBe(guide);
+
+    // At the top of a project, and when an agent has moved it to the trash, it is the same.
+    const log = await page("Wharf", "Log");
+    const days = [await page("Wharf", "Monday", { parent: log }), await page("Wharf", "Tuesday", { parent: log })];
+    await signedFetch(agent, "DELETE", `/api/v1/artifacts/${log}`);
+    expect([await parentOf(days[0]!), await parentOf(days[1]!)]).toEqual([null, null]);
+    await send(`/settings/trash/pages/${log}/restore`);
+    expect([await parentOf(log), await parentOf(days[0]!), await parentOf(days[1]!)]).toEqual([null, log, log]);
+    // Twice in a row, each time what stood there then.
+    await send(`/a/${days[1]!}/trash`);
+    await send(`/a/${log}/trash`);
+    await send(`/settings/trash/pages/${log}/restore`);
+    await send(`/settings/trash/pages/${days[1]!}/restore`);
+    expect([await parentOf(days[0]!), await parentOf(days[1]!)]).toEqual([log, log]);
+    // Whoever sends the same once more puts nothing under it that was taken out since.
+    await send(`/a/${log}/trash`);
+    await send(`/settings/trash/pages/${log}/restore`);
+    await json("PATCH", `/api/v1/artifacts/${days[0]!}`, { parent: null });
+    await send(`/settings/trash/pages/${log}/restore`);
+    expect([await parentOf(log), await parentOf(days[0]!), await parentOf(days[1]!)]).toEqual([null, null, log]);
   });
 
   it("knows what is not there any more", async () => {

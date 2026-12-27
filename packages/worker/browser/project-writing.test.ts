@@ -57,7 +57,7 @@ describe("what one writes on the screen of a project", () => {
     await expect(wish(page)).toHaveValue("");
   });
 
-  it("stays in its field with what one adds while it is being sent", async () => {
+  it("leaves in its field what one adds while it is being sent, without the words that have arrived", async () => {
     await project("Mole", "MOL");
     const page = await open("/p/Mole?panel=ask", mika);
     const goOn = await hold(page, /\/wishes$/);
@@ -67,7 +67,10 @@ describe("what one writes on the screen of a project", () => {
     await wish(page).pressSequentially(" on the right");
     goOn();
     await expect(panel(page).getByRole("listitem")).toContainText("Put the map");
-    await expect(wish(page)).toHaveValue("Put the map on the right");
+    // As with a comment (comments.test.ts): what is sent next does not say the same words again.
+    await expect(wish(page)).toHaveValue("on the right");
+    await page.reload();
+    await expect(wish(page)).toHaveValue("on the right");
   });
 
   it("stands in its field again once one takes it back", async () => {

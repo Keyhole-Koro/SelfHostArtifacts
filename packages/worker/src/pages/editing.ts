@@ -18,7 +18,7 @@ import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
 import { isPutIn } from "./editor/text/picture-paths.ts";
 import { homeOf } from "./lists.ts";
-import { mergeFiles, mergeMarkdown, refuseMarks } from "./merging.ts";
+import { mergeFiles, mergeFilled, mergeMarkdown, refuseMarks } from "./merging.ts";
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { entriesOfOthers } from "./sets.ts";
@@ -224,7 +224,8 @@ async function saveMarkdown(work: Work, edited: Edited, save: Save, written: str
   if (utf8(written).length > MAX_SOURCE_BYTES) throw new Refusal(413, "too_large", "A page is at most 1 MB of text.");
   const { version } = edited;
   const merged = save.base_version !== version.version;
-  const markdown = merged ? await mergeMarkdown(work, version, save, written) : written;
+  const merge = save.autosave ? mergeFilled : mergeMarkdown;
+  const markdown = merged ? await merge(work, version, save, written) : written;
   if (save.merge) await refuseMarks(work, "text", markdown, version.files[version.entry]!);
   const files = await withPictures(work, version, markdown, save.added);
   files[version.entry] = await storeText(work, markdown, MARKDOWN);

@@ -163,11 +163,14 @@ describe("page restrictions", () => {
         .first<{ n: number }>())!.n;
     expect(await told(editor)).toBe(1);
     expect(await told(other)).toBe(0);
-    // Only those who may see it are offered to be named in a comment.
-    const page = await (await browserGet(`/a/${child}?comments=1`, editor.cookie)).text();
-    const names = /data-names="([^"]*)"/.exec(page)![1]!;
-    expect(names).toContain(editor.userId);
-    expect(names).not.toContain(other.userId);
+    // Only those who may see it are offered to be named in a comment, and nobody is offered their own name.
+    const namesFor = async (who: Who) =>
+      /data-names="([^"]*)"/.exec(await (await browserGet(`/a/${child}?comments=1`, who.cookie)).text())![1]!;
+    expect(await namesFor(owner)).toContain(editor.userId);
+    expect(await namesFor(owner)).not.toContain(other.userId);
+    expect(await namesFor(editor)).toContain(owner.userId);
+    expect(await namesFor(editor)).not.toContain(editor.userId);
+    expect(await namesFor(editor)).not.toContain(other.userId);
   });
 
   it("are asked at every address of a page, also of somebody who was taken off while it was open", async () => {
@@ -301,6 +304,26 @@ describe("page restrictions", () => {
     expect([await move("Galley"), await sees(editor, child)]).toEqual([200, false]);
     await browserPost(`/a/${child}/project`, owner.cookie, { csrf: owner.csrf, project: "Deck" });
     expect(await sees(editor, child)).toBe(true);
+  });
+
+  it("hold for the pages under a page that comes back from the trash, which stand under it again", async () => {
+    const { device, owner, editor, other, parent, child } = await setup("Again");
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    await browserPost(`/a/${parent}/access/people`, owner.cookie, {
+      csrf: owner.csrf,
+      user: editor.userId,
+      can: "view",
+    });
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${parent}`)).status).toBe(200);
+    await browserPost(`/settings/trash/pages/${parent}/restore`, owner.cookie, { csrf: owner.csrf });
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${child}`)).json()) as {
+      parent: string | null;
+    };
+    expect(detail.parent).toBe(parent);
+    expect([await sees(editor, child), await sees(other, child)]).toEqual([true, false]);
+    // What it took over on its way up it keeps: opening the page above opens nothing that was closed meanwhile.
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "" });
+    expect([await sees(other, parent), await sees(other, child)]).toEqual([true, false]);
   });
 
   it("hold for a page that comes back from the trash, whatever became of the pages above it", async () => {

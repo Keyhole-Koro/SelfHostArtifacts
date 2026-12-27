@@ -3,6 +3,7 @@
  * fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a comfort: without this
  * script every link and every form still works.
  */
+import "./comment.browser.ts";
 import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
@@ -10,6 +11,8 @@ import { keepFresh } from "./frame/fresh.browser.ts";
 import { spendPress } from "./frame/hand.browser.ts";
 import "./frame/keys.browser.ts";
 import { revealInLines } from "./frame/lines.browser.ts";
+import "./frame/menus.browser.ts";
+import "./frame/sheet-head.browser.ts";
 import { calm, closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { pressedBy, take } from "./frame/taken.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
@@ -25,6 +28,7 @@ import {
   stepBack,
   turn,
 } from "./frame/turn.browser.ts";
+import "./frame/ways.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
 import type { Way } from "./go.browser.ts";
 import type { Lang } from "./lang.ts";

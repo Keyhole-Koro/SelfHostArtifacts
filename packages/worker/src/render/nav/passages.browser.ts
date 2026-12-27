@@ -16,6 +16,7 @@ import {
   marksOf,
   type Part,
   passageAt,
+  passageOf,
   placeOf,
   STYLE,
   threadsOf,
@@ -27,8 +28,10 @@ let quotes: Quote[] = [];
 let open: string | undefined;
 /** the one whose passage the reader has asked to see, */
 let shown: string | undefined;
-/** and the part of the page that they are about to comment on. */
+/** and the part of the page that they are about to comment on, */
 let draft: Part | undefined;
+/** with the words that the screen has kept of it, for a page in which nothing is selected. */
+let begun = "";
 /** What was selected when the screen heard of it last. A press outside the page may take the selection away. */
 let picked: Range | undefined;
 
@@ -48,6 +51,8 @@ export function markPassages(): void {
     if (!Array.isArray(message["quotes"])) return;
     quotes = message["quotes"].filter(isQuote);
     looked = !document.querySelector("#doc[aria-busy]");
+    // The text of the page has come since the screen named the words of what was begun.
+    if (open === DRAFT && !draft) draft = begin();
     draw();
     if (open && needs && !hasRoom) makeRoom(open);
   });
@@ -59,9 +64,10 @@ export function markPassages(): void {
     const middle = (place.first.y + place.last.y + place.last.height) / 2;
     scrollFrom(shown!, middle - innerHeight / 2);
   });
-  hear("artifact:card", ({ id, room, below, keys }) => {
+  hear("artifact:card", ({ id, room, below, keys, words }) => {
     const before = open;
     open = typeof id === "string" ? id : undefined;
+    begun = open === DRAFT && typeof words === "string" ? words.slice(0, LONGEST) : "";
     // Whoever has closed the card with the keyboard goes on from its passage.
     if (!open && before && keys === true) buttonOf(before)?.focus({ preventScroll: true });
     const part = open === DRAFT ? (before === DRAFT ? draft : begin()) : undefined;
@@ -119,13 +125,15 @@ function press(pressed: HTMLElement, event: Event): void {
 
 /**
  * Somebody begins to comment on what is selected: that is the passage, a little more of it where the same words stand
- * earlier in the page too (marks.browser.ts). The screen is told its words.
+ * earlier in the page too (marks.browser.ts). The screen is told its words. Where nothing is selected, they go on with
+ * what they began before the page was loaded: the passage is where the words stand that the screen has kept.
  */
 function begin(): Part | undefined {
   const selected = currentRange() ?? picked;
-  const passage = selected && passageAt(selected, LONGEST);
+  const chosen = selected && passageAt(selected, LONGEST);
+  const passage = selected ? chosen : passageOf(begun);
   getSelection()?.removeAllRanges();
-  if (passage) tell({ type: "artifact:passage", text: passage.text });
+  if (passage) tell({ type: "artifact:passage", text: passage.text, ...(chosen && { cut: chosen.cut }) });
   return passage?.part;
 }
 

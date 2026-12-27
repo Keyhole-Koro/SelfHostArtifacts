@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
-import { comeBack, expect, inside, onPaper, open, PHONE } from "./browser.ts";
+import { comeBack, expect, hold, inside, mayLog, onPaper, open, PHONE } from "./browser.ts";
 import { beside, openBeside } from "./page.ts";
 import { press, said } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
@@ -19,6 +19,14 @@ const field = (page: Page) => page.getByRole("textbox", { name: "Comment on this
 /** An agent says something about a page, or about a passage of it. */
 const say = async (address: string, body: string, quote?: string) =>
   signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, { body, quote });
+
+/** An agent answers in a thread. */
+const answer = async (address: string, reply_to: string, body: string, more: object = {}) =>
+  signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, {
+    body,
+    reply_to,
+    ...more,
+  });
 
 describe("comments", () => {
   it("show their passage in the page, from where they stand beside it", async () => {
@@ -73,6 +81,124 @@ describe("comments", () => {
     await expect(beside(page)).toContainText("Nobody has said anything yet.");
   });
 
+  it("have the caret in the field for an answer as soon as that opens, in sight also under a long thread", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const first = await (await say(boat, "Why red?")).json<{ id: string }>();
+    for (let n = 1; n <= 12; n++) await answer(boat, first.id, `Because of the paint, ${n}.`);
+    const page = await open(`${boat}?comments=1`, mika);
+    const reply = thread(page).first().getByText("Reply", { exact: true });
+    const words = thread(page).first().getByRole("textbox", { name: "Reply to laptop" });
+    await reply.click();
+    await page.keyboard.type("Typed at once.");
+    await expect(words).toHaveValue("Typed at once.");
+    await expect(words).toBeInViewport({ ratio: 1 });
+    await expect(thread(page).first().getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+    // Escape closes what is nearest: the field, once nothing is written in it. The keys are at its word again.
+    await words.fill("");
+    await page.keyboard.press("Escape");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+    await expect(beside(page)).toBeVisible();
+    // With the keyboard as with the mouse, and a space is a letter of the answer.
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Yes and");
+    await expect(words).toHaveValue("Yes and");
+
+    // A finger brings the keyboard up with the same tap.
+    const phone = await open(`${boat}?comments=1`, mika, PHONE);
+    await thread(phone).first().getByText("Reply", { exact: true }).tap();
+    const there = thread(phone).first().getByRole("textbox", { name: "Reply to laptop" });
+    await expect(there).toBeFocused();
+    await expect(there).toBeInViewport({ ratio: 1 });
+  });
+
+  it("say what is so: that nothing is written, that a thread was opened again, that the site has failed", async () => {
+    mayLog(/400|500/);
+    const page = await open(`${await published("Boat", "The boat is red.")}?comments=1`, mika);
+    await field(page).fill("   ");
+    await press(beside(page), "Send");
+    await expect(said(page)).toContainText("Write something first.");
+    await field(page).fill("Why red?");
+    await press(beside(page), "Send");
+    await press(thread(page).first(), "Settle");
+    await beside(page).getByText("1 settled").click();
+    await press(thread(page).first(), "Open again");
+    await expect(said(page)).toContainText("Opened again");
+    // What stands between the reader and the site answers in words of its own.
+    await page.route(/\/comments$/, (route) => route.fulfill({ status: 500, body: "Internal Server Error" }));
+    await field(page).fill("And the sail?");
+    await press(beside(page), "Send");
+    await expect(said(page)).toContainText("It did not work (500). Try again.");
+    await expect(field(page)).toHaveValue("And the sail?");
+  });
+
+  it("keep what is written while one is on its way for the next one, and send no words twice", async () => {
+    const page = await open(`${await published("Boat", "The boat is red.")}?comments=1`, mika);
+    const goOn = await hold(page, /\/comments$/);
+    await field(page).pressSequentially("First thought.");
+    await field(page).press("Control+Enter");
+    await field(page).pressSequentially(" Second thought.");
+    // A press that comes too early sends nothing more.
+    await field(page).press("Control+Enter");
+    goOn();
+    await expect(thread(page).first()).toContainText("First thought.");
+    await expect(field(page)).toHaveValue("Second thought.");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type(" And more.");
+    await expect(field(page)).toHaveValue("Second thought. And more.");
+    // It is what is begun now, on this device.
+    await page.reload();
+    await expect(field(page)).toHaveValue("Second thought. And more.");
+    await field(page).press("Control+Enter");
+    await expect(thread(page)).toHaveCount(2);
+    await expect(thread(page).first().getByRole("paragraph")).toHaveText("Second thought. And more.");
+    await expect(thread(page).last().getByRole("paragraph")).toHaveText("First thought.");
+    await expect(field(page)).toHaveValue("");
+  });
+
+  it("keep the keys in the list when one of them is settled, opened again or deleted with the keyboard", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (const words of ["First.", "Second.", "Third.", "Fourth."]) await say(boat, words);
+    const page = await open(`${boat}?comments=1`, mika);
+    const about = (words: string) => thread(page).filter({ hasText: words });
+    const settle = (words: string) => about(words).getByRole("button", { name: "Settle" });
+    // The newest is first. The one below takes the place of the one that goes.
+    await settle("Third.").focus();
+    await page.keyboard.press("Enter");
+    await expect(said(page)).toContainText("Settled");
+    await expect(settle("Second.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(settle("First.")).toBeFocused();
+    // The last of the list: the one above it.
+    await page.keyboard.press("Enter");
+    await expect(about("First.")).toBeHidden();
+    await expect(settle("Fourth.")).toBeFocused();
+
+    // Among those that are settled it is the same, and the last of them is where it has gone.
+    await beside(page).getByText("3 settled").click();
+    const reopen = (words: string) => about(words).getByRole("button", { name: "Open again" });
+    await reopen("Third.").focus();
+    await page.keyboard.press("Enter");
+    await expect(said(page)).toContainText("Opened again");
+    await expect(reopen("Second.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(reopen("First.")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(settle("First.")).toBeFocused();
+
+    // What is deleted leaves the keys at the menu of the next one.
+    const menu = (words: string) => about(words).getByLabel("What can be done with the comment by laptop");
+    await menu("Third.").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(about("Third.").getByRole("button", { name: "Delete" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(about("Third.")).toHaveCount(0);
+    await expect(menu("Second.")).toBeFocused();
+  });
+
   it("tell somebody who is named with @", async () => {
     await person("Nils");
     const noa = await person("Noa");
@@ -105,6 +231,53 @@ describe("comments", () => {
     await expect(hers.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 
+  it("offer names while the caret is behind the @, and never the writer", async () => {
+    await person("Rin");
+    await person("Rio");
+    const page = await open(`${await published("Menu", "Soup.")}?comments=1`, mika);
+    const names = page.getByRole("option");
+    await field(page).pressSequentially("and @ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).press("ArrowDown");
+    await expect(page.getByRole("option", { selected: true })).toHaveText("Rio");
+    // The caret leaves the word: there is nothing to choose for any more, and Enter is a new line.
+    for (let step = 0; step < 4; step++) await field(page).press("ArrowLeft");
+    await expect(names).toHaveCount(0);
+    await field(page).press("Enter");
+    await expect(field(page)).toHaveValue("and\n @ri");
+    // Back behind it, they are offered again. Escape puts them away until one writes on.
+    await field(page).press("Control+End");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).press("Escape");
+    await expect(names).toHaveCount(0);
+    await field(page).press("ArrowLeft");
+    await field(page).press("ArrowRight");
+    await expect(names).toHaveCount(0);
+    await expect(beside(page)).toBeVisible();
+    await field(page).pressSequentially("n");
+    await expect(names).toHaveText(["Rin"]);
+    // A press elsewhere in the text closes them too.
+    await field(page).click({ position: { x: 12, y: 12 } });
+    await expect(names).toHaveCount(0);
+
+    // Nobody names themselves.
+    await field(page).fill("");
+    await field(page).pressSequentially("@");
+    await expect(names.first()).toBeVisible();
+    await expect(names.filter({ hasText: "Mika" })).toHaveCount(0);
+
+    // The Enter that ends a Japanese word chooses nobody: Safari says so only by the number of the key.
+    await field(page).fill("");
+    await field(page).pressSequentially("＠ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+    await field(page).evaluate((one) => {
+      one.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "＠ri" }));
+      one.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+    });
+    await expect(field(page)).toHaveValue("＠ri");
+    await expect(names).toHaveText(["Rin", "Rio"]);
+  });
+
   it("are no news any more once they have been opened beside the page", async () => {
     const boat = await published("Boat", "Red.");
     await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
@@ -114,6 +287,73 @@ describe("comments", () => {
     await page.getByRole("link", { name: "Comments 1" }).click();
     await expect(thread(page)).toContainText("Why not blue?");
     await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  });
+
+  it("stay where one reads them, with a word, when somebody settles them meanwhile", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const ids: string[] = [];
+    for (const words of ["First.", "Second.", "Third."])
+      ids.push(((await (await say(boat, words)).json()) as { id: string }).id);
+    const page = await open(`${boat}?comments=1`, mika);
+    const about = (words: string) => thread(page).filter({ hasText: words }).first();
+    const top = async (words: string) => (await about(words).boundingBox())!.y;
+    /** The lines that say so, each above its thread. */
+    const lines = beside(page).getByText("Settled meanwhile");
+    const lineAt = async (nth: number) => (await lines.nth(nth).boundingBox())!.y;
+    await expect(about("Second.")).toBeVisible();
+    await answer(boat, ids[1]!, "Done: it is repainted.", { resolve: true });
+    await comeBack(page);
+    // The answer for which one has waited is where one looked: between the same two threads, and it says what it is.
+    await expect(page.getByText("Done: it is repainted.")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    expect(await lineAt(0)).toBeLessThan(await top("Second."));
+    expect(await top("Second.")).toBeLessThan(await top("First."));
+    // It is the only one that is settled: nothing is folded away.
+    await expect(beside(page).getByText("1 settled")).toBeHidden();
+    // It stays there when the screen is drawn anew.
+    await say(boat, "Fourth.");
+    await comeBack(page);
+    await expect(about("Fourth.")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    expect(await top("Second.")).toBeLessThan(await top("First."));
+    // From there it is opened again, and settled by oneself it goes to the others that are.
+    await about("Second.").getByRole("button", { name: "Open again" }).click();
+    await expect(said(page)).toContainText("Opened again");
+    await expect(lines).toHaveCount(0);
+    await about("Second.").getByRole("button", { name: "Settle" }).click();
+    await expect(beside(page).getByText("1 settled")).toBeVisible();
+    await expect(page.getByText("Done: it is repainted.")).toBeHidden();
+
+    // An answer of one's own to a thread that was settled while one wrote it is read where it was written.
+    await about("First.").getByText("Reply", { exact: true }).click();
+    await page.keyboard.type("Is it dry?");
+    await answer(boat, ids[0]!, "It is.", { resolve: true });
+    await page.keyboard.press("Control+Enter");
+    await expect(page.getByText("Is it dry?")).toBeInViewport();
+    await expect(lines).toHaveCount(1);
+    expect(await lineAt(0)).toBeLessThan(await top("First."));
+    expect(await top("Third.")).toBeLessThan(await lineAt(0));
+    await expect(page.getByText("It is.")).toBeVisible();
+
+    // What one has begun to write in a thread is not folded away with it either, also on the next visit.
+    await about("Third.").getByText("Reply", { exact: true }).click();
+    await page.keyboard.type("Half a thought");
+    await answer(boat, ids[2]!, "No need.", { resolve: true });
+    await page.reload();
+    await expect(about("Third.").getByRole("textbox")).toHaveValue("Half a thought");
+    await expect(about("Third.").getByRole("textbox")).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    // The others are with those that are settled by then.
+    await expect(beside(page).getByText("3 settled")).toBeVisible();
+    await expect(page.getByText("Is it dry?")).toBeHidden();
+    // With nothing begun in it any more, it is with them on the visit after that.
+    await about("Third.").getByRole("textbox").fill("");
+    await page.reload();
+    await expect(beside(page).getByText("3 settled")).toBeVisible();
+    await expect(lines).toHaveCount(0);
+    await expect(about("Third.")).toBeHidden();
   });
 
   it("come in while the page is open, and mark their passages", async () => {

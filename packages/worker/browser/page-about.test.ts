@@ -84,6 +84,24 @@ describe("what is known of a page", () => {
     await expect(labels).toHaveText("plants");
   });
 
+  it("has the labels that are ticked when their menu closes, by a press into the page too", async () => {
+    await published("Field", "Peas.", { labels: ["plants"] });
+    const page = await open(await published("Garden", "Beans.", { labels: ["summer"] }), mika);
+    await openBeside(page, "Details");
+    const labels = beside(page).getByLabel(/^Labels/);
+    await labels.click();
+    await page.getByRole("checkbox", { name: "plants" }).check();
+    await inside(page, "Garden").getByText("Beans.").click();
+    await expect(said(page)).toContainText("Labels are saved");
+    await expect(labels).toHaveText("plants, summer");
+    await labels.click();
+    await page.getByRole("checkbox", { name: "summer" }).uncheck();
+    await page.keyboard.press("Escape");
+    await labels.click();
+    await expect(page.getByRole("checkbox", { name: "summer" }), "Escape gives up").toBeChecked();
+    await expect(labels).toHaveText("plants, summer");
+  });
+
   it("puts a page under another, back again, and into another project", async () => {
     await published("Guide", "Start here.", { project: "Harbor" });
     await published("Hulls", "Three of them.", { project: "Shipyard" });
@@ -292,6 +310,19 @@ describe("what is known of a page", () => {
     await expect(list).not.toContainText("Stern");
     await press(said(page), "Undo");
     await expect(list).toContainText("Stern");
+  });
+
+  it("brings the page back from the bin with the pages that stood under it", async () => {
+    const stern = await published("Stern", "The back.", { project: "Raft" });
+    const rudder = await published("Rudder", "It steers.", { project: "Raft", parent: stern.slice("/a/".length) });
+    const page = await open(stern, mika);
+    await openBeside(page, "Details");
+    await press(beside(page), "Move to the trash");
+    await expect(page).toHaveURL(/\/p\/Raft\/pages/);
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await page.goto(rudder);
+    await expect(trail(page).getByRole("link", { name: "Stern" })).toBeVisible();
   });
 
   it("has a sheet of its own on a phone", async () => {

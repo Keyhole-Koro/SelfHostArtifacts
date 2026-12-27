@@ -5,7 +5,7 @@
  *
  * Here is what happens when; how it is done is in the files beside this one, each with the state that it needs.
  */
-import { all, find, on } from "../../ui/dom.browser.ts";
+import { all, find, isConverting, on } from "../../ui/dom.browser.ts";
 import { forgetDrafts, isBegun, keepDraft } from "../../ui/drafts.browser.ts";
 import { forgetTicks, showBoxes, tick } from "./boxes.browser.ts";
 import {
@@ -80,7 +80,71 @@ on("reset", "form", (form: HTMLFormElement) => {
   forgetDrafts(form);
   leavePreview(form);
   const fold = form.closest<HTMLDetailsElement>("details.edit");
-  if (fold) fold.open = false;
+  if (!fold) return;
+  // Whoever was in it with the keys goes on from the word that opens it (ui/comment.browser.ts).
+  const had = fold.contains(document.activeElement);
+  fold.open = false;
+  if (had) fold.querySelector<HTMLElement>(":scope > summary")?.focus({ preventScroll: true });
+});
+
+// --- A comment that one corrects ---
+
+/** The field with what one has said (screens/talk.ts). */
+const CORRECTED = '.comment textarea[data-draft^="edit:"]';
+const corrected = (within: unknown): HTMLTextAreaElement | null =>
+  within instanceof HTMLTextAreaElement && within.matches(CORRECTED) ? within : null;
+/** The comment whose field one is in, until the keys are at its menu again. */
+let correcting: string | undefined;
+
+/** When a pointer was pressed in it last: that puts the caret where it was pressed. */
+let pressedAt = Number.NEGATIVE_INFINITY;
+document.addEventListener(
+  "pointerdown",
+  ({ target, timeStamp }) => {
+    if (corrected(target)) pressedAt = timeStamp;
+  },
+  true,
+);
+
+/** One mostly adds to it, or mends its last words: the caret is at its end, and the end is in sight. */
+function goOnAtEnd(field: HTMLTextAreaElement | null): void {
+  if (!field) return;
+  correcting = field.dataset["draft"]!.slice("edit:".length);
+  const toEnd = () => {
+    // They have been in it, and were elsewhere since: the caret is where they left it.
+    if (document.activeElement !== field || field.selectionStart || field.selectionEnd) return;
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollTop = field.scrollHeight;
+  };
+  toEnd();
+  // Safari puts the caret at the beginning once more, after it has told that a field of a page that loads has the keys.
+  setTimeout(toEnd);
+}
+document.addEventListener("focusin", ({ target, timeStamp }) => {
+  if (timeStamp - pressedAt > 500) goOnAtEnd(corrected(target));
+});
+goOnAtEnd(corrected(document.activeElement)); // A page that has loaded with the field has given it the keys already.
+
+// Escape leaves it as it was, when nothing is changed in it. What is written is not thrown away by one key.
+document.addEventListener(
+  "keydown",
+  (event) => {
+    const field = corrected(event.target);
+    if (!field || event.key !== "Escape" || isConverting(event) || field.value !== field.defaultValue) return;
+    event.preventDefault();
+    field.form?.querySelector<HTMLElement>("a[data-give-up]")?.click();
+  },
+  true, // before the frame, for which Escape closes what stands beside the centre
+);
+
+// The field is gone, saved or given up: the keys are where they came from, at the menu of the comment.
+document.addEventListener("turned", () => {
+  if (!correcting || document.querySelector(CORRECTED)) return;
+  const now = document.activeElement;
+  const menu = document.querySelector<HTMLElement>(`#c-${CSS.escape(correcting)} > header > .menu > summary`);
+  correcting = undefined;
+  // Nothing has them, or the centre as a whole, which the frame gives them to when what had them is gone.
+  if (!now?.checkVisibility() || now.contains(menu)) menu?.focus({ preventScroll: true });
 });
 
 /**
@@ -116,7 +180,7 @@ on("focusin", "[data-options]", async (field: HTMLInputElement) => {
 
 /** A title is one line, however many it takes on a phone. */
 on("keydown", "textarea.title", (title: HTMLTextAreaElement, event) => {
-  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey) return;
+  if (event.key !== "Enter" || isConverting(event) || event.metaKey || event.ctrlKey) return;
   event.preventDefault();
   find("textarea[name=body]", title.form!).focus();
 });

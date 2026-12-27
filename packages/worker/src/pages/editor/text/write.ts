@@ -162,9 +162,9 @@ class Writer {
     const known = this.#known(item);
     if (known) return further(known.text, known.node.attrs["marker"].length);
     const text = further(this.blocks(item), 0);
-    // A box is one only before a letter, and what looks like one is one.
+    // A box is one only before a letter, and what looks like one is one: also alone, where it waits for its words.
     if (isTask(item)) return `[${item.attrs["done"] ? "x" : " "}] ${text.replace(/^\u3000/, "&#x3000;")}`;
-    return text.replace(/^\[(?=[ x]\] )/i, "\\[");
+    return text.replace(/^\[(?=[ x]\](?: |$))/i, "\\[");
   }
 
   // ---- Tables ----

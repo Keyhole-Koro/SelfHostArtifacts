@@ -196,6 +196,12 @@ describe("the address of a thread", () => {
     );
     expect(panel(html), "one about the whole page has its place beside it").toMatch(/<a href="#c-\w+"><time/);
     expect(/<a href="([^"]*)"><time/.exec(card((await see(to)).html))?.[1]).toBe(to);
+    // The time of an answer leads to that answer.
+    const answer = (await json("POST", `/api/v1/artifacts/${boat}/comments`, { body: "Very.", reply_to: thread })).id;
+    const times = [...card((await see(to)).html).matchAll(/<a href="([^"]*)"><time/g)].map(([, href]) =>
+      href!.replaceAll("&amp;", "&"),
+    );
+    expect(times).toEqual([to, `${to}&answer=${answer}`]);
     expect(linkTo(card((await see(`${to}&comments=1`)).html), "")).toBe(`/a/${boat}?comments=1`);
   });
 
@@ -205,32 +211,41 @@ describe("the address of a thread", () => {
     const api = `/api/v1/artifacts/${page}/comments`;
     const about = await json("POST", api, { body: "By whom?", quote: "lit" });
     const whole = await json("POST", api, { body: "Good." });
-    await json("POST", api, { body: "By the keeper.", reply_to: about.id });
+    const answer = await json("POST", api, { body: "By the keeper.", reply_to: about.id });
     const feed = partOf((await see(`/activity?project=Harbor`, guest)).html, 'data-region="centre"');
     const rows = [...feed.matchAll(/<a class="row[^"]*" href="([^"]*)"/g)].map(([, href]) =>
       href!.replaceAll("&amp;", "&"),
     );
+    // An answer is named with its thread: the card shows it, and marks it for a moment.
     expect(rows.slice(0, 3)).toEqual([
-      `/a/${page}?thread=${about.id}`,
+      `/a/${page}?thread=${about.id}&answer=${answer.id}`,
       `/a/${page}?comments=1#c-${whole.id}`,
       `/a/${page}?thread=${about.id}`,
     ]);
 
     const news = (await see("/notifications", guest)).html;
     const [last] = [...news.matchAll(/href="(\/notifications\/\w+\/open)"/g)].map(([, href]) => href!);
-    expect((await see(last!, guest)).to).toBe(`/a/${page}?thread=${about.id}`);
+    const led = (await see(last!, guest)).to!;
+    expect(led).toBe(`/a/${page}?thread=${about.id}&answer=${answer.id}`);
     // Whoever has opened the card has read what was said in its thread, and not yet what else was said.
     const unread = async () => (await see("/notifications", guest)).html.split("row news").length - 1;
     expect(await unread()).toBe(2);
-    await see(`/a/${page}?thread=${about.id}`, guest);
+    const shown = card((await see(led, guest)).html);
     expect(await unread()).toBe(1);
+    const meant = [...shown.matchAll(/<article class="comment( meant)?"/g)];
+    expect(meant.map(([, mark]) => !!mark)).toEqual([false, true]);
+    // The card closes without it, and nothing in it is marked for whoever has only opened the thread.
+    expect(linkTo(shown, "")).toBe(`/a/${page}`);
+    expect(card((await see(`/a/${page}?thread=${about.id}`, guest)).html)).not.toContain("meant");
 
-    // Once the thread is settled it has no card any more: what was said in it is among the comments beside the page.
-    await json("POST", api, { body: "Then it is fine.", reply_to: about.id });
+    // Once the thread is settled it has no card any more: what was said in it is among the comments beside the page,
+    // each answer at its own place.
+    const then = await json("POST", api, { body: "Then it is fine.", reply_to: about.id });
     await send(`/a/${page}/comments/${about.id}/resolve`);
     const later = partOf((await see(`/activity?project=Harbor`, guest)).html, 'data-region="centre"');
     expect(later).not.toContain(`thread=${about.id}`);
     expect(later.replaceAll("&amp;", "&")).toContain(`href="/a/${page}?comments=1#c-${about.id}"`);
+    expect(later.replaceAll("&amp;", "&")).toContain(`href="/a/${page}?comments=1#c-${then.id}"`);
     const [newest] = [...(await see("/notifications", guest)).html.matchAll(/href="(\/notifications\/\w+\/open)"/g)];
     expect((await see(newest![1]!, guest)).to).toBe(`/a/${page}?comments=1#c-${about.id}`);
   });

@@ -9,9 +9,10 @@
  */
 import { type Box, DRAFT, LONGEST, type Quote } from "../../render/messages.ts";
 import { find } from "../../ui/dom.browser.ts";
-import { restoreDrafts } from "../../ui/drafts.browser.ts";
+import { isBegun, keepWith, keptWith, restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { morph } from "../../ui/frame/morph.browser.ts";
+import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo, showPart, stepHere } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
@@ -99,15 +100,31 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   const threadOf = (one: HTMLElement): string => one.dataset["card"] ?? "";
   /** It was pressed, and the server has not drawn it yet. */
   const isComing = (one: HTMLElement): boolean => "coming" in one.dataset;
-  /** The thread that the address names. */
+  /** The thread that the address names, and the answer in it that is meant, as where a notification leads. */
   const named = () => new URLSearchParams(location.search).get("thread");
+  const meant = () => new URLSearchParams(location.search).get("answer");
+  /** The address with the card of another thread, or with none: no answer is meant there. */
   const addressWith = (thread: string | null): string => {
     const url = new URL(location.href);
     if (thread) url.searchParams.set("thread", thread);
     else url.searchParams.delete("thread");
+    url.searchParams.delete("answer");
     return url.pathname + url.search + url.hash;
   };
   const highest = () => Math.min(HIGHEST, Math.round(stage.open.frame.offsetHeight * SHARE));
+
+  /** The card in which somebody begins a thread, as the server keeps it ready (screens/page-talk.ts). */
+  const NEW = "template[data-new-card]";
+  const newOne = (): HTMLElement => find(".remark", document.importNode(find<HTMLTemplateElement>(NEW).content, true));
+  const quoteIn = (one: HTMLElement) => find<HTMLInputElement>("input[name=quote]", one);
+  const fieldIn = (one: HTMLElement) => find<HTMLTextAreaElement>("textarea", one);
+  /** Under this name the passage is kept beside what is written about it, until that is sent or put away. */
+  const PASSAGE = "passage";
+  /** And under this one, that more was selected than a passage can be: the card says so (`.cut` in page-talk.ts). */
+  const CUT = "cut";
+  const sayCut = (one: HTMLElement) => {
+    find(".cut", one).hidden = !keptWith(fieldIn(one), CUT);
+  };
 
   // --- Where it is ---
 
@@ -121,7 +138,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     const now = JSON.stringify([id, room, below]);
     if (now === toldPage) return;
     toldPage = now;
-    stage.tell({ type: "artifact:card", id, room, below, ...(keys && { keys }) });
+    const words = one && id === DRAFT ? quoteIn(one).value : undefined;
+    stage.tell({ type: "artifact:card", id, room, below, ...(words && { words }), ...(keys && { keys }) });
   }
 
   /** Puts the card under the last line of its passage, or above the passage where there is no room under it. */
@@ -220,6 +238,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   stage.when("ready", () => {
     hears = true;
     tellPage();
+    goOn();
   });
 
   // --- What is in it ---
@@ -230,6 +249,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (old === one) return;
     const hadFocus = !!old?.contains(document.activeElement);
     if (!old) before = document.activeElement;
+    // What was begun in it is kept, for the next passage. This passage is not its passage any more.
+    if (old && threadOf(old) === DRAFT) for (const what of [PASSAGE, CUT]) keepWith(fieldIn(old), what);
     old?.remove();
     [place, side, shows] = [undefined, "under", false];
     keyboard?.abort();
@@ -290,15 +311,24 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     // The address names it and the server has not drawn it: it has no place. Or it is named no more, and not on its way.
     else if (old && at !== DRAFT && (id === at || !isComing(old))) put(undefined);
     if (old && !card()) stepped = false;
+    showMeant();
     // The address names a thread that has no place in the page.
-    if (id && !drawn && !card()) toPanel(id);
+    // The screen with all of them is on its way: there it is shown.
+    if (id && !drawn && !card()) {
+      wasRead = at === id;
+      toPanel(id);
+      return;
+    }
     if (!awaited) return;
     const comment = document.getElementById(awaited.slice(1));
     if (!comment) return;
     const fold = comment.closest("details");
     if (fold) fold.open = true;
+    // Its card was open a moment ago: somebody else has settled it.
+    if (fold && wasRead) say(t.threadSettled);
     showPart(awaited);
     awaited = "";
+    wasRead = false;
   }
   // With the screen comes what the server has drawn for its address. A version that is opened later says nothing new of
   // the thread: the page tells where the passage is in it, or that it is gone.
@@ -317,10 +347,33 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
       { capture: true, signal: stage.over },
     );
 
-  /** Shows a thread among all of them, beside the page. */
+  /** The thread that is shown beside the page was read in its card until now. */
+  let wasRead = false;
+  /** Shows a thread among all of them, beside the page: the answer in it that is meant, or its beginning. */
   function toPanel(thread: string): void {
-    awaited = `#c-${thread}`;
+    awaited = `#c-${(thread === named() && meant()) || thread}`;
     goTo(`${stage.path}?comments=1`, "replace");
+  }
+
+  /** The answer that was brought into sight last, with its thread: once for each that an address names. */
+  let shown = "";
+  /**
+   * The answer that the address means is in sight in its thread, which may be longer than the card: the server marks it
+   * (ui/comment.ts), and the mark goes by itself.
+   */
+  function showMeant(): void {
+    const one = card();
+    const answer = one?.querySelector<HTMLElement>(".comment.meant");
+    const said = one?.querySelector<HTMLElement>(":scope > .said");
+    const now = answer && one ? `${threadOf(one)} ${meant()}` : "";
+    if (now === shown) return;
+    shown = now;
+    if (!answer || !said) return;
+    // Only the thread scrolls: the card stays at its passage, and the page where it is.
+    const [box, room] = [answer.getBoundingClientRect(), said.getBoundingClientRect()];
+    if (box.bottom > room.bottom)
+      said.scrollTop += Math.min(box.top - room.top - EDGE, box.bottom - room.bottom + EDGE);
+    else if (box.top < room.top) said.scrollTop += box.top - room.top - EDGE;
   }
 
   // --- It comes and goes ---
@@ -371,13 +424,13 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   );
 
   function write(words: string): void {
-    const { content } = find<HTMLTemplateElement>("template[data-new-card]");
-    const one = find(".remark", document.importNode(content, true));
-    find<HTMLInputElement>("input[name=quote]", one).value = words;
+    const one = newOne();
+    quoteIn(one).value = words;
     find<HTMLInputElement>("input[name=back]", one).value = addressWith(null);
     wanted = undefined;
     put(one);
-    find("textarea", one).focus({ preventScroll: true });
+    keepWith(fieldIn(one), PASSAGE, words);
+    fieldIn(one).focus({ preventScroll: true });
     // It stands in the place of the card that the address names, and so the address names none.
     if (named()) goTo(addressWith(null), "replace");
     if (!phone.matches || stepped) return;
@@ -386,11 +439,28 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   }
   // The page has marked more than was selected, where only so the words are found at their place: the comment is about
   // what is marked.
-  stage.hears("artifact:passage", ({ text }) => {
+  stage.hears("artifact:passage", ({ text, cut }) => {
     const one = card();
     if (!one || threadOf(one) !== DRAFT || typeof text !== "string" || !text.trim()) return;
-    find<HTMLInputElement>("input[name=quote]", one).value = text.slice(0, LONGEST);
+    quoteIn(one).value = text.slice(0, LONGEST);
+    keepWith(fieldIn(one), PASSAGE, quoteIn(one).value);
+    // The page says it of what was just selected. Of words that were kept, it is known from then.
+    if (typeof cut === "boolean") keepWith(fieldIn(one), CUT, cut ? "1" : undefined);
+    sayCut(one);
   });
+  /**
+   * Whoever has begun to write about a passage, and has loaded the page anew or been elsewhere since, goes on where they
+   * were: the card stands at the passage again, with what they wrote. What they have put away does not come by itself.
+   */
+  function goOn(): void {
+    if (card() || named() || !document.querySelector(NEW)) return;
+    const field = fieldIn(newOne());
+    const words = keptWith(field, PASSAGE);
+    if (!words) return;
+    // Nothing is written about it: there is nothing to go on with.
+    if (isBegun(field.dataset["draft"]!)) write(words);
+    else for (const what of [PASSAGE, CUT]) keepWith(field, what);
+  }
   // The way back, or forward: the card goes at once, like every sheet. What else is new the server says a moment later.
   addEventListener(
     "popstate",

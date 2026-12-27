@@ -72,8 +72,9 @@ function opened(shown: PageShown, src: string, card: Piece): Html {
   const { screen, page, version, isLatest, may } = shown;
   const more = {
     "data-by": saverOf(shown),
-    // They have just gone back to an older version, and see it at once.
-    "data-asked": justDone(screen)?.what === "restored",
+    // They have just gone back to an older version, or saved one from where they were not waiting for it any more, and
+    // see it at once.
+    "data-asked": ["restored", "saved", "joined"].includes(justDone(screen)?.what ?? ""),
     // The fields of a Markdown page are filled in where it is read, by whoever may edit it.
     "data-fill": isLatest && version.entry.endsWith(".md") && may.change,
     "data-say": may.join,

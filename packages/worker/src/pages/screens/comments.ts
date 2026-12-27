@@ -22,15 +22,19 @@ commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   const page = await pageToSee(c.var.work, c.req.param("id"));
   const fields = await formFields(c);
   const body = fields.one("body")?.trim() ?? "";
-  if (!body || body.length > MAX_COMMENT_CHARS)
-    throw new Refusal(400, "bad_comment", `A comment is 1 to ${MAX_COMMENT_CHARS} characters.`);
+  if (!body) throw new Refusal(400, "nothing_written", "Write something first.");
+  if (body.length > MAX_COMMENT_CHARS)
+    throw new Refusal(400, "bad_comment", `A comment is up to ${MAX_COMMENT_CHARS} characters long.`);
   const thread = fields.one("reply_to") || undefined;
   const quote = fields.one("quote")?.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS);
   const mentions = fields.one("mentions")?.split(",").filter(Boolean).slice(0, 20);
   const id = await addComment(c.var.work, page, { body, thread, quote, mentions });
   const back = new URL(backTo(fields, page.id, "comments"), c.req.url);
   // What is said about a passage is read in the card at the passage: a new thread there has a card of its own.
-  if (quote && !thread) back.searchParams.set("thread", id);
+  if (quote && !thread) {
+    back.searchParams.set("thread", id);
+    back.searchParams.delete("answer");
+  }
   const address = back.pathname + back.search;
   return c.redirect(back.searchParams.has("thread") ? address : `${address}#c-${id}`, 303);
 });

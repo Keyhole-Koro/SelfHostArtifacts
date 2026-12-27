@@ -2,6 +2,7 @@ import type { IssueState, Where } from "@rolltop/shared";
 import { projectChangeableBy } from "../../access/access.ts";
 import { NOTHING, type Sql, sql } from "../../core/sql.ts";
 import type { AskedRow } from "../../issues/asked.ts";
+import { issuesCookie } from "../../ui/cookies.ts";
 import { settingsAddress } from "../../ui/frame.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -14,7 +15,7 @@ import type { Scene } from "../scene.ts";
 import { issueBoard } from "./board.ts";
 import type { FullList, ListPlace } from "./index.ts";
 import { issueRows } from "./issue-rows.ts";
-import { drawHead, drawMenu, drawSwitch } from "./parts.ts";
+import { drawHead, drawMenu, drawSwitch, listAs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 /** A way to show all issues. */
@@ -66,16 +67,21 @@ export function issueList(it: ListPlace): FullList<Rows> {
     },
   };
 
-  /** A list or a board. What is picked goes along, but for the states: a board has all of them. */
+  /**
+   * A list or a board. What is picked goes along, but for the states: a board has all of them. The browser keeps which one
+   * was chosen (ui/frame/ways.browser.ts), and the issues of this project are shown like that until the other one is.
+   */
   function drawWays(): Piece {
     const t = LIST_WORDS[screen.lang];
     const to = (changes: Record<string, string | null>) => addressWith(screen.url, { ...changes, page: null });
+    const kept = issuesCookie(look.project ?? "");
     return drawSwitch(t.view, [
-      { name: t.asList, href: to({ as: null }), current: spot.as !== "board" },
+      { name: t.asList, href: to({ as: listAs(screen) }), current: spot.as !== "board", remember: `${kept}=list` },
       {
         name: t.asBoard,
         href: to({ as: "board", "issues.state": null, "issues.waiting": null }),
         current: spot.as === "board",
+        remember: `${kept}=board`,
       },
     ]);
   }

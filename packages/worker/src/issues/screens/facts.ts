@@ -13,11 +13,14 @@ import type { RefRow } from "../rows.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import type { Shown } from "./shown.ts";
 
-/** How an issue can be linked with another one: the fields that a change takes (issueUpdateSchema), and their names. */
+/**
+ * How an issue can be linked with another one: the fields that a change takes (issueUpdateSchema), and their names. The
+ * first is what one gets without choosing, so it is the one that changes least: nothing waits for what is only related.
+ */
 export const LINK_KINDS = {
+  related: "related",
   blocked_by: "blockedBy",
   blocks: "blocks",
-  related: "related",
   duplicate_of: "duplicateOf",
   parent: "partOf",
 } as const;
@@ -159,8 +162,11 @@ function together(shown: Shown): Piece {
     ),
   ].filter(Boolean);
   if (!parts.length && !mayChange) return null;
-  return html`<section class="block" data-block="together" aria-label="${t.together}">${parts}${mayChange && html`<div class="ties">${linkIssue(shown)}${addLink(shown)}</div>`}</section>`;
+  return html`<section class="block" data-block="together" aria-label="${t.together}">${parts}${mayChange && ties(shown)}</section>`;
 }
+
+/** They stay the same when something comes to stand above them, so that whoever has added it with the keys goes on from there. */
+const ties = (shown: Shown): Html => html`<div class="ties" data-key="ties">${linkIssue(shown)}${addLink(shown)}</div>`;
 
 const toIssue = ({ screen }: Shown, { key, title: called, state }: IssueLinked): Html =>
   row({ href: `/issues/${key}`, title: called, sign: stateSign(state, screen.lang), under: [key] });

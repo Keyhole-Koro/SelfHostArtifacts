@@ -9,7 +9,8 @@ import {
   type Extension,
   StateEffect,
   StateField,
-  type Text,
+  Text,
+  Transaction,
   type TransactionSpec,
 } from "@codemirror/state";
 import { commonLines } from "../../../core/merge.ts";
@@ -42,8 +43,8 @@ const undoesBase = invertedEffects.of(({ startState, effects }) =>
 );
 
 export class OpenFiles {
-  /** The version of the page that was opened. */
-  readonly version: number;
+  /** The version of the page of which the site is asked for a file: the one that was opened, or one saved from here. */
+  version: number;
   readonly #all = new Map<string, OpenFile>();
   readonly #extensions: (path: string, text: string) => Extension;
 
@@ -92,12 +93,20 @@ export class OpenFiles {
     };
   }
 
-  /** The page has them all as they are now. */
-  saved(): void {
-    for (const [path, file] of this.#changed) {
-      const { state } = file;
-      this.#all.set(path, { ...file, came: { doc: state.doc, base: state.field(BASE) } });
-    }
+  /** The page has this file with this text now, in this version. */
+  saved(path: string, text: string, base: number): void {
+    this.#all.set(path, { ...this.#all.get(path)!, came: { doc: Text.of(text.split(/\r\n?|\n/)), base } });
+  }
+
+  /**
+   * Nobody else has saved between `from` and `version`. So all that was as in the one is as in the other, and goes back to
+   * that from now on: these paths.
+   */
+  movedOn(from: number, version: number): string[] {
+    if (this.version === from) this.version = version;
+    const same = [...this.#all].filter(([path, { came }]) => came?.base === from && !this.isChanged(path));
+    for (const [path, file] of same) this.#all.set(path, { ...file, came: { ...file.came!, base: version } });
+    return same.map(([path]) => path);
   }
 
   isChanged(path: string): boolean {
@@ -133,6 +142,12 @@ export function toSave(written: Record<string, Written>, base: number) {
     ...(others.length && { file_bases: Object.fromEntries(others.map(([path, file]) => [path, file.base])) }),
   };
 }
+
+/** A file goes back to another version, with the text that it has. That is no step: nobody takes it back. */
+export const withBase = (base: number): TransactionSpec => ({
+  effects: goesBackTo.of(base),
+  annotations: Transaction.addToHistory.of(false),
+});
 
 /** Puts another text into a file that goes back to `base`, in one step. */
 export const withText = ({ doc }: EditorState, text: string, base: number): TransactionSpec => ({

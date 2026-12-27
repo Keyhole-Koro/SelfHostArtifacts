@@ -128,17 +128,20 @@ describe("a page that is filled in and opened in its frame once more", () => {
     expect(await stored(trip)).toBe(words("Kim Lee"));
   });
 
-  it("still says that somebody else was faster, for the text that is not saved would be lost with a reload", async () => {
+  it("still asks which one stays when somebody else has filled in the same, for what was written is only there now", async () => {
     mayLog(/409/);
     const trip = await published("Trip", words());
     const page = await open(trip, mika);
     await expect(field(page, "Trip")).toBeVisible();
     await published("Trip", words("Sam"), { over: trip, base_version: 1 });
     await field(page, "Trip").fill("Kim");
-    const conflict = page.getByText("Not saved: laptop changed the same lines in version 2.");
-    await expect(conflict).toBeVisible();
+    const asks = page.getByText("laptop filled in “Who:” at the same time, with “Sam”. Which one stays?");
+    await expect(asks).toBeVisible();
     await leaveAndComeBack(page);
-    await expect(conflict).toBeVisible();
+    await expect(asks).toBeVisible();
+    await page.getByRole("button", { name: "Keep mine" }).click();
+    await expect(page.getByText(AGAIN)).toBeVisible();
+    expect(await stored(trip)).toBe(words("Kim"));
   });
 });
 

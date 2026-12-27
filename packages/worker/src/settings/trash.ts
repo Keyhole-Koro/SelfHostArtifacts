@@ -1,15 +1,15 @@
 import { type Context, Hono } from "hono";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
-import { audit } from "../core/audit.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { Refusal } from "../core/refusal.ts";
 import { formFields } from "../core/request.ts";
 import { type IssueRow, keyOf } from "../issues/rows.ts";
 import { issueEvenDeleted } from "../issues/store.ts";
 import { restoreIssue, trashedIssues } from "../issues/trash.ts";
+import { restorePage } from "../pages/changes.ts";
 import { listTrash } from "../pages/lists.ts";
-import { type PageRecord, takeFromTrash } from "../pages/store.ts";
+import type { PageRecord } from "../pages/store.ts";
 import { item, items } from "../ui/forms.ts";
 import { type Html, html } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
@@ -88,8 +88,7 @@ function broughtBack(screen: Screen) {
 
 trashSettings.post("/trash/pages/:id/restore", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
-  await takeFromTrash(c.env.DB, id);
-  await audit(c.var.work, "artifact.restore", { type: "artifact", id });
+  await restorePage(c.var.work, id);
   const list = await itsList(c, `a/${id}(?:$|\\?)`);
   return list ? c.redirect(list, 303) : backTo(c, HERE, "page", id);
 });

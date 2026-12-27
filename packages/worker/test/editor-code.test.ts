@@ -1,10 +1,11 @@
 /** The files of a page in HTML while somebody writes in them, without a browser: src/pages/editor/code/files.ts. */
 
 import { history, undo } from "@codemirror/commands";
-import { EditorState, type StateCommand } from "@codemirror/state";
+import { EditorState, type StateCommand, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "@rolltop/testing";
-import { OpenFiles, toSave, withText } from "../src/pages/editor/code/files.ts";
+import { OpenFiles, toSave, withBase, withText } from "../src/pages/editor/code/files.ts";
 import { indentIn } from "../src/pages/editor/code/look.ts";
+import { withLater } from "../src/pages/editor/later.ts";
 
 const CSS = "h1 {\n  color: red;\n}\n";
 
@@ -20,9 +21,10 @@ function opened(texts: Record<string, string> = { "index.html": "<h1>Tide</h1>\n
   };
   const goesTo = (path: string, text: string, base: number) =>
     files.note(path, now(path).update(withText(now(path), text, base)).state);
+  const steps = (path: string, step: TransactionSpec) => files.note(path, now(path).update(step).state);
   const does = (path: string, command: StateCommand) =>
     command({ state: now(path), dispatch: ({ state }) => files.note(path, state) });
-  return { files, text: (path: string) => now(path).doc.toString(), writes, goesTo, does };
+  return { files, text: (path: string) => now(path).doc.toString(), writes, goesTo, steps, does };
 }
 
 describe("the files that somebody has open", () => {
@@ -79,11 +81,37 @@ describe("the files that somebody has open", () => {
     const { files, writes, goesTo, does } = opened();
     writes("style.css", "h2 {}\n");
     goesTo("style.css", `${CSS}h2 {}\n/* theirs */\n`, 4);
-    files.saved();
+    files.saved("style.css", `${CSS}h2 {}\n/* theirs */\n`, 4);
     expect(files.written).toEqual({});
     // Before that was the text of another version.
     does("style.css", undo);
     expect(files.written).toEqual({ "style.css": { text: `${CSS}h2 {}\n`, base: 3, isWide: false } });
+  });
+
+  it("keep what was written while they were on their way, and go back to the version that was saved", () => {
+    const { files, writes, steps, does } = opened();
+    writes("style.css", "h2 {}\n");
+    const sent = files.written["style.css"]!.text;
+    writes("style.css", "h3 {}\n");
+    // Nobody else has saved between: version 4 is version 3 with what was sent.
+    steps("style.css", withBase(4));
+    files.saved("style.css", sent, 4);
+    for (const path of files.movedOn(3, 4)) steps(path, withBase(4));
+    expect(files.written).toEqual({ "style.css": { text: `${CSS}h2 {}\nh3 {}\n`, base: 4, isWide: false } });
+    expect([files.version, files.base, files.isChanged("index.html")]).toEqual([4, 4, false]);
+    writes("index.html", "<p>Low</p>\n");
+    expect(files.written["index.html"]!.base).toBe(4);
+    // Taking back what was written goes on behind the save, and stays with the version that is saved.
+    does("style.css", undo);
+    expect(files.written["style.css"]).toEqual({ text: CSS, base: 4, isWide: false });
+  });
+
+  it("stay with their version where somebody else has saved between", () => {
+    const { files, goesTo } = opened();
+    goesTo("style.css", `${CSS}h2 {}\n`, 5);
+    files.saved("style.css", `${CSS}h2 {}\n`, 6);
+    expect(files.movedOn(5, 6)).toEqual([]);
+    expect([files.version, files.isChanged("index.html")]).toEqual([3, false]);
   });
 
   it("are saved with the line ends that they came with", () => {
@@ -143,5 +171,23 @@ describe("the indent of a file", () => {
       "  ",
       "  ",
     ]);
+  });
+});
+
+describe("what was written while a save was on its way", () => {
+  const SENT = "Red hull.\n\nOne sail.\n";
+  it("stays, on top of what is saved", () => {
+    expect(withLater(SENT, SENT, SENT)).toBe(SENT);
+    expect(withLater(SENT, `${SENT}\nNo wind.\n`, SENT)).toBe(`${SENT}\nNo wind.\n`);
+  });
+
+  it("is put together with what others have changed meanwhile", () => {
+    const saved = SENT.replace("One sail", "Two sails");
+    expect(withLater(SENT, SENT, saved)).toBe(saved);
+    expect(withLater(SENT, SENT.replace("Red", "Blue"), saved)).toBe("Blue hull.\n\nTwo sails.\n");
+  });
+
+  it("is left as it is where both have changed the same line", () => {
+    expect(withLater(SENT, SENT.replace("One", "No"), SENT.replace("One sail", "Two sails"))).toBe(undefined);
   });
 });

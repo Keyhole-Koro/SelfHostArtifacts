@@ -8,6 +8,7 @@ import type { Command } from "prosemirror-state";
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow } from "prosemirror-tables";
 import { making } from "../src/pages/editor/text/commands.ts";
 import { lookOf } from "../src/pages/editor/text/look.ts";
+import { placeOf, wordsAt } from "../src/pages/editor/text/place.ts";
 import { read } from "../src/pages/editor/text/read.ts";
 import { schema } from "../src/pages/editor/text/schema.ts";
 import { MARKED } from "../src/render/doc.ts";
@@ -318,3 +319,38 @@ function numbers(seed: number): (n: number) => number {
     return Math.floor((((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32) * n);
   };
 }
+
+describe("the place of somebody in a text, in the words that the page shows there", () => {
+  const TEXT = "# Log\n\nThe **red** boat.\n\n- The hull\n- The red sail\n\n\n\nThe red boat sails.\n";
+  const doc = read(TEXT);
+  /** The place behind these words, the `nth` time that the text has them. */
+  const behind = (words: string, nth = 0): number => {
+    const all: number[] = [];
+    doc.descendants((node, at) => {
+      const i = node.text?.indexOf(words) ?? -1;
+      if (i >= 0) all.push(at + i + words.length);
+    });
+    return all[nth]!;
+  };
+
+  it("is found again, behind a letter and before one, the second time as well as the first", () => {
+    for (const at of [behind("Lo"), behind("red"), behind("red", 1), behind("The red boat sai"), behind("sails.")])
+      expect(placeOf(doc, wordsAt(doc, at)!)).toBe(at);
+    expect(wordsAt(doc, behind("red", 1))).toEqual({ words: "The red sail", at: 7, before: 0 });
+    expect(wordsAt(doc, behind("red"))).toEqual({ words: "red", at: 2, before: 0, behind: true });
+    expect(wordsAt(doc, behind("red", 2))?.before).toBe(0);
+    expect(wordsAt(read("Red\n\nRed\n"), 7)).toEqual({ words: "Red", at: 1, before: 1 });
+  });
+
+  it("is at the words that come next where a line has none, and nowhere behind the last ones", () => {
+    const empty = read("One\n\n- \n\nTwo\n");
+    expect(wordsAt(empty, 8)).toEqual({ words: "Two", at: 0, before: 0 });
+    expect(wordsAt(read("One\n\n- \n"), 8)).toBe(undefined);
+  });
+
+  it("is where the longest part of the words is, in a text that has not all of them", () => {
+    const told = { words: "The red boat sails. It is fast", at: 29, before: 0, behind: true as const };
+    expect(placeOf(doc, told)).toBe(behind("sails."));
+    expect(placeOf(doc, { words: "Nothing of this", at: 0, before: 0 })).toBe(undefined);
+  });
+});

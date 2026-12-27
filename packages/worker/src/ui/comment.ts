@@ -21,6 +21,8 @@ export interface Comment {
   link?: string;
   /** No address leads to it here: it stands a second time on the screen. */
   apart?: boolean;
+  /** The address of the screen names it: it is marked for a moment. */
+  meant?: boolean;
   /** Who wrote it, in the words of the reader. */
   who: string;
   at: string;
@@ -35,12 +37,25 @@ export interface Comment {
   under?: Piece;
 }
 
-/** One comment. An address can lead to it: #c-<id>. */
+/** One comment. An address can lead to it: #c-<id>. One that stands `apart` is known by the same name (data-key). */
 export const comment = (
   { clock }: Screen,
-  { id, page = "", link = `${page}#c-${id}`, apart = false, who, at, tag, also = [], ways, text, under }: Comment,
+  {
+    id,
+    page = "",
+    link = `${page}#c-${id}`,
+    apart = false,
+    meant = false,
+    who,
+    at,
+    tag,
+    also = [],
+    ways,
+    text,
+    under,
+  }: Comment,
 ): Html =>
-  html`<article class="comment"${attributes({ id: !apart && `c-${id}` })}><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${link}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
+  html`<article class="${meant ? "comment meant" : "comment"}"${attributes({ id: !apart && `c-${id}`, "data-key": apart && `c-${id}` })}><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${link}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
 
 /** Those that answer a comment, under it. */
 export const answersIn = (all: readonly Html[]): Piece => all.length > 0 && html`<div class="answers">${all}</div>`;

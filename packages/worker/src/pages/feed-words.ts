@@ -51,7 +51,7 @@ export const FEED_WORDS = inLanguages<FeedWords>({
     readAll: "Mark all as read",
     noNews: "Nothing yet.",
     whenNews:
-      "You hear of it when somebody names you in a comment, answers in a thread that you wrote in, or changes something on a page or in a project that you follow.",
+      "You hear of it here when somebody names you in a comment on a page, answers in a thread there that you wrote in, or changes a page that you follow, or one in a project that you follow. What is said about an issue is not told here.",
   },
   ja: {
     activity: "更新履歴",
@@ -78,6 +78,6 @@ export const FEED_WORDS = inLanguages<FeedWords>({
     readAll: "すべて既読にする",
     noNews: "お知らせは、まだありません。",
     whenNews:
-      "コメントであなたの名前が書かれたとき、あなたも書いたやりとりに返信があったとき、お知らせを受け取るようにしたページやプロジェクトが変わったときに、ここに届きます。",
+      "ページのコメントであなたの名前が書かれたとき、あなたも書いたページのやりとりに返信があったとき、お知らせを受け取るようにしたページや、そうしたプロジェクトのページが変わったときに、ここに届きます。課題のコメントは、ここには届きません。",
   },
 });

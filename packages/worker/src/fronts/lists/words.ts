@@ -24,6 +24,8 @@ interface ListWords {
   noPages: string;
   nothingFits: string;
   showAll: string;
+  /** The way on from the list of what waits, when nothing does. */
+  showOpen: string;
   parts: string;
   before: string;
   after: string;
@@ -54,6 +56,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     noPages: "There are no pages yet. Tell an agent “make a page of this”, and it publishes the first one here.",
     nothingFits: "Nothing fits.",
     showAll: "Show all",
+    showOpen: "Show the open issues",
     parts: "Parts of the list",
     before: "Previous",
     after: "Next",
@@ -81,6 +84,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     noPages: "まだページがありません。「これをページにして」のように頼むと、エージェントが最初のページを公開します。",
     nothingFits: "条件に合うものはありません。",
     showAll: "すべて表示",
+    showOpen: "未完了の課題を見る",
     parts: "一覧の続き",
     before: "前へ",
     after: "次へ",

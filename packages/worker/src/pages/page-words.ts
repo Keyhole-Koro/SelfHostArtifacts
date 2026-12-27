@@ -10,6 +10,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     not_editable: "This page cannot be changed in the browser.",
     large_picture: "A picture can be at most 25 MB.",
     version_conflict: "This page has become another one meanwhile, so what you wrote has no place in it.",
+    saved_since: "This page has been saved meanwhile, so it stays.",
     conflict_marks:
       "There are still lines with <<<<<<<, ======= or >>>>>>> in it. Keep what should stay, and delete them.",
     bad_path: "The page has one of these files no more, or it cannot be changed here.",
@@ -27,6 +28,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     bad_label: "ラベルは、文字、数字、-、_だけの1語（30文字まで）です。",
     too_many_labels: "ラベルが多すぎます。使わないものを外してください。",
     bad_comment: "コメントは4000文字までです。",
+    nothing_written: "何か書いてから送ってください。",
     no_comment: "このコメントは、もうありません。",
     bad_thread: "返信先のコメントは、もうありません。",
     not_yours: "それができるのは、書いた人とオーナー、またはページを編集できる人だけです。",
@@ -37,6 +39,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     large_picture: "画像は1枚25 MBまでです。",
     missing_blobs: "届いていないファイルがあります。もう一度お試しください。",
     version_conflict: "書いている間に別の形のページになったため、書いたものを入れる所がありません。",
+    saved_since: "このページは、その間に保存されたので、そのままにしました。",
     conflict_marks: "<<<<<<<、=======、>>>>>>> の行が残っています。残す文だけにして、その行を消してください。",
     bad_path: "変えたファイルの中に、いまのページにないものか、ここでは変えられないものがあります。",
     bad_request: "送られたものを読めませんでした。タイトルは、1文字以上200文字までです。",
@@ -220,6 +223,9 @@ export const PAGE_WORDS = inLanguages({
     marked: (n: number) => ` (${n} comment${n === 1 ? "" : "s"})`,
     newComment: "New comment",
     writeHere: "Comment on these words",
+    /** Under the field of a new comment, when more was selected than a passage can be long. */
+    cutPassage: (most: number) =>
+      `Only the first ${most} characters of what you selected are marked: a comment is about that many at most.`,
 
     // What was just done
     did: {
@@ -237,7 +243,7 @@ export const PAGE_WORDS = inLanguages({
       watched: "You will be told what changes",
       unwatched: "You will not be told any more",
       resolved: "Settled",
-      reopened: "Open again",
+      reopened: "Opened again",
       removed: "Deleted",
       restored: (n: string) => `Version ${n} is the latest again, as a new version`,
       undone: "Undone",
@@ -390,6 +396,8 @@ export const PAGE_WORDS = inLanguages({
     marked: (n: number) => `（コメント${n}件）`,
     newComment: "新しいコメント",
     writeHere: "この言葉にコメントする",
+    cutPassage: (most: number) =>
+      `選んだ範囲のうち、印が付くのは最初の${most}文字だけです。コメントできる範囲は${most}文字までです。`,
 
     did: {
       saved: "保存しました",

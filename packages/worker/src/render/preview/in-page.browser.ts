@@ -6,8 +6,9 @@
 
 import { tell } from "../frame/line.browser.ts";
 import { linkAt } from "../frame/link.browser.ts";
+import { wordsOf } from "../frame/words.browser.ts";
 import { keepPlace } from "../nav/place.browser.ts";
-import { type Pressed, pressedIn } from "./pressed.ts";
+import type { Pressed } from "./pressed.ts";
 
 /** Written before this script: the texts of the files that are others now, by their addresses. */
 declare const CHANGED: Record<string, string>;
@@ -72,7 +73,7 @@ function wordsAt(target: Element, x: number, y: number): Pressed | undefined {
   const [node, at] = letterAt(x, y) ?? [];
   // Beside all texts of an element, the browser names the nearest one.
   if (!(node instanceof Text) || !node.parentElement?.contains(target)) return undefined;
-  return pressedIn(node.data, at!, textsBefore(node));
+  return wordsOf(node, at!, document.body);
 }
 
 function letterAt(x: number, y: number): [Node, number] | undefined {
@@ -82,13 +83,4 @@ function letterAt(x: number, y: number): [Node, number] | undefined {
   }
   const range = (document as Document).caretRangeFromPoint(x, y);
   return range ? [range.startContainer, range.startOffset] : undefined;
-}
-
-/** What the page shows before this text. */
-function* textsBefore(node: Text): Generator<string> {
-  const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (all.nextNode() && all.currentNode !== node) {
-    const text = all.currentNode as Text;
-    if (!text.parentElement?.closest("script, style, noscript, textarea")) yield text.data;
-  }
 }

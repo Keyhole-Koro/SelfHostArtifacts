@@ -164,13 +164,24 @@ function alone(line: Line, [from, to]: Part, longest: number): Part {
   return [from, to];
 }
 
-/** The passage that a range of the page selects, to comment on: where it is in the line, and its words. */
-export function passageAt(range: Range, longest: number): { part: Part; text: string } | undefined {
+/**
+ * The passage that a range of the page selects, to comment on: where it is in the line, and its words. It is `cut`
+ * where the range goes on behind the `longest` passage.
+ */
+export function passageAt(range: Range, longest: number): { part: Part; text: string; cut: boolean } | undefined {
   const line = read();
   const selected = partOf(line, range, longest);
   if (!selected) return undefined;
   const part = alone(line, selected, longest);
-  return { part, text: line.text.slice(...part) };
+  const all = partOf(line, range, line.text.length);
+  return { part, text: line.text.slice(...part), cut: !!all && all[1] > Math.max(selected[1], part[1]) };
+}
+
+/** The passage with these words, where they stand first: where it is in the line, and its words as the page has them. */
+export function passageOf(words: string): { part: Part; text: string } | undefined {
+  const line = read();
+  const part = find(line, words);
+  return part && { part, text: line.text.slice(...part) };
 }
 
 /** What is marked: the threads on the same words, and what their marker says. */

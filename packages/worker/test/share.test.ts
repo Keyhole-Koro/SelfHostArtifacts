@@ -173,7 +173,7 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    expect(await moveToTrash(env.DB, id)).toBe(true);
+    expect(await moveToTrash(env.DB, id)).toEqual({ above: null, under: [] });
     expect((await browserGet(path)).status).toBe(404);
     await takeFromTrash(env.DB, id);
     expect((await browserGet(path)).status).toBe(404);

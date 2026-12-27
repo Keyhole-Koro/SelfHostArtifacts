@@ -2,7 +2,7 @@ import type { FrontKind } from "@rolltop/shared";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { findField } from "../../ui/parts.ts";
-import { addressWith } from "../../ui/screen.ts";
+import { addressWith, type Screen } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import { drawBlock } from "../blocks/index.ts";
 import { type PickBlock, type PickRow, takeOff } from "../blocks/pick.ts";
@@ -48,7 +48,8 @@ export function drawTakeOffs({ isBeside }: ListPlace, of: FrontKind, fields: str
 
 /**
  * Nothing in the list. The way on takes away no more than it has to: the fields that are `inTheWay`, without which there is
- * something; else the words that one looks for; else all that is picked.
+ * something; else the words that one looks for; else all that is picked. That nothing waits for the reader is no search
+ * that has failed, and has words of its own.
  */
 export function drawNothing(
   { screen, spot, look, mayChange }: ListPlace,
@@ -62,9 +63,16 @@ export function drawNothing(
     return html`<p class="empty">${isNew ? t.noPages : FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
   }
   const named = (fields: readonly string[]) => fields.map((field) => `${kind}.${field}`);
+  const to = (off: readonly string[]) =>
+    addressWith(screen.url, Object.fromEntries([...off, "page", "open"].map((name) => [name, null])));
+  // Whoever has answered the last question has looked for nothing: it is said as on a front, and leads on to the rest.
+  const waits = look.picked[kind]?.["waiting"] === true && !spot.text;
+  if (waits && (inTheWay.length ? inTheWay.join() === "waiting" : picked.length === 1)) {
+    const { waiting, waitingHere } = FRONT_WORDS[screen.lang].nothing;
+    return html`<p class="empty">${picked.length > 1 ? waitingHere : waiting}</p><p><a class="btn" href="${to(named(["waiting"]))}">${t.showOpen}</a></p>`;
+  }
   const off = inTheWay.length ? named(inTheWay) : spot.text ? ["q"] : named(picked);
-  const without = Object.fromEntries([...off, "page", "open"].map((name) => [name, null]));
-  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${addressWith(screen.url, without)}">${t.showAll}</a></p>`;
+  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${to(off)}">${t.showAll}</a></p>`;
 }
 
 /** The rows that are shown, and the way to those before and after them. Undefined: the database gave no answer. */
@@ -92,9 +100,15 @@ function drawWays({ screen, spot: { part } }: ListPlace, size: number, shown: nu
   return html`<nav class="parts" aria-label="${t.parts}">${way(part - 1, "prev", part > 1, html`${icon("back", 18)}${t.before}`)}<p>${t.part(from + 1, from + shown, all)}</p>${way(part + 1, "next", from + shown < all, html`${t.after}${icon("next", 18)}`)}</nav>`;
 }
 
-/** One of a few, each an address. */
-export const drawSwitch = (label: string, choices: { name: string; href: string; current: boolean }[]): Html =>
+/** One of a few, each an address. `remember`: what the browser keeps when it is chosen ("name=value", ui/cookies.ts). */
+export const drawSwitch = (
+  label: string,
+  choices: { name: string; href: string; current: boolean; remember?: string }[],
+): Html =>
   html`<span class="seg" role="group" aria-label="${label}">${choices.map(
-    ({ name, href, current }) =>
-      html`<a href="${href}"${attributes({ "aria-current": current && "true" })}>${name}</a>`,
+    ({ name, href, current, remember }) =>
+      html`<a href="${href}"${attributes({ "data-remember": remember, "aria-current": current && "true" })}>${name}</a>`,
   )}</span>`;
+
+/** What an address says that leads to the list of issues: nothing, unless the board would come without it, as the one chosen last. */
+export const listAs = ({ onBoard }: Pick<Screen, "onBoard">): "list" | null => (onBoard ? "list" : null);

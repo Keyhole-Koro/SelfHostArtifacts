@@ -109,8 +109,11 @@ function listOf({ ordered, start, loose, items }: Tokens.List, gap: Attrs, asWri
   const all = items.map((item) => {
     const raw = withoutEnd(item.raw);
     const marker = markerOf(raw);
-    const blocks = filled(blocksOf(item.task ? withoutBox(item.tokens) : item.tokens, asWritten));
-    const node = nodes.item.create({ gap: before, marker, done: item.task ? !!item.checked : null }, blocks);
+    // Markdown knows a box only before words. One that still waits for them, as in a template, is a box to write behind.
+    const [, waits] = item.task ? [] : (/^\[([ xX])\]$/.exec(item.text.trim()) ?? []);
+    const tokens = waits ? [] : item.task ? withoutBox(item.tokens) : item.tokens;
+    const done = waits ? waits !== " " : item.task ? !!item.checked : null;
+    const node = nodes.item.create({ gap: before, marker, done }, filled(blocksOf(tokens, asWritten)));
     before = item.raw.slice(raw.length);
     return asWritten.keep(node, raw.slice(marker.length));
   });

@@ -6,10 +6,11 @@
 import { MAX_FILE_BYTES } from "@rolltop/shared/pages";
 import { closeHistory } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { type Command, EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import { type Command, EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import type { Part } from "../../../core/merge.ts";
 import { pictureLink, pictureName, withoutKind } from "../../../core/pictures.ts";
+import type { Place } from "../../../render/preview/pressed.ts";
 import { find, make } from "../../../ui/dom.browser.ts";
 import { say } from "../../../ui/frame/toast.browser.ts";
 import { isJapanese, type Lang } from "../../../ui/lang.ts";
@@ -18,6 +19,7 @@ import type { Answer } from "../../../ui/reach.browser.ts";
 import { drawSides } from "../clash.browser.ts";
 import type { Draft } from "../drafts.browser.ts";
 import type { Clash, Editor, Saved, Sheet } from "../editor.browser.ts";
+import { withLater } from "../later.ts";
 import { withWideEnds } from "../line-ends.ts";
 import { EDIT_WORDS } from "../words.ts";
 import { AsWritten } from "./as-written.ts";
@@ -26,10 +28,11 @@ import { Files } from "./files.browser.ts";
 import { pasting, pastingBlocks } from "./paste.browser.ts";
 import { pathsPutIn } from "./picture-paths.ts";
 import { Pictures } from "./pictures.browser.ts";
-import { placeInMarkdown, placeInText } from "./place.ts";
+import { placeInMarkdown, placeInText, placeOf, placeToBegin, wordsAt } from "./place.ts";
+import { read } from "./read.ts";
 import { schema } from "./schema.ts";
 import { Tools } from "./tools.browser.ts";
-import { TYPING } from "./typing.ts";
+import { TYPING, tabStays } from "./typing.ts";
 import { notes, presses, selected, views } from "./views.browser.ts";
 import { write } from "./write.ts";
 
@@ -37,6 +40,9 @@ const t = EDIT_WORDS[document.documentElement.lang as Lang];
 const { nodes } = schema;
 
 const hasMouse = matchMedia("(pointer: fine)");
+
+/** So far from an edge of what is seen the caret stays. */
+const SCROLL_MARGIN = 24;
 
 interface Body {
   markdown: string;
@@ -54,7 +60,8 @@ export class TextSheet implements Sheet<Body> {
   readonly #pictures: Pictures;
   /** The text as the site has it, and its version. */
   #came: { markdown: string; base: number };
-  #isHeld = false;
+  /** The text as it went to the site last. */
+  #sent = "";
   /** Both sides of what others have changed too, while somebody chooses. */
   #sides: HTMLElement | undefined;
 
@@ -78,9 +85,8 @@ export class TextSheet implements Sheet<Body> {
         notes,
         selected,
         ...TYPING,
+        tabStays((hasStayed) => this.#editor.say("hint", hasStayed ? { words: t.tabStays } : undefined)),
         pastingBlocks,
-        // While it is on its way to the site, nothing in it changes.
-        new Plugin({ filterTransaction: (tr) => !this.#isHeld || !tr.docChanged }),
       ]),
       nodeViews: views(files, titles),
       // The page shows its text like that (render/doc.ts).
@@ -91,8 +97,8 @@ export class TextSheet implements Sheet<Body> {
         "aria-multiline": "true",
         "aria-label": t.text,
       },
-      scrollMargin: 24,
-      scrollThreshold: 24,
+      scrollMargin: SCROLL_MARGIN,
+      scrollThreshold: SCROLL_MARGIN,
       dispatchTransaction: (tr) => this.#change(tr),
     });
     this.#field.value = this.#came.markdown;
@@ -109,8 +115,12 @@ export class TextSheet implements Sheet<Body> {
     const state = EditorState.create({ schema, plugins });
     const { tr } = state;
     const isNew = this.#take(tr, this.#came.markdown, this.#came.base);
-    tr.setSelection(isNew ? TextSelection.atEnd(tr.doc) : TextSelection.atStart(tr.doc));
-    return state.apply(tr.setMeta("addToHistory", false));
+    // A page of which there is only the first version was just begun, from a template or by an agent.
+    const isBegun = this.#came.base === 1;
+    const at = isNew ? TextSelection.atEnd(tr.doc) : isBegun ? placeToBegin(tr.doc) : TextSelection.atStart(tr.doc);
+    tr.setSelection(typeof at === "number" ? TextSelection.create(tr.doc, at) : at);
+    // What is written behind “**Attendees:**” is not bold too.
+    return state.apply(tr.setStoredMarks([]).setMeta("addToHistory", false));
   }
 
   /** Puts another text in the place of this one. Whether there is only a title in it: then one goes on below that. */
@@ -131,7 +141,27 @@ export class TextSheet implements Sheet<Body> {
   }
 
   #listen(signal: AbortSignal): void {
+    // A tablet that is turned, or a window that gets lower, leaves the line in which one writes below its edge.
+    const toCaret = () => {
+      const field = this.#field;
+      if (signal.aborted) return;
+      if (this.#view.hasFocus()) this.#view.dispatch(this.#view.state.tr.scrollIntoView());
+      if (document.activeElement !== field) return;
+      const at = heightAt(field, field.selectionStart);
+      if (
+        at < field.scrollTop ||
+        at > field.scrollTop + field.clientHeight - 2 * parseFloat(getComputedStyle(field).lineHeight)
+      )
+        field.scrollTop = at - field.clientHeight / 3;
+    };
+    // Once the screen has the height that is left of it (keyboard.browser.ts).
+    const resized = () => requestAnimationFrame(toCaret);
+    for (const sized of [window, window.visualViewport]) sized?.addEventListener("resize", resized, { signal });
     this.#field.addEventListener("input", () => this.#editor.changed(), { signal });
+    // What is in sight is another part of it: that is where one is, when the caret is not.
+    for (const scrolled of [this.#editor.box, this.#field])
+      scrolled.addEventListener("scroll", () => this.#editor.moved(), { signal, passive: true });
+    this.#field.addEventListener("select", () => this.#editor.moved(), { signal });
     this.#field.addEventListener(
       "paste",
       (event) => {
@@ -155,9 +185,48 @@ export class TextSheet implements Sheet<Body> {
   }
 
   #change(tr: Transaction): void {
+    const { box } = this.#editor;
+    const top = box.scrollTop;
     this.#view.updateState(this.#view.state.apply(tr));
+    // A text that goes back to another version is drawn anew as a whole, and WebKit shows it from its top then.
+    if (!tr.doc.sameMarkup(tr.before) && !tr.scrolledIntoView) box.scrollTop = top;
     this.#tools.update();
     if (tr.docChanged) this.#editor.changed();
+    else if (tr.selectionSet) this.#editor.moved();
+  }
+
+  // --- Where one is in it ---
+
+  /** The words at the caret, or, when that is out of sight, the first ones that are seen. */
+  place(): Place | undefined {
+    const { box } = this.#editor;
+    if (!box.isConnected || this.#sides) return undefined;
+    const field = this.#field;
+    if (this.#isMarkdown) {
+      const at = field.selectionStart;
+      const words = wordsAt(read(field.value), placeInText(field.value, at));
+      return words && { ...words, above: Math.round(heightAt(field, at) - field.scrollTop) };
+    }
+    const view = this.#view;
+    const { top, left, height, width } = box.getBoundingClientRect();
+    const { head } = view.state.selection;
+    const caret = view.coordsAtPos(head);
+    const first = view.posAtCoords({ left: left + width / 2, top: top + 8 })?.pos;
+    const isInSight = caret.top >= top && caret.bottom <= top + height;
+    const at = isInSight || first === undefined ? head : first;
+    const words = wordsAt(view.state.doc, at);
+    return words && { ...words, above: Math.round((at === head ? caret : view.coordsAtPos(at)).top - top) };
+  }
+
+  /** Goes to where these words are, and shows them as far below the upper edge as they were. */
+  goTo(place: Place): void {
+    const view = this.#view;
+    const { box } = this.#editor;
+    const at = this.#isMarkdown ? undefined : placeOf(view.state.doc, place);
+    if (at === undefined) return;
+    view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at))));
+    const above = Math.min(place.above, box.clientHeight - 2 * SCROLL_MARGIN);
+    box.scrollTop += view.coordsAtPos(at).top - box.getBoundingClientRect().top - above;
   }
 
   // --- What is written ---
@@ -182,12 +251,23 @@ export class TextSheet implements Sheet<Body> {
     const tr = closeHistory(this.#view.state.tr);
     this.#take(tr, markdown, base);
     this.#view.dispatch(tr.setMeta("addToHistory", isStep));
-    this.#field.value = markdown;
+    this.#fill(markdown);
+  }
+  /** Whoever writes in the field stays where they are in it. */
+  #fill(markdown: string): void {
+    const field = this.#field;
+    if (field.value === markdown) return;
+    const { selectionStart, selectionEnd, scrollTop } = field;
+    field.value = markdown;
+    if (!this.#isMarkdown) return;
+    field.setSelectionRange(selectionStart, selectionEnd);
+    field.scrollTop = scrollTop;
   }
 
   takeUp({ base, body }: Draft<Body>): void {
-    // A page can have been one in HTML then.
-    if (body?.markdown === undefined) return;
+    // A page can have been one in HTML then. And what the site has by now is nothing to go on with: its answer to a
+    // save did not arrive before the window was closed or loaded anew.
+    if (body?.markdown === undefined || body.markdown === this.#came.markdown) return;
     const paths = pathsPutIn(body.markdown).filter((path) => !this.#came.markdown.includes(path));
     // The text shows them, so it has to know first that they are coming.
     void this.#pictures.takeUp(paths).then((isWhole) => {
@@ -262,13 +342,9 @@ export class TextSheet implements Sheet<Body> {
 
   // --- Saving ---
 
-  hold(isHeld: boolean): void {
-    this.#isHeld = isHeld;
-    this.#field.readOnly = isHeld;
-  }
-
   async save(about: object): Promise<Answer | undefined> {
     const markdown = this.written?.markdown;
+    this.#sent = markdown ?? this.#came.markdown;
     if (markdown === undefined) return this.#editor.send(about);
     const isWide = "wideEnds" in this.#editor.box.dataset;
     for (let isAgain = false; ; isAgain = true) {
@@ -286,9 +362,18 @@ export class TextSheet implements Sheet<Body> {
     // Nothing but the title was sent, and others have changed the text: what stands here is still from before that.
     if (merged && markdown === undefined) return;
     // A field has one sign for the end of a line, and so has the editor.
-    const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#markdown;
+    const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#sent;
+    const now = withLater(this.#sent, this.#markdown, text);
+    // What was written while it was on its way is in the lines that others have changed: the next save lets one choose.
+    if (now === undefined) return;
     this.#came = { markdown: text, base: version };
-    this.#putIn(text, version);
+    if (now !== this.#markdown) this.#putIn(now, version);
+    // The text is the same, so there is no step to take back: whoever goes back from here saves what stands there then.
+    // What is written next is a step of its own, so that one can go back to what is saved.
+    else
+      this.#view.dispatch(
+        closeHistory(this.#view.state.tr).setDocAttribute("base", version).setMeta("addToHistory", false),
+      );
   }
 
   // --- Others have changed the same ---

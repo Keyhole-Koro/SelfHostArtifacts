@@ -80,6 +80,15 @@ mark.artifact-comment {
 .doc textarea.fill:focus {
   box-shadow: 0 0 0 2px var(--ink);
 }
+/* Somebody else has filled it in too, and the line under the page asks which one stays. */
+.doc textarea.fill.clash {
+  box-shadow: 0 0 0 2px var(--shu);
+}
+.doc textarea.fill.clash:focus {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 4px var(--shu);
+}
 .doc :is(td, th) textarea.fill {
   width: 100%;
   min-width: 8em;

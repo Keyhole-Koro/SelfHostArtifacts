@@ -66,6 +66,42 @@ describe("the focus", () => {
     await expect(row).toBeFocused();
   });
 
+  it("goes from the row of an issue into what it has opened beside the list with the next Tab, and back", async () => {
+    await project("Wharf", "WHA");
+    for (let i = 1; i < 30; i++) await issue(`Stack crate ${i}`, { project: "Wharf", key: "WHA", state: "todo" });
+    for (const [path, next] of [
+      ["/p/Wharf/issues?as=board", "Stack crate 14"],
+      ["/p/Wharf/issues", "Stack crate 14"],
+    ] as const) {
+      const page = await open(path, mika);
+      const row = centre(page).getByRole("link", { name: "Stack crate 15" });
+      const pane = beside(page, "WHA-19");
+      const isIn = () =>
+        pane.evaluate((pane) => pane.contains(document.activeElement) && pane !== document.activeElement);
+      await row.focus();
+      await page.keyboard.press("Enter");
+      await expect(pane).toBeVisible();
+      await expect(row, "whoever looks through the list goes on in it").toBeFocused();
+      await page.keyboard.press("Tab");
+      expect(await isIn(), path).toBe(true);
+      await expect(pane.locator(":focus"), "its first one").toHaveAccessibleName(/^State: /);
+      await page.keyboard.press("Shift+Tab");
+      await expect(row).toBeFocused();
+
+      // Through all of it, and on in the list after the row.
+      await page.keyboard.press("Tab");
+      let tabs = 0;
+      while ((await isIn()) && tabs++ < 40) await page.keyboard.press("Tab");
+      await expect(centre(page).getByRole("link", { name: next }), path).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      expect(await isIn(), "and back into it at its end").toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(pane).toHaveCount(0);
+      await expect(row).toBeFocused();
+      await page.close();
+    }
+  });
+
   it("goes into the panel that opens beside the centre, and back to its button when that closes", async () => {
     await project("Jetty", "JET");
     const page = await open("/p/Jetty", mika);

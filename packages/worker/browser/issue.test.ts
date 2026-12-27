@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
+import { BROWSER, comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
 import { centre, choose, follow, press, right, said } from "./project.ts";
 import { agent, changed, elsewhere, issue, type Person, person, reworded } from "./seed.ts";
 
@@ -49,6 +49,29 @@ describe("an issue", () => {
     await expect(page.getByRole("heading", { name: "Paint the boat" })).toBeVisible();
     await expect(fact(page, "Labels")).toHaveText("colour, inside");
     await expect(page.getByRole("strong")).toHaveText("blue");
+  });
+
+  it("is followed by the next one with the same key, from its own screen", async () => {
+    const page = await see("Scrub the hull");
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(/\/issues\/new\?project=Harbor$/);
+    const title = page.getByRole("textbox", { name: "Title" });
+    await expect(title).toBeFocused();
+    await page.keyboard.type("Scrub the keel");
+    await title.press("ControlOrMeta+Enter");
+    await expect(page.getByRole("heading", { name: "Scrub the keel" })).toBeVisible();
+    await expect(fact(page, "Priority"), "not a part of the one before, nor like it").toHaveText("None");
+    await expect(right(page).getByRole("link", { name: /Scrub the hull/ })).toHaveCount(0);
+    await page.keyboard.press("c");
+    await expect(title).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Scrub the keel" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Scrub the hull" })).toBeVisible();
+    // Whoever writes means the letter.
+    await comment(page).focus();
+    await page.keyboard.type("c");
+    await expect(comment(page)).toHaveValue("c");
   });
 
   it("is written after its project is chosen, when there are several", async () => {
@@ -178,6 +201,94 @@ describe("an issue", () => {
     expect(await isSame(page), "all of it on the same page").toBe(true);
   });
 
+  it("has the caret in the field for an answer as soon as that opens, and at its word again when one gives up", async () => {
+    const key = await issue("Paint the hull");
+    await signedJson(await agent(), "POST", `/api/v1/issues/${key}/comments`, { body: "Red or blue?" });
+    const page = await open(`/issues/${key}`, mika);
+    const first = article(page, "Red or blue?").first();
+    const reply = first.locator("summary").filter({ hasText: "Reply" });
+    const words = first.getByRole("textbox", { name: /^Reply to/ });
+    await reply.click();
+    await page.keyboard.type("Yes and no");
+    await expect(words).toHaveValue("Yes and no");
+    await press(first, "Cancel");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(words).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(words).toBeHidden();
+    await expect(reply).toBeFocused();
+  });
+
+  it("has the caret at the end of a comment that one corrects, and Escape leaves it as it was", async () => {
+    const page = await see("Name the ferry");
+    await comment(page).fill("What about Lantern?\n\nOr Anchor.");
+    await press(page, "Comment");
+    const mine = article(page, "What about Lantern?").first();
+    const ways = mine.getByLabel("What can be done with the comment of You");
+    const edit = async () => {
+      await ways.click();
+      await follow(mine, "Edit");
+      await expect(field).toBeFocused();
+    };
+    const field = mine.getByRole("textbox", { name: "Comment" });
+    const caret = () => field.evaluate((one: HTMLTextAreaElement) => [one.selectionStart, one.selectionEnd]);
+    await edit();
+    // One mostly adds to it, or mends its last words.
+    expect(await caret()).toEqual([31, 31]);
+    await page.keyboard.type(" Or Buoy.");
+    await expect(field).toHaveValue("What about Lantern?\n\nOr Anchor. Or Buoy.");
+    // Something is written: Escape throws nothing away.
+    await page.keyboard.press("Escape");
+    await expect(field).toBeVisible();
+    await follow(mine, "Cancel");
+    await expect(field).toBeHidden();
+    await expect(ways).toBeFocused();
+
+    // Nothing is changed: Escape is Cancel, and the keys are where they came from.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    expect(await caret()).toEqual([31, 31]);
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+    await expect(mine.getByRole("paragraph").first()).toHaveText("What about Lantern?");
+    await expect(ways).toBeFocused();
+    // The page was loaded with the field in it: the caret is at the end there too.
+    await page.goto(`${new URL(page.url()).pathname}?edit=${(await mine.getAttribute("id"))!.slice(2)}`);
+    await expect(field).toBeFocused();
+    expect(await caret()).toEqual([31, 31]);
+  });
+
+  it("keeps the keys among its comments when one of them is deleted with the keyboard", async () => {
+    const key = await issue("Paint the mast");
+    const api = `/api/v1/issues/${key}/comments`;
+    const first = (await (await signedJson(await agent(), "POST", api, { body: "Red or blue?" })).json()) as {
+      id: string;
+    };
+    for (const body of ["Red.", "Blue."]) await signedJson(await agent(), "POST", api, { body, reply_to: first.id });
+    const page = await open(`/issues/${key}`, mika);
+    const menu = (words: string) =>
+      article(page, words).last().getByLabel("What can be done with the comment of laptop").last();
+    const remove = async (words: string) => {
+      await menu(words).focus();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await expect(article(page, words).last().getByRole("button", { name: "Delete" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(article(page, words)).toHaveCount(0);
+    };
+    // The next answer; then, with the last one gone, what it answered.
+    await remove("Red.");
+    await expect(menu("Blue.")).toBeFocused();
+    await remove("Blue.");
+    await expect(menu("Red or blue?")).toBeFocused();
+  });
+
   it("gets labels, known ones and new ones, and loses them", async () => {
     await issue("Paint the boat", { labels: ["outside"] });
     const page = await see("Mend the sail");
@@ -191,6 +302,48 @@ describe("an issue", () => {
     await right(page).getByRole("checkbox", { name: "outside" }).uncheck();
     await press(right(page), "Save");
     await expect(labels).toHaveText("sails");
+  });
+
+  it("has the labels that are ticked when their menu closes, and those from before when one gives up", async () => {
+    await issue("Paint the boat", { labels: ["outside", "paint"] });
+    const page = await see("Mend the sail");
+    const labels = fact(page, "Labels");
+    const tick = (name: string) => right(page).getByRole("checkbox", { name });
+    const beside = () => centre(page).getByRole("heading", { name: "Mend the sail" }).click();
+    await labels.click();
+    await tick("outside").check();
+    await beside();
+    await expect(labels, "a press beside it closes it, as it does a menu that one picks from").toHaveText("outside");
+    await page.reload();
+    await expect(labels).toHaveText("outside");
+
+    await labels.click();
+    await tick("paint").check();
+    await tick("outside").uncheck();
+    await page.keyboard.press("Escape");
+    await expect(tick("paint")).toBeHidden();
+    await expect(labels).toBeFocused();
+    await labels.click();
+    await expect(tick("paint"), "what is not so is not shown").not.toBeChecked();
+    await expect(tick("outside")).toBeChecked();
+    await expect(labels).toHaveText("outside");
+
+    await right(page).getByRole("textbox", { name: "A new label" }).fill("sails");
+    await labels.click(); // on what has opened it
+    await expect(labels).toHaveText("outside, sails");
+
+    // What does not arrive is in sight again, and is said.
+    mayLog(/Failed to load resource|ERR_FAILED/);
+    await page.route(/\/issues\/HAR-\d+$/, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await labels.click();
+    await tick("paint").check();
+    await beside();
+    await expect(said(page)).toContainText("Not sent");
+    await expect(tick("paint")).toBeVisible();
+    await expect(tick("paint")).toBeChecked();
+    await expect(labels).toHaveText("outside, sails");
   });
 
   it("hands over the name of its branch", async () => {
@@ -308,6 +461,33 @@ describe("an issue", () => {
     await expect(right(page).getByRole("link", { name: /Buy a rope/ })).toBeVisible();
     await press(right(page), "Take off: https://example.com/tides");
     await expect(link).toHaveCount(0);
+  });
+
+  it("is linked with another one from the keyboard, in the way that changes least, and a wrong key is corrected in its field", async () => {
+    mayLog(/Failed to load resource/); // the 404 of an issue that there is not
+    const [rope, key] = [await issue("Splice a rope"), await issue("Rig the mast")];
+    const page = await open(`/issues/${key}`, mika);
+    const opener = right(page).getByText("Link an issue");
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const how = page.getByRole("combobox", { name: "How they belong together" });
+    await expect(how, "what says least of the two comes first").toHaveValue("related");
+    const other = page.getByRole("combobox", { name: "Issue", exact: true });
+    // Playwright's WebKit gives the Enter in a field that suggests something to its suggestions, and sends nothing.
+    const add = () => (BROWSER === "webkit" ? press(right(page), "Add") : page.keyboard.press("Enter"));
+    await other.focus();
+    await page.keyboard.type("HAR-99999");
+    await add();
+    await expect(said(page)).toContainText("There is no issue HAR-99999.");
+    await expect(other, "which has to be corrected").toBeFocused();
+    await expect(other).toHaveValue("HAR-99999");
+    await other.fill(rope);
+    await add();
+    const together = right(page).getByRole("region", { name: "What belongs to it" });
+    await expect(together.getByRole("link", { name: /Splice a rope/ })).toBeVisible();
+    await expect(together.getByRole("heading", { name: "Related to" })).toBeVisible();
+    await expect(together.getByRole("heading", { name: "Blocked by" })).toHaveCount(0);
+    await expect(opener, "the keys go on where they were").toBeFocused();
   });
 
   it("is deleted without a question, and brought back from the same line", async () => {

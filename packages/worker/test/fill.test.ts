@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rolltop/testing";
-import { fieldsIn, haveSameFields, withMarks, withValues } from "../src/render/doc/fields.ts";
+import { fieldsIn, filledInto, haveSameFields, withMarks, withValues } from "../src/render/doc/fields.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
@@ -118,6 +118,53 @@ Text {{field}} end
     expect(same("## Trip", "## Party")).toBe(false);
     expect(same("- [x] eggs\n", "")).toBe(false);
     expect(same("- [ ] milk {{field}}\n- [x] eggs", "- [x] eggs\n- [ ] milk {{field}}")).toBe(false);
+  });
+
+  it("puts into a newer text what was filled in into an older one, field by field", () => {
+    const was = "# List\n\n| Bread | {{field}} |\n| Salt | {{field: a \\| b}} |\n\n- [ ] Rope\n- [x] Lamp\n";
+    const fill = (md: string, values: [number, string | boolean][]) => withValues(md, fieldsIn(md), new Map(values));
+    const now = `${fill(was, [[0, "Rin"]])}\nBring it on Friday.\n`;
+    // Fields of neighbouring lines, and the same value from both.
+    expect(
+      filledInto(
+        was,
+        fill(was, [
+          [1, "sea"],
+          [2, true],
+        ]),
+        now,
+      ),
+    ).toEqual({
+      text: fill(now, [
+        [1, "sea"],
+        [2, true],
+      ]),
+      clashes: [],
+    });
+    expect(filledInto(was, fill(was, [[0, "Rin"]]), now)).toEqual({ text: now, clashes: [] });
+    // The same field with another value from each: what was written stands in the text, and the field is named.
+    expect(
+      filledInto(
+        was,
+        fill(was, [
+          [0, "Mika"],
+          [3, false],
+        ]),
+        now,
+      ),
+    ).toEqual({
+      text: fill(now, [
+        [0, "Mika"],
+        [3, false],
+      ]),
+      clashes: [0],
+    });
+    // A box that both have ticked is ticked, and one cannot tick it two ways.
+    expect(filledInto(was, fill(was, [[2, true]]), fill(was, [[2, true]]))?.clashes).toEqual([]);
+    // More than values, or other fields by now: that is for the merge of lines.
+    expect(filledInto(was, `${fill(was, [[0, "Mika"]])}\nA line more.\n`, now)).toBeUndefined();
+    expect(filledInto(was, fill(was, [[0, "Mika"]]), `- [ ] Tent\n${now}`)).toBeUndefined();
+    expect(filledInto(was, fill(was, [[0, "Mika"]]), now.replace("| Salt |", "| Sugar |"))).toBeUndefined();
   });
 
   it("marks each field with its number for the renderer, a box behind it", () => {
@@ -245,5 +292,47 @@ Text {{field}} end
     );
     await save(editor, 8, "# Form\n\nName: {{field: 山田 太郎}}\n\nCity: {{field: 大阪府大阪市}}\n\nMore {{field}}\n");
     expect((await feed()).map((r) => r.version)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+  it("puts what two have filled in together field by field, however near the fields are, and asks only about the same one", async () => {
+    const device = await createDevice("laptop");
+    const [mika, rin] = [await sessionCookie("root"), await sessionCookie("root")];
+    const LIST =
+      "| What | Who |\n|---|---|\n| Bread | {{field}} |\n| Salt | {{field}} |\n| Water | {{field}} |\n\n- [ ] Rope\n- [ ] Lamp\n";
+    const page = await publish(device, { "index.md": LIST }, { title: "Trip", entry: "index.md" });
+    const id = page.body.id as string;
+    const fill = async (who: { cookie: string; csrf: string }, base: number, markdown: string) => {
+      const res = await SELF.fetch(`${ORIGIN}/a/${id}/edit`, {
+        method: "POST",
+        headers: { cookie: who.cookie, origin: ORIGIN, "content-type": "application/json", "x-csrf": who.csrf },
+        body: JSON.stringify({ base_version: base, markdown, merge: true, autosave: true }),
+      });
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    };
+    const with_ = (md: string, values: Record<number, string | boolean>) =>
+      withValues(md, fieldsIn(md), new Map(Object.entries(values).map(([n, value]) => [Number(n), value])));
+    // Neighbouring rows, and a box next to another one: nobody collides.
+    expect((await fill(mika, 1, with_(LIST, { 1: "Mika" }))).body).toMatchObject({ version: 2, merged: false });
+    const second = await fill(rin, 1, with_(LIST, { 0: "Rin", 3: true }));
+    const both = with_(LIST, { 0: "Rin", 1: "Mika", 3: true });
+    expect(second).toEqual({ status: 200, body: { version: 3, merged: true, markdown: both } });
+    // An agent has written something else around the fields meanwhile.
+    const around = both.replace("| What | Who |", "| What to bring | Who |");
+    expect(
+      (await publish(device, { "index.md": around }, { id, title: "Trip", entry: "index.md" })).status,
+    ).toBeLessThan(300);
+    const third = await fill(mika, 2, with_(with_(LIST, { 1: "Mika" }), { 1: "Mika and Noa", 4: true }));
+    expect(third.body).toMatchObject({ version: 5, markdown: with_(around, { 1: "Mika and Noa", 4: true }) });
+    // The same field, filled in by both in different ways: the second is asked, and gets the text as it is now.
+    const now = third.body["markdown"] as string;
+    const clash = await fill(rin, 3, with_(both, { 1: "Rin too", 2: "Rin" }));
+    expect(clash).toMatchObject({ status: 409, body: { current_version: 5, by: "Owner", markdown: now, fields: [1] } });
+    // With what stands there now they say what stays.
+    expect((await fill(rin, 5, with_(now, { 1: "Rin too", 2: "Rin" }))).body).toMatchObject({
+      version: 6,
+      merged: false,
+    });
+    // The same value from both is no clash.
+    const same = await fill(mika, 5, with_(now, { 2: "Rin" }));
+    expect(same).toMatchObject({ status: 200, body: { version: 6, merged: true } });
   });
 });

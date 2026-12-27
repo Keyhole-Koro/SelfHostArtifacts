@@ -171,7 +171,6 @@ describe("the full list of issues", () => {
     const ways: [string, string][] = [
       ["q=whale&issues.label=Gear", "?issues.label=Gear"],
       ["q=boats&issues.label=Gear&issues.state=todo", "?q=boats&issues.label=Gear"],
-      ["issues.milestone=Summer&issues.waiting=true", "?issues.milestone=Summer"],
       ["issues.milestone=Winter&issues.state=todo", ""],
       ["issues.label=Gear&issues.priority=low", ""],
     ];
@@ -181,6 +180,22 @@ describe("the full list of issues", () => {
       expect(linkTo(html, "Show all"), asked).toBe(`/p/Harbor/issues${left}`);
     }
     expect(linkTo(await centre("/p/Harbor/pages?q=whale&order=read"), "Show all")).toBe("/p/Harbor/pages?order=read");
+  });
+
+  it("says that nothing waits when all questions are answered, and leads on to the open issues", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Jetty", key: "JET" });
+    await issue("Jetty", "Tar the planks", { state: "todo" });
+    const none = await centre("/p/Jetty/issues?issues.waiting=true");
+    expect(wordsOf(none)).toContain("Nothing waits for your answer. Show the open issues");
+    expect(wordsOf(none)).not.toContain("Nothing fits.");
+    expect(linkTo(none, "Show the open issues")).toBe("/p/Jetty/issues");
+    const here = await centre("/p/Harbor/issues?issues.milestone=Summer&issues.waiting=true");
+    expect(wordsOf(here), "of what is picked").toContain("Nothing here waits for your answer. Show the open issues");
+    expect(linkTo(here, "Show the open issues")).toBe("/p/Harbor/issues?issues.milestone=Summer");
+    const found = await centre("/p/Harbor/issues?q=whale&issues.waiting=true");
+    expect(wordsOf(found), "who looks for words has found none").toContain("Nothing fits. Show all");
+    const ja = await see("/p/Jetty/issues?issues.waiting=true", owner, { "accept-language": "ja" });
+    expect(wordsOf(partOf(ja.html, 'data-region="centre"'))).toContain("判断待ちはありません。 未完了の課題を見る");
   });
 
   it("shows what waits for the owner with its questions, to nobody else", async () => {

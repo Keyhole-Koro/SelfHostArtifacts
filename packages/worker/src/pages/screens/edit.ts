@@ -11,7 +11,8 @@ import { forScript, Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
 import { around } from "../../fronts/around.ts";
 import { asset } from "../../ui/assets.ts";
-import { html } from "../../ui/html.ts";
+import { pagesAddress } from "../../ui/frame.ts";
+import { attributes, html } from "../../ui/html.ts";
 import { inTheirWords } from "../../ui/refused.ts";
 import { addressAfter, visitOf } from "../../ui/screen.ts";
 import { readText, readToChange } from "../blobs.ts";
@@ -35,6 +36,7 @@ import { keepPicture } from "../pictures.ts";
 import { BEAT_SECONDS, beat, editing as editors, leave } from "../presence.ts";
 import { lookAt } from "../reading.ts";
 import { offerPages } from "../search.ts";
+import { madeInBrowserBy, type VersionRow } from "../store.ts";
 import { codeEditor } from "./edit-code.ts";
 import type { Again, Writing } from "./edit-parts.ts";
 import { textEditor } from "./edit-text.ts";
@@ -51,7 +53,7 @@ editScreen.get("/a/:id/edit", passkeyed, (c) => editing(c, c.req.param("id"), c.
 
 /** `file`: one of a page in HTML, if it is not the first one. */
 async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Again): Promise<Response> {
-  const { work } = c.var;
+  const { work, viewer } = c.var;
   const look = await lookAt(work, id, { full: true });
   const { page, version, may } = look;
   if (!may.change) await pageToChange(work, id); // which says why not
@@ -66,6 +68,13 @@ async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Ag
   const t = EDIT_WORDS[visitOf(c).lang];
   // The title stands where it does on the page. It is a part of the form in the centre, like the button that sends that.
   const title = html`<input name="title" form="edit" value="${again?.title ?? page.title}" aria-label="${t.title}" maxlength="200" autocomplete="off" required>`;
+  // Whoever has begun the page just now, and gives it up, has not wanted it: the script takes it away again, to the list
+  // of the pages, if they may do that (../editor/begun.browser.ts).
+  const isBegun = wasJustBegun(version, viewer.userId, visitOf(c).clock.now);
+  const begun = attributes({
+    "data-fresh": isBegun && pagesAddress(project),
+    "data-may-remove": isBegun && viewer.role === "root",
+  });
   return pageFrame(c, it, {
     page,
     title: t.editing(page.title),
@@ -73,13 +82,20 @@ async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Ag
     queries: editor.queries,
     draw: (answers, { screen }) => ({
       trail: [...stepsAbove(look), { label: title }],
-      tools: html`<a class="btn flat" href="/a/${id}" data-give-up>${t.giveUp}</a><button class="btn go" form="edit">${t.save}</button>`,
+      tools: html`<a class="btn flat" href="/a/${id}" data-give-up${begun}>${t.giveUp}</a><button class="btn go" form="edit" title="${t.saveLeaves}">${t.save}</button>`,
       centre: editor.draw(screen, answers),
       filled: true,
       writing: true,
     }),
   });
 }
+
+/** So long after a page was begun, the editor that opens is the one that beginning it has led to. */
+const JUST = 60_000;
+
+/** Whether this is the page as somebody began it in the browser a moment ago: its first version, which is theirs. */
+const wasJustBegun = (version: VersionRow, user: string, now: number): boolean =>
+  version.version === 1 && madeInBrowserBy(version, user) && Date.parse(version.created_at) > now - JUST;
 
 // --- What is saved ---
 

@@ -16,7 +16,7 @@ beforeAll(async () => {
 const card = (page: Page) => page.getByRole("dialog", { name: "Comments on these words" });
 const newCard = (page: Page) => page.getByRole("dialog", { name: "New comment" });
 /** The marked words of a page. */
-const marks = (text: FrameLocator) => text.locator("mark.artifact-comment");
+const marks = (text: FrameLocator | Locator) => text.locator("mark.artifact-comment");
 /** What stands behind the last letter of a passage: nothing, or how many comments there are. */
 const marker = (mark: Locator) => mark.evaluate((one) => getComputedStyle(one, "::after").content);
 
@@ -163,6 +163,54 @@ describe("a marked passage", () => {
     await expect(card(page)).toContainText("1 comment");
     await expect(card(page)).toContainText("Why red?");
     await expect(marks(text)).toHaveAttribute("data-says", "");
+  });
+
+  it("keeps the keys in its card when one of several threads there is settled with them", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (const words of ["Which red?", "Why red?", "How red?"]) await say(boat, words, { quote: "red" });
+    const page = await open(boat, mika);
+    await marks(inside(page, "Boat")).click();
+    const about = (words: string) => card(page).getByRole("article").filter({ hasText: words });
+    await about("Which red?").getByRole("button", { name: "Settle" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(card(page).getByRole("article")).toHaveCount(2);
+    await expect(about("Why red?").getByRole("button", { name: "Settle" })).toBeFocused();
+    // The one that is left alone has it at the top of the card.
+    await page.keyboard.press("Enter");
+    await expect(card(page).getByRole("article")).toHaveCount(1);
+    await expect(card(page).getByRole("button", { name: "Settle" })).toBeFocused();
+  });
+
+  it("says that its thread was settled meanwhile, and shows what one has just answered in it among the comments", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const first = await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika);
+    await marks(inside(page, "Boat")).click();
+    await card(page).getByRole("textbox").fill("Is it dry?");
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${boat.slice("/a/".length)}/comments`, {
+      body: "It is.",
+      reply_to: first,
+      resolve: true,
+    });
+    await card(page).getByRole("textbox").press("Control+Enter");
+    // A thread that is settled has no card: it is read beside the page, with the others that are settled.
+    await expect(card(page)).toBeHidden();
+    await expect(beside(page).getByText("Is it dry?")).toBeInViewport();
+    await expect(beside(page).getByText("It is.")).toBeVisible();
+    await expect(said(page)).toContainText("This thread was settled meanwhile");
+    // So it is for whoever only reads it there when it is settled.
+    const other = await say(boat, "Why red?", { quote: "red" });
+    await page.goto(`${boat}?thread=${other}`);
+    await expect(card(page)).toContainText("Why red?");
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${boat.slice("/a/".length)}/comments`, {
+      body: "Because.",
+      reply_to: other,
+      resolve: true,
+    });
+    await comeBack(page);
+    await expect(beside(page).getByText("Because.")).toBeInViewport();
+    await expect(said(page)).toContainText("This thread was settled meanwhile");
+    await expect(card(page)).toBeHidden();
   });
 
   it("is reached and pressed with the keyboard, and Escape gives the keys back to it", async () => {
@@ -351,6 +399,55 @@ describe("a notification of what was said about a passage", () => {
     });
 });
 
+describe("a notification about an answer", () => {
+  it("opens the card with that answer in sight, marked for a moment, also at the end of a long thread", async () => {
+    const boat = await published("Boat", long("The boat is red."));
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+    const first = await say(boat, "Which red?", { quote: "red" });
+    for (let n = 1; n <= 14; n++) await say(boat, `An answer, number ${n}.`, { reply_to: first });
+    await say(boat, "The late answer.", { reply_to: first });
+    for (const screen of [DESK, PHONE]) {
+      const page = await open("/notifications", mika, screen);
+      await page.locator("main .row", { hasText: "The late answer." }).click();
+      const answer = card(page).getByRole("article").filter({ hasText: "The late answer." }).last();
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      await expect(answer).toHaveClass(/\bmeant\b/);
+      // It is marked, also for whoever has asked that nothing moves (as every reader here has): there it does not fade.
+      await expect(answer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(page).toHaveURL(/thread=\w+&answer=\w+/);
+      await expect(marks(inside(page, "Boat"))).toBeInViewport();
+      // The mark goes by itself: it is there, and then gone.
+      await expect(answer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      // One in the middle of the thread: what leads to it is its time, as in every list.
+      const middle = card(page).getByRole("article").filter({ hasText: "An answer, number 7." }).last();
+      await middle
+        .getByRole("link")
+        .first()
+        .evaluate((time: HTMLElement) => time.click());
+      await expect(middle).toHaveClass(/\bmeant\b/);
+      await expect(middle).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(answer).not.toHaveClass(/\bmeant\b/);
+      // Closed, the address names neither.
+      await card(page).getByRole("link", { name: "Close" }).last().click();
+      await expect(card(page)).toBeHidden();
+      await expect(page).not.toHaveURL(/thread=|answer=/);
+      await page.context().close();
+    }
+  });
+
+  it("leads to the answer among the comments beside the page, when its thread is about all of the page", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+    const first = await say(boat, "A fine page.");
+    for (let n = 1; n <= 14; n++) await say(boat, `An answer, number ${n}.`, { reply_to: first });
+    const late = await say(boat, "The last answer of all.", { reply_to: first });
+    const page = await open("/notifications", mika);
+    await page.locator("main .row", { hasText: "The last answer of all." }).click();
+    await expect(beside(page).locator(`#c-${late}`)).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL(new RegExp(`\\?comments=1#c-${late}$`));
+  });
+});
+
 describe("words that are selected in a page", () => {
   it("are commented on in a card at the selection, which becomes the card of the thread", async () => {
     const boat = await published("Boat", long("The **boat** is red.\n\nThe buoy is red."));
@@ -385,6 +482,90 @@ describe("words that are selected in a page", () => {
     await expect(newCard(page)).toBeHidden();
   });
 
+  it("are marked when they run over lines of the source, bold words, a link and code, and are shown from beside the page", async () => {
+    const pilot = "The pilot comes when the tide is high,\nand rounds the outer buoy\nbefore the ferry leaves.";
+    const gate =
+      "High water is at noon. The **outer gate** opens with a [bell](https://example.com/bell) and `two` lamps.";
+    const quay = "港は正午に満ちて、\n外の門が開きます。";
+    const tides = await published("Tides", `${pilot}\n\n${gate}\n\n${quay}\n\n${"The tide comes in.\n\n".repeat(60)}`);
+    const page = await open(tides, mika);
+    const text = inside(page, "Tides");
+    const paragraphs = [
+      ["The pilot comes", "About the pilot."],
+      ["High water is at noon", "About the gate."],
+      ["港は正午に満ちて", "About the quay."],
+    ] as const;
+    const paragraph = (begins: string) => text.locator("p").filter({ hasText: begins });
+    for (const [begins, says] of paragraphs) {
+      // At its first letters: the middle of a paragraph may be a link.
+      await paragraph(begins).click({ clickCount: 3, position: { x: 8, y: 8 } });
+      await press(page, "Comment here");
+      await newCard(page).getByRole("textbox").fill(says);
+      await press(newCard(page), "Send");
+      await expect(card(page)).toContainText(says);
+      const marked = marks(paragraph(begins));
+      await expect(async () => {
+        const words = (await marked.allTextContents()).join("").replace(/\s+/g, " ");
+        const all = ((await paragraph(begins).textContent()) ?? "").replace(/\s+/g, " ").trim();
+        expect(words).toBe(all);
+      }).toPass({ timeout: 15_000 });
+      await card(page).getByRole("link", { name: "Close" }).click();
+    }
+    // Bold words, a link and code are marks of their own, each inside what it was in.
+    expect(await text.locator("strong mark, a mark, code mark").count()).toBe(3);
+
+    await page.getByRole("link", { name: "Comments 3" }).click();
+    await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    for (const [begins, says] of paragraphs) {
+      await expect(paragraph(begins)).not.toBeInViewport();
+      await beside(page).getByRole("article").filter({ hasText: says }).locator("button.passage").click();
+      await expect(paragraph(begins)).toBeInViewport();
+      await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    }
+  });
+
+  it("say so when they are longer than a passage can be, and are not shown whole beside the page", async () => {
+    const long = `${"The tide comes in and the ferry waits at the quay. ".repeat(14)}Then it leaves.`;
+    const tides = await published("Tides", `A short line.\n\n${long}\n\nThe end.`);
+    const page = await open(tides, mika);
+    const text = inside(page, "Tides");
+    const cut = newCard(page).getByText("Only the first 500 characters");
+    // A passage that fits says nothing of it.
+    await text.getByText("A short line.").click({ clickCount: 3 });
+    await press(page, "Comment here");
+    await expect(newCard(page).getByRole("textbox")).toBeFocused();
+    await expect(cut).toBeHidden();
+    await newCard(page).getByRole("link", { name: "Close" }).last().click();
+    await expect(newCard(page)).toBeHidden();
+    // One that is longer is marked as far as it goes, and the card says that it is not all.
+    const paragraph = text.locator("p").filter({ hasText: "The tide comes in" });
+    await paragraph.click({ clickCount: 3, position: { x: 8, y: 8 } });
+    await press(page, "Comment here");
+    await expect(cut).toBeVisible();
+    await expect(async () => {
+      const words = (await marks(paragraph).allTextContents()).join("");
+      expect(words.length).toBeGreaterThan(450);
+      expect(words.length).toBeLessThanOrEqual(500);
+    }).toPass({ timeout: 15_000 });
+    // It still says so when the page is loaded anew with the comment begun.
+    await newCard(page).getByRole("textbox").fill("All of this?");
+    await page.reload();
+    await expect(newCard(page).getByRole("textbox")).toHaveValue("All of this?");
+    await expect(cut).toBeVisible();
+    await press(newCard(page), "Send");
+    await expect(card(page)).toContainText("All of this?");
+
+    // Beside the page a passage is three lines at most, and shows that it goes on.
+    await card(page).getByRole("link", { name: "Close" }).click();
+    await page.getByRole("link", { name: "Comments 1" }).click();
+    const passage = beside(page).locator("button.passage");
+    await expect(passage).toBeVisible();
+    expect((await boxOf(passage)).height).toBeLessThanOrEqual(3 * 22 + 2);
+    await text.locator("body").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await passage.click();
+    await expect(marks(paragraph).first()).toBeInViewport();
+  });
+
   it("are not marked any more when the card is closed without a comment, and what was written is kept", async () => {
     const boat = await published("Boat", "The boat is red.");
     const page = await open(boat, mika);
@@ -398,6 +579,48 @@ describe("words that are selected in a page", () => {
     await text.getByText("The boat is red.").click({ clickCount: 3 });
     await press(page, "Comment here");
     await expect(newCard(page).getByRole("textbox")).toHaveValue("Is it?");
+  });
+  it("have what was begun about them again, at the same words, when the page is loaded anew or come back to", async () => {
+    const other = await published("Sail", "The sail is white.");
+    const boat = await published("Boat", long(`The **boat** is red.\n\nThe buoy is red.\n\n[Sail](${other})`));
+    const page = await open(boat, mika);
+    const text = inside(page, "Boat");
+    const begun = newCard(page).getByRole("textbox");
+    await text.getByText("The buoy is red.").click({ clickCount: 3 });
+    await press(page, "Comment here");
+    await begun.fill("Half a thought");
+    await begun.press("Space");
+    await isUnderDraft(page, marks(text));
+
+    await page.reload();
+    await expect(begun).toHaveValue("Half a thought ");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await isUnderDraft(page, marks(text));
+    await expect(page).not.toHaveURL(/thread=/);
+
+    // Another page, and the way back.
+    await page.goto(other);
+    await expect(inside(page, "Sail").getByText("The sail is white.")).toBeVisible();
+    await expect(newCard(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(begun).toHaveValue("Half a thought ");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await begun.pressSequentially("about the buoy.");
+    await press(newCard(page), "Send");
+    await expect(card(page)).toContainText("Half a thought about the buoy.");
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await isUnder(page, card(page), marks(text));
+
+    // What somebody has put away stays away: the words are kept for the next passage, and no card comes by itself.
+    await card(page).getByRole("link", { name: "Close" }).click();
+    await text.getByText("The boat is red.").click({ clickCount: 3, position: { x: 4, y: 8 } });
+    await press(page, "Comment here");
+    await begun.fill("Another one");
+    await page.keyboard.press("Escape");
+    await expect(newCard(page)).toBeHidden();
+    await page.reload();
+    await expect(marks(text)).toHaveText("The buoy is red.");
+    await expect(newCard(page)).toHaveCount(0);
   });
 });
 
@@ -973,13 +1196,18 @@ describe("on a phone, the way back", () => {
     await page.getByRole("button", { name: "Comment here" }).tap();
     await newCard(page).getByRole("textbox").fill("Is it?");
     await page.reload();
-    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
-    await select(page, "Boat", "buoy is green");
-    await page.getByRole("button", { name: "Comment here" }).tap();
+    // It is there again, at its passage, with what was written (see "have what was begun about them again").
     await expect(newCard(page).getByRole("textbox")).toHaveValue("Is it?");
+    await expect(marks(inside(page, "Boat"))).toHaveText("buoy is green");
     await page.goBack();
     await expect(newCard(page)).toBeHidden();
+    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${boat}$`));
+    // The way back has put it away: it does not come by itself any more.
+    await page.reload();
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await expect(newCard(page)).toHaveCount(0);
+    await expect(marks(inside(page, "Boat"))).toHaveCount(0);
   });
 });
 

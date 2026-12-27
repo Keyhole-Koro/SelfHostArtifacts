@@ -15,6 +15,7 @@ import {
   project,
   said,
   send,
+  titles,
   UPRIGHT,
 } from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
@@ -175,6 +176,20 @@ describe("an answer", () => {
       expect(await offFrom(0, titleOf(page, next)), path).toBeGreaterThan(-1);
       await page.close();
     }
+  });
+});
+
+describe("the last answer", () => {
+  it("leaves a list that says that nothing waits, and leads on to the open issues", async () => {
+    await ask("Skerry", "SKE", ["Only rope"]);
+    const page = await open("/p/Skerry/issues?issues.waiting=true", mika);
+    await choose(question(page, "Only rope"), "Wire");
+    await expect(said(page)).toContainText("SKE-1 is answered");
+    await expect(centre(page).getByText("Nothing waits for your answer.")).toBeVisible();
+    await expect(centre(page).getByText("Nothing fits.")).toHaveCount(0);
+    await centre(page).getByRole("link", { name: "Show the open issues" }).click();
+    await expect(page).toHaveURL(/\/p\/Skerry\/issues$/);
+    await expect.poll(() => titles(page)).toContain("Only rope");
   });
 });
 

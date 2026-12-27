@@ -66,7 +66,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
     return {
       centre: isEditing ? [edit(shown), others] : (below: Piece) => [centre(shown, below), others],
       right: facts(shown),
-      tools: shown.mayChange && !isEditing && editButton(shown),
+      tools: shown.mayChange && !isEditing && [newButton(shown), editButton(shown)],
       acts: isEditing ? [] : acts(shown),
       toast: done(shown),
     };
@@ -97,6 +97,12 @@ const textsOf = ({ issue, comments, history }: WholeIssue): string[] => [
   ...comments.map(({ body }) => body),
   ...history.map(({ detail }) => detail ?? ""),
 ];
+
+/** The next issue of the same project begins here too, with the key that begins one on the lists. */
+const newButton = ({ screen: { lang }, row: { project } }: Shown): Html => {
+  const says = ISSUE_WORDS[lang].newIssue;
+  return html`<a class="tool" href="/issues/new?${String(new URLSearchParams({ project }))}" aria-label="${says}" title="${says}" aria-keyshortcuts="c">${icon("plus", 20)}</a>`;
+};
 
 const editButton = ({ screen: { lang }, key }: Shown): Html =>
   html`<a class="tool text" href="/issues/${key}?edit=1">${icon("write", 20)}${ISSUE_WORDS[lang].edit}</a>`;

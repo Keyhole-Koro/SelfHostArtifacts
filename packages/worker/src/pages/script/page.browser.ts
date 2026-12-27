@@ -5,13 +5,14 @@
 import { all, find } from "../../ui/dom.browser.ts";
 import type { How } from "../../ui/frame/turn.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { draftAt } from "../editor/drafts.browser.ts";
+import { DRAFTS, draftAt } from "../editor/drafts.browser.ts";
 import { layPapers } from "../papers/papers.browser.ts";
 import { fillIn } from "./filling.browser.ts";
 import { leadToFound } from "./found.browser.ts";
 import "./mentions.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
+import { keepSettled } from "./settled.browser.ts";
 import { Stage, takeKeys } from "./stage.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
@@ -30,11 +31,16 @@ function offerNewer(stage: Stage): void {
 
 const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys, leadToFound];
 
-/** Whoever has begun to write in the page, and not saved that, goes on there. */
+/** Whoever has begun to write in the page, and not saved that, goes on there. Else the link says what the server wrote. */
 function sayBegun(): void {
-  for (const link of all("a[data-begun]"))
-    if (draftAt(link.dataset["begun"]!)) find("span:not(.ic)", link).textContent = t.goOn;
+  for (const link of all("a[data-begun]")) {
+    const words = find("span:not(.ic)", link);
+    if (words.textContent !== t.goOn) link.dataset["says"] = words.textContent ?? "";
+    words.textContent = draftAt(link.dataset["begun"]!) ? t.goOn : (link.dataset["says"] ?? words.textContent);
+  }
 }
+// A save can come home after whoever wrote has gone on to the page (../editor/editor.browser.ts).
+document.addEventListener(DRAFTS, sayBegun);
 
 let stage: Stage | undefined;
 /** The reader has pressed something on this screen: what comes next, they have asked for here. */
@@ -53,6 +59,7 @@ let handed: { page: string; spot: number | undefined; file: string | undefined }
 
 function look(): void {
   sayBegun();
+  keepSettled();
   const box = document.querySelector<HTMLElement>(".stage");
   if (stage && stage.box !== box) {
     // Whoever goes from one version of a page to another stays at the lines that they were at. The way back that the

@@ -75,7 +75,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
   const owner = isOwner(work.actor);
   const forOwner = <Row>(query: Sql<Row>): Sql<Row> => (owner ? query : NOTHING);
   const screen = screenOf(c, name);
-  const spot = spotIn(screen.url);
+  const spot = spotIn(screen.url, screen.onBoard);
   const look: Look = { reader: work, project: name, picked: pickedFor(work.actor, spot.picked) };
   const ifNamed = <Row>(n: number | undefined, query: (project: string, n: number) => Sql<Row>): Sql<Row> =>
     n === undefined ? NOTHING : forOwner(query(name, n));
