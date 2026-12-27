@@ -9,8 +9,9 @@
   background: var(--fill);
   box-shadow: 0 0 0 10px var(--fill);
 }
-/* The one that an address means among those of a card (pages/screens/page-talk.ts): marked for a moment, and then as the others. */
-.comment.meant {
+/* The one that an address means among those of a card (pages/screens/page-talk.ts): marked for a moment, and then as
+   the others. The moment begins when the card stands at its passage (pages/script/card.browser.ts). */
+.placed .comment.meant {
   border-radius: 4px;
   animation: meant 2.6s ease-out both;
 }
@@ -25,9 +26,13 @@
     box-shadow: 0 0 0 6px transparent;
   }
 }
-/* Nothing glides: it is marked, and then it is not. */
+/* Nothing glides for whoever asked for that (base.css, which ends every animation at once): it is marked for the same
+   moment, and then it is not. */
 @media (prefers-reduced-motion: reduce) {
-  .comment.meant {
+  .placed .comment.meant {
+    /* biome-ignore-start lint/complexity/noImportantStyles: over the rule that ends every animation at once; this one moves nothing */
+    animation-duration: 2.6s !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: until here */
     animation-timing-function: step-end;
   }
 }

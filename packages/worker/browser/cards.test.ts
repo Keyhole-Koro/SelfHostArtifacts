@@ -384,9 +384,11 @@ describe("a notification about an answer", () => {
       const answer = card(page).getByRole("article").filter({ hasText: "The late answer." }).last();
       await expect(answer).toBeInViewport({ ratio: 1 });
       await expect(answer).toHaveClass(/\bmeant\b/);
+      // It is marked, also for whoever has asked that nothing moves (as every reader here has): there it does not fade.
+      await expect(answer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(page).toHaveURL(/thread=\w+&answer=\w+/);
       await expect(marks(inside(page, "Boat"))).toBeInViewport();
-      // The mark goes by itself. Where nothing glides, it is there and then gone.
+      // The mark goes by itself: it is there, and then gone.
       await expect(answer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       // One in the middle of the thread: what leads to it is its time, as in every list.
       const middle = card(page).getByRole("article").filter({ hasText: "An answer, number 7." }).last();
@@ -395,6 +397,7 @@ describe("a notification about an answer", () => {
         .first()
         .evaluate((time: HTMLElement) => time.click());
       await expect(middle).toHaveClass(/\bmeant\b/);
+      await expect(middle).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(answer).not.toHaveClass(/\bmeant\b/);
       // Closed, the address names neither.
       await card(page).getByRole("link", { name: "Close" }).last().click();
