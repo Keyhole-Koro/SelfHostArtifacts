@@ -28,6 +28,29 @@ const kept = (): Kept => (history.state as Kept | null) ?? {};
 const SAYS_SO_WITHIN = 1500;
 
 /**
+ * How often something may be done: `most` times at once, and once more every `ms` after that. Gives what takes one of
+ * them, if there is one left.
+ */
+function allowance(most: number, ms: number): () => boolean {
+  let [left, since] = [most, Date.now()];
+  return () => {
+    const more = Math.floor((Date.now() - since) / ms);
+    if (more > 0) [left, since] = [Math.min(most, left + more), since + more * ms];
+    if (left < 1) return false;
+    left--;
+    return true;
+  };
+}
+/**
+ * A page says where it is as often as it likes, and the screen writes that into the history of the browser. Safari
+ * lets a screen write there a hundred times in half a minute, and refuses the next: that would be a link of the screen
+ * itself, if a page had used them up. So what a page says is written twenty times at once and then once a second, the
+ * last of it a moment late; and it gets five steps at once for the presses of its reader, then one every two seconds.
+ */
+const PLACES = [20, 1000] as const;
+const STEPS = [5, 2000] as const;
+
+/**
  * The file of a page that its frame says it is `at`, if that is another one than the page opens with. The page is
  * anybody's, and so is what it says: this is the address of a file of this very page, or nothing.
  */
@@ -47,11 +70,53 @@ export function keepPlace(stage: Stage): void {
   stage.file = file = typeof file === "string" ? file : undefined;
   /** Another screen may be on its way, with its own address. */
   const isHere = () => location.pathname === stage.path;
-  const note = () => {
+  /** Whether the address can name a place in the page: what is up has its own place in it. */
+  const hasRoom = () => !isOurs(location.hash) && !document.querySelector(".sheet:target");
+  /** `named`: the place in the page that the address names is another one now. */
+  const note = (named = false) => {
     if (!isHere()) return;
     const url = new URL(location.href);
-    if (!url.hash) url.hash = stage.hash;
-    history.replaceState({ ...kept(), spot, file } satisfies Kept, "", url);
+    if (!url.hash || (named && hasRoom())) url.hash = stage.hash;
+    try {
+      history.replaceState({ ...kept(), spot, file } satisfies Kept, "", url);
+    } catch {
+      // The browser lets a screen do this only so often (Safari). The next time is soon enough.
+    }
+  };
+  const [mayNote, mayStep] = [allowance(...PLACES), allowance(...STEPS)];
+  let late: ReturnType<typeof setTimeout> | undefined;
+  /** The reader has pressed something on the screen: where the page says it is next, they may be about to leave. */
+  let isAsked = false;
+  /** Writes what the page has said of its place: now, or with what it says next, a moment later. */
+  const noteSaid = () => {
+    if (isAsked || (late === undefined && mayNote())) return noteNow();
+    late ??= setTimeout(() => {
+      late = undefined;
+      noteSaid();
+    }, PLACES[1]);
+  };
+  const noteNow = () => {
+    clearTimeout(late);
+    [late, isAsked] = [undefined, false];
+    if (!stage.over.aborted) note(true);
+  };
+  // What waits is written before a press on the screen leads on, to another step that knows nothing of it.
+  for (const press of ["pointerdown", "keydown"])
+    addEventListener(
+      press,
+      ({ isTrusted }) => {
+        if (!isTrusted) return;
+        if (late !== undefined) noteNow();
+        isAsked = true;
+      },
+      { capture: true, signal: stage.over },
+    );
+  const push = (url: URL) => {
+    try {
+      history.pushState(file === undefined ? null : ({ file } satisfies Kept), "", url);
+    } catch {
+      // As without a step: the place is kept with the step that there is.
+    }
   };
   // The place that was handed on belongs to this step from now on.
   if (spot !== kept().spot || file !== kept().file) note();
@@ -105,15 +170,15 @@ export function keepPlace(stage: Stage): void {
     // The place in the file before it is not a place in this one. The first is the one that the screen has opened.
     if (files++ > 0) stage.spot = spot = undefined;
     stage.file = file = now;
-    if (kept().spot !== spot || kept().file !== file) note();
+    if (kept().spot !== spot || kept().file !== file) noteSaid();
   });
   // The address of what was opened beside the page says nothing of the place in it.
-  stage.when("told", note);
+  stage.when("told", () => note());
 
   stage.hears("artifact:spot", ({ y, place }) => {
     if (typeof y !== "number" || !Number.isFinite(y)) return;
     stage.spot = spot = y;
-    note();
+    if (kept().spot !== spot || kept().file !== file) noteSaid();
     if (!page) return;
     const read = placeIn(place);
     if (read) rememberPlace(page, read, "reader");
@@ -126,11 +191,13 @@ export function keepPlace(stage: Stage): void {
   const isAt = (hash: string, isStep: boolean) => {
     const url = new URL(location.href);
     url.hash = hash;
+    // A place of the screen's own is none in the page, whatever the page says.
+    if (isOurs(url.hash)) return;
     stage.hash = url.hash;
     // What is up has its own place in the address, and with another one there the style would take it down.
-    if (!isHere() || url.href === location.href || isOurs(url.hash) || document.querySelector(".sheet:target")) return;
-    if (isStep) history.pushState(file === undefined ? null : ({ file } satisfies Kept), "", url);
-    else history.replaceState(history.state, "", url);
+    if (!isHere() || url.href === location.href || !hasRoom()) return;
+    if (isStep && mayStep()) push(url);
+    else noteSaid();
   };
   // A link in the page leads to another of its files. That is a step, which the screen takes: the frame has none of
   // its own, so that the way back leads here whatever has been on the screen in between.
@@ -138,12 +205,12 @@ export function keepPlace(stage: Stage): void {
     const url = new URL(location.href);
     url.hash = typeof hash === "string" && hash.length <= 2000 ? hash : "";
     // Without a step, the file says that it is there, and is kept with the step that there is.
-    if (!readerActs() || !isHere() || isOurs(url.hash) || document.querySelector(".sheet:target")) return;
+    if (!readerActs() || !isHere() || isOurs(url.hash) || !hasRoom() || !mayStep()) return;
     note();
     stage.file = file = fileAt(stage.open, at);
     stage.spot = spot = undefined;
     stage.hash = url.hash;
-    history.pushState(file === undefined ? null : ({ file } satisfies Kept), "", url);
+    push(url);
   });
   // On the way back to such a step, the frame is still in the file of the step after it.
   addEventListener(
