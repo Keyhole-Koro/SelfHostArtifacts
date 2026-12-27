@@ -205,9 +205,11 @@ function link(shown: AboutShown): Piece {
   // Whoever is kept from the page here reads it with the link.
   const skips = details.isKept && html`<p>${title(t.linkSkips)}</p>`;
   const shared = page.set_id && html`<p>${title(t.shareSet)}</p>`;
+  // What it links to is not opened with it: the owner knows before the reader finds out.
+  const leaves = details.closedToLink > 0 && html`<p>${title(t.linkLeaves(details.closedToLink))}</p>`;
   if (!shareActive(page))
-    return html`<p>${title(t.linkNone(SHARE_DAYS))}</p>${skips}${shared}${deed("share", "shared", html`<button class="btn go">${t.makeLink}</button>`)}`;
-  return html`<p>${title(t.linkOpen)}</p>${skips}${shared}${copyLine(details.link ?? "", FRAME_WORDS[screen.lang], undefined, isNew)}
+    return html`<p>${title(t.linkNone(SHARE_DAYS))}</p>${skips}${shared}${leaves}${deed("share", "shared", html`<button class="btn go">${t.makeLink}</button>`)}`;
+  return html`<p>${title(t.linkOpen)}</p>${skips}${shared}${leaves}${copyLine(details.link ?? "", FRAME_WORDS[screen.lang], undefined, isNew)}
 <p>${t.until} ${time(page.share_expires_at, screen.clock)}</p><div class="buttons">${deed("share", "extended", html`<button class="btn">${t.extend(SHARE_DAYS)}</button>`)}${endsOld(t.turnOff, "share/off", "unshared")}</div><div class="buttons">${endsOld(t.newLink, "share/reset", "reset")}</div>`;
 }
 

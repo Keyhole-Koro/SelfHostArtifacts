@@ -182,7 +182,8 @@ next without loading a page: it fetches the HTML of the next one and changes wha
 - a list has its keys (`data-key`, or the address of a row), so that a row that has moved is still the same one;
 - a link is a step in the history of the browser, unless it only changes what a step shows: one in a switch (`.seg`), one
   that closes (`data-close`) or gives up (`data-give-up`), any to the same path while something stands beside the centre,
-  and one that says so itself (`data-swap`). What leads to where a step was opened from, such as the answer to a form, is
+  and one that says so itself (`data-swap`). So does a form that asks for another screen (`method="get"`) and says the
+  same: the two versions that are compared. What leads to where a step was opened from, such as the answer to a form, is
   the step back. No screen counts steps for that: see 「戻る」 in [design.md](design.md). A link in what covers the
   screen on a phone, which chooses what the screen shows, names the address without the cover (`data-alone`).
 

@@ -407,6 +407,29 @@ describe("changing the files together with others", () => {
     expect(await stored(boat, "boat.css")).toBe("h1 {\n  color: green;\n}\n");
   });
 
+  it("shows the sides of the files as they stand, with what was written after the press", async () => {
+    mayLog(/409/);
+    const boat = await published("Boat", "<h1>Boat</h1>\n<p>Red</p>\n");
+    const page = await edit(boat);
+    await published("Boat", "<h1>Boat</h1>\n<p>Blue</p>\n", { over: boat, base_version: 1 });
+    await code(page).getByText("<p>Red</p>").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("<p>Mast</p>");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type("<p>Sail</p>");
+    goOn();
+    const sides = page.locator(".sides");
+    await expect(sides.getByText("<p>Red</p><p>Mast</p><p>Sail</p>")).toBeVisible();
+    await sides.getByRole("button", { name: "Yours" }).click();
+    await sides.getByRole("button", { name: "Go on with this" }).click();
+    await expect(code(page)).toContainText("<p>Red</p><p>Mast</p><p>Sail</p>");
+    await save(page);
+    await expect(page).toHaveURL(boat);
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Red</p><p>Mast</p><p>Sail</p>\n");
+  });
+
   it("puts each file together from the version that its text is from, so that no other change is lost", async () => {
     mayLog(/409/);
     const html = (words: string) => `<h1>${words}</h1>`;
@@ -434,6 +457,46 @@ describe("changing the files together with others", () => {
     await expect(page).toHaveURL(boat);
     expect(await stored(boat, "boat.css")).toBe(css("teal"));
     expect(await stored(boat, "index.html")).toBe(html("Our boat"));
+  });
+});
+
+describe("a save of the files that is tried again", () => {
+  it("names for each file the version that its text is from by then, so that no other change is lost", async () => {
+    mayLog(/409/);
+    const css = (colour: string, margin: string) =>
+      `h1 { color: ${colour} }\n\nbody {}\n\nhr {}\n\np { margin: ${margin} }\n`;
+    const boat = await published("Boat", "<h1>Boat</h1>\n", { files: { "boat.css": css("red", "0") } });
+    const page = await edit(boat);
+    const theirs = { over: boat, base_version: 1, files: { "boat.css": css("green", "0") } };
+    await published("Boat", "<h1>Boat</h1>\n", theirs);
+    // Her first save is put together with theirs: index.html goes back to version 3 now, boat.css still to the first.
+    await rewrite(page, "<h1>My boat</h1>\n");
+    const landed = answered(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await landed;
+    await expect(strip(page)).toHaveText(/^Saved at .*, together with what others have changed\.$/);
+    // The next one is overtaken by another save in the same instant, and she writes in the other file meanwhile.
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("<p>Mast</p>");
+    let overtake = () => {};
+    let isFirst = true;
+    await page.route(/\/edit$/, async (route) => {
+      if (route.request().method() !== "POST" || !isFirst) return route.continue();
+      isFirst = false;
+      await new Promise<void>((done) => (overtake = done));
+      const body = JSON.stringify({ error: "Somebody else saved in the same moment.", current_version: 3 });
+      await route.fulfill({ status: 409, contentType: "application/json", body });
+    });
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await goTo(page, "boat.css");
+    await rewrite(page, css("red", "1em"), "boat.css");
+    const again = answered(page, /\/edit$/, 2);
+    overtake();
+    await again;
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    expect(await stored(boat, "boat.css")).toBe(css("green", "1em"));
   });
 });
 

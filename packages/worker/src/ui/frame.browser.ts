@@ -193,7 +193,10 @@ document.addEventListener("submit", (event) => {
   void send(form, event.submitter as HTMLElement | null);
 });
 
-/** A form that asks for another screen. While one goes on writing in it, the way back leads to where one began. */
+/**
+ * A form that asks for another screen. While one goes on writing in it, the way back leads to where one began. One that
+ * only changes what its step shows says so (`data-swap`), as a link does: the two versions that are compared.
+ */
 function find(form: HTMLFormElement): void {
   const query = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
   for (const [name, value] of [...query]) if (!value.trim()) query.delete(name);
@@ -202,7 +205,8 @@ function find(form: HTMLFormElement): void {
   if (now.has("open") && !query.has("q")) query.set("open", now.get("open")!);
   const url = new URL(form.action);
   url.search = query.toString();
-  if (url.href !== goingTo()) void go(url.href, now.has("q") ? "replace" : "push", null, isBesideOpen());
+  const inPlace = isBesideOpen() || form.matches("[data-swap]");
+  if (url.href !== goingTo()) void go(url.href, now.has("q") ? "replace" : "push", null, inPlace);
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined;
@@ -233,12 +237,13 @@ document.addEventListener("click", (event) => {
   if (menu) shut(menu);
 });
 // One that opens at the end of a pane is in sight as a whole, and one is in the field that it is for. So is a line that
-// opens in its place (.opens), and what opens in that: all of it where it fits, and else from its beginning.
+// opens in its place (.opens), and what opens in that: all of it where it fits, and else from its beginning. A small line
+// that unfolds more (.fold) has brought that in sight itself, in one calm movement (frame/folds.browser.ts).
 document.addEventListener(
   "toggle",
   ({ target }) => {
     const menu = target as HTMLDetailsElement;
-    if (menu.open && menu.closest(".opens")) menu.scrollIntoView({ block: "nearest" });
+    if (menu.open && menu.closest(".opens") && !menu.matches(".fold")) menu.scrollIntoView({ block: "nearest" });
     if (!menu.open || !menu.matches("[data-menu]")) return;
     menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
     menu.querySelector<HTMLElement>(".pop textarea")?.focus({ preventScroll: true });

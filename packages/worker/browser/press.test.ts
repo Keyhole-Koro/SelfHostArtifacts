@@ -199,7 +199,7 @@ describe("a value that is changed where it stands, on a slow line", () => {
     mayLog(/Failed to load resource|net::ERR|due to access control checks/);
     await page.route(/\/issues\/SLI-2$/, (route) => route.abort());
     await pick(pane, "In review");
-    await expect(said(page)).toContainText("Not sent");
+    await expect(said(page)).toContainText("No answer from the site");
     await expect(state(pane)).toHaveAccessibleName("State: Not begun");
     await expect(state(pane)).toHaveText("Not begun");
     await expect(taken(page)).toHaveCount(0);

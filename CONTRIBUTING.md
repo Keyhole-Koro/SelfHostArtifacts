@@ -53,6 +53,10 @@ LOOK_AT=test-results/look pnpm test:browser every-screen
 LOOK_AT=test-results/look LOOK_ONLY="board|idea" pnpm test:browser every-screen --webkit
 ```
 
+In a browser test nothing glides: every window asks for reduced motion, and a thing is at once where it goes. A test of
+what moves opens its window with `MOVING`, and `moves()` tells it where each thing began and ended, and how long it
+took (`packages/worker/browser/motion.test.ts`).
+
 `pnpm screenshots` takes the pictures of the README again, from a throw-away site with the pages in `examples/`.
 
 ## A pull request

@@ -12,6 +12,7 @@ import { icon } from "../../ui/icons.ts";
 import { title, withCommand } from "../../ui/parts.ts";
 import { inTheirWords } from "../../ui/refused.ts";
 import { type Visit, visitOf } from "../../ui/screen.ts";
+import { FROM_PUBLIC, signInAddress } from "../../ui/sign-in-address.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { acceptInvite, inviteBehind } from "../invites.ts";
 import { linkBehind, useLink } from "../login-links.ts";
@@ -25,7 +26,6 @@ import {
   verifyRegistration,
 } from "../passkeys.ts";
 import { currentViewer, endSession, fromForm, sameOrigin, signedIn, startSession } from "../session.ts";
-import { FROM_PUBLIC, signInAddress } from "../sign-in-address.ts";
 import { firstOwner } from "../store.ts";
 import { makeOwner, nameFrom, newUserId } from "../users.ts";
 import { ACCOUNT_REFUSED, COMING_IN } from "../words.ts";
@@ -77,7 +77,7 @@ const ended = (visit: Visit, heading: string, why: string): Html =>
 auth.get("/login", async (c) => {
   const { config, work } = c.var;
   const next = safeNext(c.req.query("next"), config.origin);
-  // A link of a public page led here (sign-in-address.ts): its reader may be nobody whom the site knows.
+  // A link of a public page led here (ui/sign-in-address.ts): its reader may be nobody whom the site knows.
   const fromPublic = c.req.query("from") === FROM_PUBLIC;
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
@@ -124,7 +124,7 @@ auth.get("/login", async (c) => {
   );
 });
 
-// A link of a public page that leads on into the site (sign-in-address.ts). It comes out of the sandbox of the page, so the
+// A link of a public page that leads on into the site (ui/sign-in-address.ts). It comes out of the sandbox of the page, so the
 // browser keeps the cookie back here too: whether the reader is signed in shows at the address that this goes on to.
 auth.get("/from-public", (c) => {
   const visit = visitOf(c);

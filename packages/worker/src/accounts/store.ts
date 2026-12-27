@@ -188,9 +188,9 @@ export async function insertInvite(db: D1Database, invite: NewInvite): Promise<v
 export const workingInvite = (db: D1Database, tokenHash: string, now: string): Promise<InviteRow | undefined> =>
   first(db, sql`select * from invites where token_hash = ${tokenHash} and ${works(now)}`);
 
-export async function countWorkingInvites(db: D1Database, now: string): Promise<number> {
-  return (await first<{ n: number }>(db, sql`select count(*) as n from invites where ${works(now)}`))!.n;
-}
+/** Those that somebody could still use, the one that ends first at the top: as they were made, where they last the same. */
+export const listWorkingInvites = (db: D1Database, now: string): Promise<InviteRow[]> =>
+  all(db, sql`select * from invites where ${works(now)} order by expires_at, token_hash`);
 
 /**
  * Uses an invite, and makes the user with their first passkey. False, and nobody is made, when it does not work now, or
@@ -214,8 +214,9 @@ export async function useInvite(
   return used > 0;
 }
 
-export const deleteUnusedInvites = (db: D1Database): Promise<number> =>
-  run(db, sql`delete from invites where used_at is null`);
+/** False when somebody has used it, or it is gone already. */
+export const deleteUnusedInvite = async (db: D1Database, tokenHash: string): Promise<boolean> =>
+  (await run(db, sql`delete from invites where token_hash = ${tokenHash} and used_at is null`)) > 0;
 
 export interface LoginLinkRow {
   token_hash: string;
@@ -366,13 +367,40 @@ export async function isFirstTime(db: D1Database, nonce: string, expires: string
   return (await run(db, sql`insert or ignore into nonces (nonce, expires_at) values (${nonce}, ${expires})`)) > 0;
 }
 
+/**
+ * A send of a form that makes something, by the key that its form has for it (`once` in session.ts). False when this
+ * person has sent it before.
+ */
+export async function beginSend(db: D1Database, id: string, user: string, now: string): Promise<boolean> {
+  return (
+    (await run(db, sql`insert or ignore into sends (id, user_id, created_at) values (${id}, ${user}, ${now})`)) > 0
+  );
+}
+
+/** Where the send with this key has led to. Null while it is on its way. */
+export const sendBefore = (db: D1Database, id: string, user: string) =>
+  first(db, sql<{ answer: string | null }>`select answer from sends where id = ${id} and user_id = ${user}`);
+
+export async function endSend(db: D1Database, id: string, user: string, answer: string): Promise<void> {
+  await run(db, sql`update sends set answer = ${answer} where id = ${id} and user_id = ${user}`);
+}
+
+/** Nothing has come of it: whoever sends it again is the first. So is whoever sends one again that began before `since`. */
+export async function forgetSend(db: D1Database, id: string, user: string, since?: string): Promise<boolean> {
+  const isOld = since === undefined ? sql`true` : sql`created_at < ${since}`;
+  return (
+    (await run(db, sql`delete from sends where id = ${id} and user_id = ${user} and answer is null and ${isOld}`)) > 0
+  );
+}
+
 // --- The daily cleanup ---
 
-/** What has ended. A request to pair says for another day that it came too late. */
+/** What has ended. A request to pair says for another day that it came too late, and a send is known for a day. */
 export const expireAccounts = (now: Date): Sql[] => [
   sql`delete from nonces where expires_at <= ${now.toISOString()}`,
   sql`delete from sessions where expires_at <= ${now.toISOString()}`,
   sql`delete from pairings where expires_at <= ${daysBefore(now, 1)}`,
   sql`delete from login_links where expires_at <= ${now.toISOString()}`,
   sql`delete from invites where expires_at <= ${now.toISOString()}`,
+  sql`delete from sends where created_at <= ${daysBefore(now, 1)}`,
 ];

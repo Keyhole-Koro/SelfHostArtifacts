@@ -8,7 +8,17 @@ import { first, type Sql, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 import { UNREAD } from "../pages/notifications.ts";
-import { deleteOtherSessions, deleteSession, getUser, insertSession } from "./store.ts";
+import { signInAddress } from "../ui/sign-in-address.ts";
+import {
+  beginSend,
+  deleteOtherSessions,
+  deleteSession,
+  endSend,
+  forgetSend,
+  getUser,
+  insertSession,
+  sendBefore,
+} from "./store.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
@@ -99,7 +109,7 @@ function loginRedirect(c: Context<AppEnv>) {
   const page = c.req.header("referer") ?? "";
   const formOn = page.startsWith(`${origin}/`) ? page.slice(origin.length) : "/";
   const next = c.req.method === "GET" ? c.req.path + new URL(c.req.url).search : formOn;
-  return c.redirect(`/auth/login?next=${encodeURIComponent(next)}`);
+  return c.redirect(signInAddress(next));
 }
 
 // Who may ask for a page of ours, or send something from one. The routes name one of the first four, and one of the
@@ -146,6 +156,52 @@ export const fromForm: MiddlewareHandler<AppEnv> = async (c, next) => {
     throw new Refusal(403, "stale_page", "The form expired. Go back and reload the page.");
   await next();
 };
+
+/** What a key that a form has made looks like (`once` in ui/frame/once.browser.ts). */
+const SEND_KEY = /^[\w-]{16,64}$/;
+/** After so long, a send that has made no answer has failed. */
+const SEND_LASTS = 60_000;
+
+/**
+ * For a form that makes something new of what is sent, behind `fromForm`: the browser may send it again when no answer
+ * has reached it, and cannot know whether the first one has arrived. Its script gives each send a key (`once`). What
+ * comes with a key that was here before makes nothing, and leads to where the first one led. A form without a key, as a
+ * browser without scripts sends it, is taken as it is.
+ */
+export const once: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const key = (await c.req.parseBody())["once"];
+  if (typeof key !== "string" || !SEND_KEY.test(key)) return next();
+  const [{ db }, user] = [c.var.work, c.var.viewer.userId];
+  const begin = () => beginSend(db, key, user, new Date().toISOString());
+  if (!(await begin())) {
+    const answer = await answerBefore(db, key, user);
+    if (answer) return c.redirect(answer, 303);
+    await forgetSend(db, key, user, new Date(Date.now() - SEND_LASTS).toISOString());
+    if (!(await begin()))
+      throw new Refusal(
+        409,
+        "on_its_way",
+        "This was sent before, and is still on its way. Look whether it has arrived before you send it again.",
+      );
+  }
+  let to: string | null = null;
+  try {
+    await next();
+    to = c.res.status === 303 ? c.res.headers.get("location") : null;
+  } finally {
+    // What was refused, or has failed, was not made: the same key may try again.
+    await (to ? endSend(db, key, user, to) : forgetSend(db, key, user));
+  }
+};
+
+/** Where the send before this one led. It may be on its way still: that is waited for, for a moment. */
+async function answerBefore(db: D1Database, key: string, user: string): Promise<string | null> {
+  for (let tries = 0; ; tries++) {
+    const before = await sendBefore(db, key, user);
+    if (before?.answer || !before || tries === 5) return before?.answer ?? null;
+    await new Promise((done) => setTimeout(done, 400));
+  }
+}
 
 /** A script on a page of ours, with the token in a header. It gets every refusal as JSON. */
 export const fromScript: MiddlewareHandler<AppEnv> = async (c, next) => {

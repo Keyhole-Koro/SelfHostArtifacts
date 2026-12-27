@@ -68,6 +68,8 @@ const MOST: Record<string, number> = {
   "/search": 850,
   "/search?q=1234": 7_000,
   "/search?q=thing": 32_000,
+  // Its first hit is in the address of a link: the excerpt is cut anew from the text of that one page, read by its key.
+  "/search?q=tideway": 870,
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
@@ -211,7 +213,9 @@ beforeAll(async () => {
   await begin();
   await fillProject("Harbor", "HAR");
   await fillProject("Pier", "PIE");
-  for (let k = 1; k <= 12; k++) await page("Pond", `Page ${k}`);
+  // One of them has a word in the address of a link, far before its text says it.
+  const text = `See [the chart](/a/chart#tideway) of the shoals.\n\n${"The tide is high. ".repeat(12)}\n\nThe tideway is deep.`;
+  for (let k = 1; k <= 12; k++) await page("Pond", `Page ${k}`, k === 12 ? { text } : {});
   await see("/p/Pond");
   for (let k = 0; k < CHANGES; k++)
     await change(
@@ -236,9 +240,10 @@ describe("the screens of a large project, and those of its site", () => {
       for (const [path, allowed] of Object.entries(most)) {
         const spent = await cost(path, who);
         // A search asks for pages and for issues at the same time, each by itself, and an issue for all that hangs on it.
+        // Once more for the texts of which it cuts an excerpt anew.
         // For a page that goes with what stands beside it; and to open one notes that they have read it.
         const times = path.startsWith("/search?")
-          ? 4
+          ? 4 + Number(path.endsWith("tideway"))
           : path.startsWith("/issues/")
             ? 6
             : path.startsWith("/a/")

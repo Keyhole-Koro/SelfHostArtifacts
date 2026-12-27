@@ -46,12 +46,24 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
       "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
     openedAgain: "The page was opened again here. Reload to go on filling it in.",
     signedOut: "Not saved: you are signed out. Copy what you filled in, then reload the page and sign in.",
+    /** The device keeps it, as it keeps a comment or what is written in an editor. */
+    signedOutKept:
+      "Not saved: you are signed out. What you filled in is kept on this device, and is saved once you have signed in.",
+    signIn: "Sign in",
+    /** The same to whoever has left the page meanwhile. */
+    keptFor: (title: string) =>
+      `What you filled in on “${title}” is not saved: you are signed out. It is kept on this device, and is saved when you open the page after signing in.`,
     reload: "Reload",
     /** The reader has left the page meanwhile. */
     left: (title: string) =>
       `What you filled in on “${title}” is not saved yet. It is sent when the site can be reached.`,
     lost: (title: string) => `What you filled in on “${title}” could not be saved.`,
     copy: "Copy the text",
+
+    // A page whose own script kept the screen busy
+    heldBack:
+      "This page kept the screen busy the last two times it was opened here, so it is not run now. You can move it to the trash under Details, or go back to an older version under Versions.",
+    runAnyway: "Run it anyway",
     copied: "Copied",
   },
   ja: {
@@ -85,10 +97,18 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     otherFields: "書き込んでいる間に、ほかの人が項目を変えました。書いた分は保存してあります。開き直すと続けられます。",
     openedAgain: "ここでページが開き直されました。続きを書き込むには、もう一度開いてください。",
     signedOut: "ログインが切れていて、保存できませんでした。書いたものを写しておき、開き直してログインしてください。",
+    signedOutKept:
+      "ログインが切れていて、保存できていません。書き込んだものはこの端末に残してあり、ログインすると保存します。",
+    signIn: "ログイン",
+    keptFor: (title) =>
+      `「${title}」に書き込んだものは、ログインが切れていて保存できていません。この端末に残してあり、ログインしてページを開くと保存します。`,
     reload: "開き直す",
     left: (title) => `「${title}」に書き込んだものは、まだ保存できていません。サイトにつながったら送ります。`,
     lost: (title) => `「${title}」に書き込んだものを、保存できませんでした。`,
     copy: "文章をコピー",
+    heldBack:
+      "ここで開いたとき、2 回続けてこのページが画面を止めたので、今は動かしていません。「情報」からゴミ箱に入れたり、「版」から前の版に戻したりできます。",
+    runAnyway: "それでも動かす",
     copied: "コピーしました",
   },
 });

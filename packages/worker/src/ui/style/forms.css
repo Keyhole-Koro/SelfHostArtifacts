@@ -69,6 +69,25 @@
 .trouble:empty {
   display: none;
 }
+/* At a form that was not sent, with what can be done about it (ui/frame/unsent.browser.ts). */
+.trouble[data-ours] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 8px 8px 14px;
+  font-size: var(--t2);
+  text-align: start;
+}
+.trouble[data-ours] > .w {
+  flex: 1 1 180px;
+}
+/* What can be done stays together, under the words where there is no room beside them. */
+.trouble[data-ours] > :last-child {
+  display: flex;
+  gap: 8px;
+}
 
 /* ---- A screen that is there for one form ---- */
 .centre > .begin {

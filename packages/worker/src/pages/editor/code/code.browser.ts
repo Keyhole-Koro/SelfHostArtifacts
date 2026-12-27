@@ -308,13 +308,18 @@ export class CodeSheet implements Sheet<Body> {
     this.#tools.update();
   }
 
+  hasGoneOn(): boolean {
+    return JSON.stringify(this.#files.written) !== JSON.stringify(this.#sent.files);
+  }
+
   // --- Others have changed the same ---
 
-  clash({ parts, merged_files, conflicts = 1, current_version: base, by }: Clash): boolean {
+  clash(clash: Clash): boolean {
+    const { parts, merged_files, current_version: base } = clash;
     if (!parts || !merged_files) return false;
     const merged = merged_files as Record<string, string>;
     const texts = Object.entries(parts as Record<string, Part[]>).map(([path, all]) => ({ path, parts: all }));
-    this.#sides = drawSides(texts, t.clash(conflicts, base, by), by, (chosen) => {
+    this.#sides = drawSides(texts, clash, (chosen) => {
       this.#sides?.remove();
       this.#sides = undefined;
       const settled = texts.map(({ path }, i): [string, string] => [path, chosen[i]!]);

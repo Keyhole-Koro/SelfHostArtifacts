@@ -369,6 +369,12 @@ describe("page sets", () => {
     await browserPost(`/a/${map}/share`, owner.cookie, { csrf: owner.csrf });
     const shared = await frameSrcOf(await browserGet(await publicLinkOf(map, owner)));
     expect(await scriptBeside(shared)).toContain("const PAGES = {}, IS_PUBLIC = true;");
+    // Its owner is told which links a reader of the public link cannot follow: not those between the files of the set.
+    const link = env.DB.prepare("insert into links (from_id, to_id) values (?, ?)");
+    await env.DB.batch([link.bind(map, film), link.bind(map, lone.body.id)]);
+    expect(wordsOf(await (await browserGet(`/a/${map}?share=1`, owner.cookie)).text())).toContain(
+      "The link also opens the pictures and data that they share. 1 page that this one links to stays closed",
+    );
   });
 
   it("says beside the page what the version was made from", async () => {

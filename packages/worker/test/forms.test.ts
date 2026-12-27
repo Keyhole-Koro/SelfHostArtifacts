@@ -49,7 +49,7 @@ const FORMS: Record<string, string[]> = {
     "POST /settings/devices/:id/deck/remove",
     "POST /settings/devices/:id/revoke",
     "POST /settings/invites",
-    "POST /settings/invites/revoke",
+    "POST /settings/invites/:id/revoke",
     "POST /settings/search/index",
     "POST /settings/secrets/:id/delete",
     "POST /settings/trash/issues/:id/restore",

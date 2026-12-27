@@ -376,11 +376,16 @@ export class TextSheet implements Sheet<Body> {
       );
   }
 
+  hasGoneOn(): boolean {
+    return this.#markdown !== this.#sent;
+  }
+
   // --- Others have changed the same ---
 
-  clash({ parts, conflicts = 1, current_version: base, by }: Clash): boolean {
+  clash(clash: Clash): boolean {
+    const { parts, current_version: base } = clash;
     if (!Array.isArray(parts)) return false;
-    this.#sides = drawSides([{ parts: parts as Part[] }], t.clash(conflicts, base, by), by, ([markdown]) => {
+    this.#sides = drawSides([{ parts: parts as Part[] }], clash, ([markdown]) => {
       this.#sides?.remove();
       this.#sides = undefined;
       this.#show(this.#isMarkdown);

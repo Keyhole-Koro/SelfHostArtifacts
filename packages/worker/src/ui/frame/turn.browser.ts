@@ -8,12 +8,16 @@ import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { chooseNext, chosenNext, standAs } from "./chosen.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { glide } from "./glide.browser.ts";
+import { tickNext } from "./menus.browser.ts";
 import { morph } from "./morph.browser.ts";
+import { isAnswered, sendKey } from "./once.browser.ts";
 import { sayLineOf } from "./said.browser.ts";
 import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { letGo, take } from "./taken.browser.ts";
 import { say } from "./toast.browser.ts";
+import { sayUnsent, takeLine } from "./unsent.browser.ts";
+import { wait, waited } from "./waiting.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
 
@@ -28,7 +32,7 @@ const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".a
 
 /** The addresses of screens with this frame. A file is no screen. */
 const FRAMED =
-  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff|\/edit)?$)/;
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account(?:\/phone-link(?:\/[\w-]+)?)?)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff|\/edit)?$)/;
 /** Whether one can go from here to there without a page that loads. */
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);
@@ -54,12 +58,17 @@ let standing = shown;
 
 /** What was asked for last. Only that is shown, whatever else comes back. */
 let latest: { address: string; stop: AbortController } | undefined;
-/** `pressed` is what has asked for it, if the reader has: it looks pressed until the answer is there. */
-function ask(address: string, pressed?: Element | null): AbortSignal {
+/**
+ * `pressed` is what has asked for it, if the reader has: it looks pressed until the answer is there. Whoever waits long
+ * for it can give it up (waiting.browser.ts): `givenUp` is called then.
+ */
+function ask(address: string, pressed?: Element | null, givenUp?: () => void): AbortSignal {
   latest?.stop.abort();
-  latest = { address, stop: new AbortController() };
+  const stop = new AbortController();
+  latest = { address, stop };
   take(pressed);
-  return latest.stop.signal;
+  wait(givenUp ?? (() => stop.abort()));
+  return stop.signal;
 }
 /** Another screen is on its way. */
 export const isGoingOn = (): boolean => root.classList.contains("turning");
@@ -69,6 +78,7 @@ const isDone = (signal: AbortSignal) => {
   if (latest?.stop.signal !== signal) return;
   root.classList.remove("turning");
   letGo();
+  waited();
   // What stands on a screen as if something had come already goes back, if that has not come by now.
   document.dispatchEvent(new Event("rested"));
 };
@@ -163,31 +173,38 @@ export async function turn(
 /** A screen that has come back from before lacks what only the server can say, such as where the files of a page are. */
 export const lacksSomething = (): boolean => !!document.querySelector("[data-kept]");
 
-/** Whether the form has words of the reader in it that are kept on this device until they are sent (drafts.browser.ts). */
-const wroteIn = (form: HTMLFormElement): boolean => all<Field>("[data-draft]", form).some(({ value }) => value);
-
 /**
  * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
- * on the form does nothing until its answer is there, but for another value of a menu: that is sent then.
+ * on the form does nothing until its answer is there, but for another value of a menu, or what is ticked in one by then:
+ * that is sent then. Without an answer nobody knows whether the site has it: it goes with a key, which is the same when
+ * the same is sent again (once.browser.ts), and what was written stays in the form, with a line that says so
+ * (unsent.browser.ts).
  */
 export async function send(form: HTMLFormElement, button: HTMLElement | null): Promise<void> {
-  if (form.ariaBusy === "true") return void chooseNext(form, button);
+  if (form.ariaBusy === "true") return void (chooseNext(form, button) || tickNext(form));
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
+  const [from, gone] = [location.href, new AbortController()];
   // What was pressed looks so until the answer is there: the button, or the value of a menu that has closed with it.
-  const signal = ask(location.href, standAs(form, button) ?? button);
+  const signal = ask(from, standAs(form, button) ?? button, () => gone.abort());
   root.classList.add("turning");
   form.ariaBusy = "true";
+  takeLine(form);
+  body.set("once", sendKey(form.action, body));
   try {
     const answer = await post(form.action, (token) => {
       body.set("csrf", token);
-      return { body };
+      return { body, signal: gone.signal };
     });
     // The answer is there: what a script does next with the form finds neither it nor its button on their way.
     form.ariaBusy = null;
     letGo();
+    // What something on the way answers in the place of the site tells nothing of what the site did.
+    if (answer && answer.status < 500) isAnswered(form.action);
     if (!answer || isSignedOut(answer)) {
       form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
-      return sayWhy(answer, wroteIn(form));
+      // Whoever has gone on meanwhile hears of it on the screen that stands in the end.
+      if (signal.aborted) await rest();
+      return sayUnsent(answer, form, button, from);
     }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);

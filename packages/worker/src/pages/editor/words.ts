@@ -126,6 +126,7 @@ export const EDIT_WORDS = inLanguages({
     saving: "Saving…",
     savedAt: (when: string) => `Saved at ${when}.`,
     savedWithOthers: (when: string) => `Saved at ${when}, together with what others have changed.`,
+    sinceNot: (saved: string) => `${saved} What you wrote since is not saved yet.`,
     nothingNew: "Nothing new to save.",
     saveLeaves: "Save, and go back to the page. Ctrl+S saves, and you go on writing.",
     savingThere: (title: string) => `Saving “${title}”…`,
@@ -144,6 +145,11 @@ export const EDIT_WORDS = inLanguages({
       `${by || "Someone"} changed ${n === 1 ? "the same place" : `the same ${n} places`} in version ${v}. Choose what stays.`,
     mine: "Yours",
     theirs: (by: string) => by || "Theirs",
+    // The other version is the reader's own
+    ownClash: (n: number, v: number) =>
+      `You changed ${n === 1 ? "the same place" : `the same ${n} places`} in version ${v}, in another tab or on another device. Choose what stays.`,
+    here: "This tab",
+    versionThere: (v: number) => `Version ${v}`,
     both: "Both",
     none: "Deleted",
     take: "Go on with this",
@@ -276,6 +282,7 @@ export const EDIT_WORDS = inLanguages({
     saving: "保存中…",
     savedAt: (when) => `${when}に保存しました。`,
     savedWithOthers: (when) => `${when}に、ほかの人の変更と合わせて保存しました。`,
+    sinceNot: (saved) => `${saved}その後に書いた分は未保存です。`,
     nothingNew: "保存する変更はありません。",
     saveLeaves: "保存して、ページに戻ります。Ctrl+Sなら、保存してそのまま書き続けられます。",
     savingThere: (title) => `「${title}」を保存しています…`,
@@ -293,6 +300,10 @@ export const EDIT_WORDS = inLanguages({
       `${by || "だれか"}が第${v}版で、同じ所を${n === 1 ? "" : `${n}か所`}変えています。残すほうを選んでください。`,
     mine: "自分",
     theirs: (by) => by || "相手",
+    ownClash: (n, v) =>
+      `第${v}版で、あなたが別のタブか端末から、同じ所を${n === 1 ? "" : `${n}か所`}変えています。残すほうを選んでください。`,
+    here: "このタブ",
+    versionThere: (v) => `第${v}版`,
     both: "両方",
     none: "削除",
     take: "これで続ける",

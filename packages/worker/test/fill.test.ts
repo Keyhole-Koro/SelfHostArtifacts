@@ -326,6 +326,10 @@ Text {{field}} end
     const now = third.body["markdown"] as string;
     const clash = await fill(rin, 3, with_(both, { 1: "Rin too", 2: "Rin" }));
     expect(clash).toMatchObject({ status: 409, body: { current_version: 5, by: "Owner", markdown: now, fields: [1] } });
+    expect(clash.body).not.toHaveProperty("yours");
+    // Whoever saved that version themselves, in another tab, is told that it is theirs.
+    const own = await fill(mika, 3, with_(both, { 1: "Mika alone" }));
+    expect(own).toMatchObject({ status: 409, body: { current_version: 5, by: "Owner", yours: true, fields: [1] } });
     // With what stands there now they say what stays.
     expect((await fill(rin, 5, with_(now, { 1: "Rin too", 2: "Rin" }))).body).toMatchObject({
       version: 6,

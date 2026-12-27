@@ -1,4 +1,5 @@
 import { all } from "../dom.browser.ts";
+import { reach } from "../reach.browser.ts";
 import { morph } from "./morph.browser.ts";
 
 /**
@@ -29,10 +30,12 @@ export async function putMarks(word: string): Promise<void> {
     return;
   }
   const at = screen.dataset["marksAt"]!;
-  const answer = await fetch(`${at}?${new URLSearchParams(whole.map((name) => ["all", name]))}`);
+  const asked = whole.length ? `${at}?${new URLSearchParams(whole.map((name) => ["all", name]))}` : at;
+  // Whoever looks for news waits for this: on a line that is dead it has an end, as the look itself.
+  const answer = await reach(asked, { headers: { accept: "application/json" } });
   // They are not signed in any more: what somebody reads stays there.
-  if (!answer.ok || answer.redirected) return;
-  const { now, marks, whole: parts } = (await answer.json()) as Marks;
+  if (!answer?.ok || answer.url.href !== new URL(asked, location.href).href) return;
+  const { now, marks, whole: parts } = JSON.parse(answer.text) as Marks;
   if (app()?.dataset["marksAt"] !== at) return; // They have gone on to another screen meanwhile.
   for (const place of all("[data-mark]")) put(place, marks[place.dataset["mark"]!] ?? "");
   for (const place of all("[data-mark-all]")) {

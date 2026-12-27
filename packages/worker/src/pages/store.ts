@@ -1,7 +1,7 @@
 import type { Manifest, Source, VersionFile } from "@rolltop/shared";
 import { takeOver } from "../access/restrictions.ts";
 import { all, allOf, among, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
-import type { Actor } from "../core/work.ts";
+import type { Actor, Reader } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { ensureProject } from "../projects/store.ts";
 import { stillKept } from "./blobs.ts";
@@ -158,6 +158,18 @@ export async function savedBy(db: D1Database, id: string, version: number): Prom
       where v.artifact_id = ${id} and v.version = ${version}`,
   );
   return nameOfPerson(device?.name ?? "someone");
+}
+
+/**
+ * Whose version stands against what `actor` has written: the name of who saved it, and that it is `yours` when they
+ * have saved it themselves, in another tab or on another device. Nobody is set against their own name.
+ */
+export async function savedByWhom(
+  { db, actor }: Reader,
+  version: Pick<VersionRow, "artifact_id" | "version" | "created_by">,
+) {
+  const by = await savedBy(db, version.artifact_id, version.version);
+  return { by, ...(actor.type === "user" && madeInBrowserBy(version, actor.id) && { yours: true }) };
 }
 
 /** A version to be stored: what a manifest says of it, and its files as they are in the bucket. */

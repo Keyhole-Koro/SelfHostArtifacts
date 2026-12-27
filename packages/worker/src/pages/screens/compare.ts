@@ -94,7 +94,7 @@ function choices(
       hint: html`${time(chosen.created_at, screen.clock)} · ${whoSaved(chosen, screen)}`,
       more: { "aria-label": label, "data-live": true },
     });
-  return html`<form class="compare" method="get" action="/a/${id}/diff" data-soft>${choice("from", t.before, from)}${icon("next", 20)}${choice("to", t.after, to)}<noscript><button class="btn">${t.compare}</button></noscript></form>`;
+  return html`<form class="compare" method="get" action="/a/${id}/diff" data-soft data-swap>${choice("from", t.before, from)}${icon("next", 20)}${choice("to", t.after, to)}<noscript><button class="btn">${t.compare}</button></noscript></form>`;
 }
 
 function texts(before: Contents, after: Contents, { lang }: Screen): Html {

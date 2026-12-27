@@ -2,7 +2,9 @@ import { hear, tell } from "./line.browser.ts";
 
 /**
  * Tells the screen that the reader is at work in this frame, for paper-in-paper's layout gives more room to that paper.
- * It is told when the pointer is let go, so that the paper does not move under a click.
+ * It is told when the pointer is let go, so that the paper does not move under a click. A few times a second are
+ * enough, but for the first touch after the keys were elsewhere: Safari goes on naming the frame that had them, and
+ * the screen knows only from this that they are here (Escape from here would close nothing).
  */
 export function tellOfTouches(): void {
   let last = 0;
@@ -14,6 +16,7 @@ export function tellOfTouches(): void {
   };
   document.addEventListener("keydown", touched, true);
   document.addEventListener("pointerup", touched, true);
+  addEventListener("focus", () => (last = 0));
 }
 
 /** Whether the page has something of its own open that Escape closes. */

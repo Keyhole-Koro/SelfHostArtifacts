@@ -5,6 +5,7 @@
 import { all, type Field, isConverting, on } from "../dom.browser.ts";
 import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
+import { keepTicks } from "./menus.browser.ts";
 
 keepFit();
 on("input", "[data-draft]", (field: Field) => {
@@ -31,10 +32,13 @@ let writeAgain = nothing;
 
 /**
  * What was in a form has arrived, and is no draft any more. What they have written behind it meanwhile is what they begin
- * next: it stays in the field, without the words that were sent. Where they have changed something else, all of it stays.
+ * next: it stays in the field, without the words that were sent. In a field that came with a text they have gone on
+ * changing that text, and all of it stays. Where they have changed something else, all of it stays, too.
  * If the form took back what was sent before it, those words stand in their field again.
  */
 export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
+  // What they have ticked in its menu since is put back when the screen shows what has arrived (menus.browser.ts).
+  if (keepTicks(form, sent)) return;
   if (form.matches(AGAIN)) again(form, sent);
   if (form.closest(".toast")) writeAgain();
   writeAgain = nothing;
@@ -55,10 +59,22 @@ export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
 /**
  * The words that stand in a text behind those that were sent. What it returns puts them into the field alone, with the
  * caret where it was among them. Undefined where the text does not begin with what was sent.
+ *
+ * A field that came with a text (a description, a title, one's own comment) is for changing that text, and what stands
+ * behind the words that were sent is no new one: what it returns puts all of it back, as a change of what has arrived.
  */
 function wroteOn(field: Field, sent: URLSearchParams): (() => void) | undefined {
   const arrived = sent.get(field.name);
-  if (!(field instanceof HTMLTextAreaElement) || !arrived || !field.value.startsWith(arrived)) return undefined;
+  if (!(field instanceof HTMLTextAreaElement) || arrived === null) return undefined;
+  if (field.defaultValue) {
+    const { value, selectionStart, selectionEnd } = field;
+    return () => {
+      field.value = value;
+      field.setSelectionRange(selectionStart, selectionEnd);
+      keepDraft(field, arrived);
+    };
+  }
+  if (!arrived || !field.value.startsWith(arrived)) return undefined;
   const words = field.value.slice(arrived.length).trimStart();
   const gone = field.value.length - words.length;
   const [from, to] = [field.selectionStart, field.selectionEnd].map((at) => Math.max(0, at - gone));

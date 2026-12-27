@@ -1,7 +1,7 @@
 /** What the forms on the page of an issue do. */
 import { issueCommentBody, issueUpdateSchema } from "@rolltop/shared";
 import { Hono } from "hono";
-import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
+import { fromForm, once, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
@@ -115,7 +115,7 @@ function written(text = ""): string {
 }
 
 /** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */
-issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
+issueForms.post(`${KEY}/comments`, passkeyed, fromForm, once, async (c) => {
   const { work, viewer } = c.var;
   const issue = await itsIssue(c);
   const f = await formFields(c);

@@ -2,6 +2,7 @@
 import type { Part } from "../../core/merge.ts";
 import { all, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import type { Clash } from "./editor.browser.ts";
 import { type Choice, chosenLines, hasWords } from "./sides.ts";
 import { EDIT_WORDS } from "./words.ts";
 
@@ -16,13 +17,21 @@ export interface Torn {
   path?: string;
 }
 
-/** Draws all of those places, below what there is to say. `take` gets the texts with what was chosen. */
+/** What the two sides are called: the reader's, and that of the version that was saved meanwhile. */
+type Names = readonly [mine: string, theirs: string];
+
+/**
+ * Draws all of those places, below what there is to say: who has saved the version that stands against the reader's
+ * text. `take` gets the texts with what was chosen.
+ */
 export function drawSides(
   texts: readonly Torn[],
-  says: string,
-  by: string,
+  { conflicts = 1, current_version: version, by, yours }: Clash,
   take: (texts: string[]) => void,
 ): HTMLElement {
+  // Nobody is set against their own name: what they saved elsewhere is that version, and this is this tab.
+  const says = yours ? t.ownClash(conflicts, version) : t.clash(conflicts, version, by);
+  const names: Names = yours ? [t.here, t.versionThere(version)] : [t.mine, t.theirs(by)];
   const chosen = new Map<Part, Choice>();
   const places = texts.flatMap(({ parts, path }) => {
     const all = parts.flatMap((part, i) => {
@@ -31,7 +40,7 @@ export function drawSides(
       chosen.set(part, "both");
       const before = parts[i - 1];
       const near = Array.isArray(before) ? before.filter((line) => line.trim()).slice(-NEAR) : [];
-      return [drawPlace(part, near, by, (choice) => chosen.set(part, choice))];
+      return [drawPlace(part, near, names, (choice) => chosen.set(part, choice))];
     });
     return path === undefined ? all : [make("h3", {}, path), ...all];
   });
@@ -45,7 +54,7 @@ export function drawSides(
 function drawPlace(
   { mine, theirs }: Exclude<Part, string[]>,
   near: readonly string[],
-  by: string,
+  words: Names,
   choose: (choice: Choice) => void,
 ): HTMLElement {
   const side = (which: Choice, name: string, lines: readonly string[]) => {
@@ -63,7 +72,6 @@ function drawPlace(
     made.dataset["choice"] = which;
     return made;
   };
-  const words = [t.mine, t.theirs(by)] as const;
   const choices = make(
     "div",
     { className: "seg", role: "group" },

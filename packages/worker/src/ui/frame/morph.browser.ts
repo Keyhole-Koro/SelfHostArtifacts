@@ -41,7 +41,19 @@ function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement):
 const isOurs = (element: Element, name: string) =>
   name === "aria-busy" || name === "tabindex" || (name === "open" && element instanceof HTMLDetailsElement);
 
+/** What a script of the frame has put into a form, of which the server knows nothing: it stays, behind the others. */
+const OURS = ":scope > [data-ours]";
+
 function children(from: Element, to: Element): void {
+  const ours = from instanceof HTMLFormElement ? [...from.querySelectorAll<HTMLElement>(OURS)] : [];
+  const had = ours.find((one) => one.contains(document.activeElement)) && (document.activeElement as HTMLElement);
+  for (const one of ours) one.remove();
+  siblings(from, to);
+  from.append(...ours);
+  if (had) had.focus({ preventScroll: true });
+}
+
+function siblings(from: Element, to: Element): void {
   const old = new Map<string, Element>();
   for (const child of from.children) {
     const key = keyOf(child);

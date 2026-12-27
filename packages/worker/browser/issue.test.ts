@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { BROWSER, comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
+import { BROWSER, comeBack, expect, hold, mayLog, open, PHONE } from "./browser.ts";
 import { centre, choose, follow, press, right, said } from "./project.ts";
 import { agent, changed, elsewhere, issue, type Person, person, reworded } from "./seed.ts";
 
@@ -304,6 +304,43 @@ describe("an issue", () => {
     await expect(labels).toHaveText("sails");
   });
 
+  it("has the labels, too, that are ticked while those of the same menu are on their way, but for those given up", async () => {
+    await issue("Paint the boat", { labels: ["outside", "paint", "sails"] });
+    const page = await see("Mend the sail");
+    const labels = fact(page, "Labels");
+    const tick = (name: string) => right(page).getByRole("checkbox", { name });
+    const beside = () => centre(page).getByRole("heading", { name: "Mend the sail" }).click();
+    await labels.click();
+    await tick("outside").check();
+    let goOn = await hold(page, /\/issues\/HAR-\d+$/);
+    await beside();
+    await expect(tick("outside")).toBeHidden();
+    await labels.click();
+    await tick("paint").check();
+    await beside();
+    await expect(tick("paint")).toBeHidden();
+    goOn();
+    await expect(labels).toHaveText("outside, paint");
+    await page.reload();
+    await expect(labels).toHaveText("outside, paint");
+
+    await labels.click();
+    await tick("paint").uncheck();
+    goOn = await hold(page, /\/issues\/HAR-\d+$/);
+    await beside();
+    await expect(tick("paint")).toBeHidden();
+    await labels.click();
+    await tick("sails").check();
+    await page.keyboard.press("Escape");
+    await expect(tick("sails")).toBeHidden();
+    goOn();
+    await expect(labels).toHaveText("outside");
+    await labels.click();
+    await expect(tick("sails"), "what was given up is not shown").not.toBeChecked();
+    await expect(tick("paint")).not.toBeChecked();
+    await expect(tick("outside")).toBeChecked();
+  });
+
   it("has the labels that are ticked when their menu closes, and those from before when one gives up", async () => {
     await issue("Paint the boat", { labels: ["outside", "paint"] });
     const page = await see("Mend the sail");
@@ -340,7 +377,7 @@ describe("an issue", () => {
     await labels.click();
     await tick("paint").check();
     await beside();
-    await expect(said(page)).toContainText("Not sent");
+    await expect(said(page)).toContainText("No answer from the site");
     await expect(tick("paint")).toBeVisible();
     await expect(tick("paint")).toBeChecked();
     await expect(labels).toHaveText("outside, sails");

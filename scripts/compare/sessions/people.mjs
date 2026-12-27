@@ -59,8 +59,11 @@ export default async function people(open) {
   await alex.signIn();
   await invited(alex);
   await invited(alex);
-  await alex.get("/settings/people");
-  await alex.post("/settings/invites/revoke", {});
+  const list = await alex.get("/settings/people");
+  await alex.post("/settings/invites/revoke", {}); // up to 1.0 one button cancelled all that nobody had used
+  // Since then each has its own. The first one is cancelled once more, when it is gone.
+  const each = [...list.text.matchAll(/action="(\/settings\/invites\/\w+\/revoke)"/g)].map(([, action]) => action);
+  for (const cancel of [...each, ...each.slice(0, 1)]) await alex.also(cancel, {});
   await alex.also("/settings/invites"); // where a link was shown that nobody can use any more
 
   // An account: its name, its passkeys, its browsers.

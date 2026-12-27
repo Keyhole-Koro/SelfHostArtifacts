@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { mayChangeQuery } from "../../access/access.ts";
-import { fromForm, passkeyed } from "../../accounts/session.ts";
+import { fromForm, once, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
 import type { Queries, SomeAnswers } from "../../core/sql.ts";
@@ -93,7 +93,7 @@ newPageScreens.get("/new", passkeyed, async (c) => {
   });
 });
 
-newPageScreens.post("/new", passkeyed, fromForm, async (c) => {
+newPageScreens.post("/new", passkeyed, fromForm, once, async (c) => {
   const fields = await formFields(c);
   const asked = {
     title: fields.one("title") ?? "",

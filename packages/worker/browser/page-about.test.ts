@@ -1,7 +1,7 @@
 /** What a person does with a page beside it: label it, move it, say who sees it, hand it to others. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
-import { DESK, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { DESK, expect, hold, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { beside, openBeside, openLine, textOf } from "./page.ts";
 import { follow, left, press, said, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
@@ -102,6 +102,60 @@ describe("what is known of a page", () => {
     await expect(labels).toHaveText("plants, summer");
   });
 
+  it("has the labels, too, that are ticked while those of the same menu are still on their way", async () => {
+    await published("Field", "Peas.", { labels: ["plants", "beds", "summer"] });
+    const garden = await published("Garden", "Beans.", { labels: ["summer"] });
+    const page = await open(garden, mika);
+    await openBeside(page, "Details");
+    const labels = beside(page).getByLabel(/^Labels/);
+    const tick = (name: string) => page.getByRole("checkbox", { name });
+    // A press beside the menu only closes it. (A page tells of a press in it no more than twice a second.)
+    const besideIt = () => page.getByRole("banner").click({ position: { x: 4, y: 4 } });
+    await labels.click();
+    await tick("plants").check();
+    let goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await expect(tick("plants")).toBeHidden();
+    // On a slow line there is time to open it again, and to go on.
+    await labels.click();
+    await tick("beds").check();
+    await tick("summer").uncheck();
+    await besideIt();
+    await expect(tick("beds")).toBeHidden();
+    goOn();
+    await expect(labels).toHaveText("beds, plants");
+    await page.reload();
+    await expect(labels).toHaveText("beds, plants");
+
+    // The answer may come while the menu is open again: what is ticked there stays, and counts when the menu closes.
+    await labels.click();
+    await tick("plants").uncheck();
+    goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await labels.click();
+    await tick("summer").check();
+    goOn();
+    await expect(labels).toHaveText("beds");
+    await expect(tick("summer")).toBeChecked();
+    await expect(tick("beds")).toBeChecked();
+    await expect(tick("plants")).not.toBeChecked();
+    await besideIt();
+    await expect(labels).toHaveText("beds, summer");
+
+    // The button, pressed while the form is on its way, sends what is ticked by then after it.
+    await labels.click();
+    await tick("beds").uncheck();
+    goOn = await hold(page, /\/labels$/);
+    await besideIt();
+    await labels.click();
+    await tick("plants").check();
+    await press(beside(page), "Save");
+    goOn();
+    await expect(labels).toHaveText("plants, summer");
+    await page.reload();
+    await expect(labels).toHaveText("plants, summer");
+  });
+
   it("puts a page under another, back again, and into another project", async () => {
     await published("Guide", "Start here.", { project: "Harbor" });
     await published("Hulls", "Three of them.", { project: "Shipyard" });
@@ -137,6 +191,34 @@ describe("what is known of a page", () => {
 
     const low = await open(boat, mika, { viewport: { width: 1440, height: 420 } });
     await expect((await openLine(low, "Move")).locator("summary").first()).toBeInViewport({ ratio: 1 });
+  });
+
+  it("brings the field for a new project in sight in one calm movement, for whoever has not asked for none", async () => {
+    await published("Guide", "Start here.", { project: "Quay" });
+    const boat = await published("Boat", "Red.", { project: "Quay" });
+    const page = await open(boat, mika, { viewport: { width: 1440, height: 600 }, reducedMotion: "no-preference" });
+    const move = await openLine(page, "Move");
+    const opens = move.locator("summary", { hasText: "To a new project" });
+    await opens.evaluate((line) => {
+      line.scrollIntoView({ block: "end", behavior: "instant" });
+      const tops = () => {
+        const all: number[] = [];
+        for (let around = line.parentElement; around; around = around.parentElement) all.push(around.scrollTop);
+        return all.join();
+      };
+      // When the browser tells that it has opened, which is a moment after the press.
+      line.parentElement?.addEventListener("toggle", () => Object.assign(window, { topsThen: tops() }));
+      Object.assign(window, { tops });
+    });
+    await opens.click();
+    const last = move.getByRole("button", { name: "Move to that project" }).last();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const [then, now] = await page.evaluate(async () => {
+      const { tops, topsThen } = window as unknown as { tops: () => string; topsThen: string };
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return [topsThen, tops()];
+    });
+    expect(then, "it is on its way there, not there at once").not.toBe(now);
   });
 
   it("opens the field for a new project in sight, with the keys in it", async () => {

@@ -51,4 +51,8 @@ export const besideAddress = ({ screen }: Pick<PageShown, "screen">, word?: Tab 
 export const draftName = ({ userId }: Pick<Screen["viewer"], "userId">, page: string): string =>
   `write:${userId}:${page}`;
 
+/** And what they have filled in where they read it, when it could not be saved (../script/filling.browser.ts). */
+export const fillName = ({ userId }: Pick<Screen["viewer"], "userId">, page: string): string =>
+  `fill:${userId}:${page}`;
+
 export const isRestricted = ({ path }: Pick<PageShown, "path">): boolean => path.some(({ restriction }) => restriction);

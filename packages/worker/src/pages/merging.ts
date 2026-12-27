@@ -10,17 +10,18 @@ import { filledInto } from "../render/doc/fields.ts";
 import { readText, readToChange } from "./blobs.ts";
 import type { Save } from "./editing.ts";
 import { conflict } from "./publish.ts";
-import { getVersion, savedBy, type VersionRow } from "./store.ts";
+import { getVersion, savedByWhom, type VersionRow } from "./store.ts";
 
 /** Merges a text into the one of the current version, or refuses, with the marks where both changed the same lines. */
 export async function mergeMarkdown(work: Work, version: VersionRow, save: Save, written: string): Promise<string> {
-  const by = await savedBy(work.db, version.artifact_id, version.version);
+  const whose = await savedByWhom(work, version);
+  const { by } = whose;
   const base = save.merge ? await getVersion(work.db, version.artifact_id, save.base_version) : undefined;
   const was = base?.entry.endsWith(".md") ? base.files[base.entry] : undefined;
   const both = await mergeText(work, was, written, version.files[version.entry]!, `v${version.version} by ${by}`);
   if (both?.conflicts === 0) return both.text;
   const { text: merged, conflicts, parts } = both ?? {};
-  throw conflict(work, version.version, { by, ...(both && { merged, conflicts, parts }) });
+  throw conflict(work, version.version, { ...whose, ...(both && { merged, conflicts, parts }) });
 }
 
 /**
@@ -38,8 +39,11 @@ export async function mergeFilled(work: Work, version: VersionRow, save: Save, w
   const filled = before === undefined || now === undefined ? undefined : filledInto(before, written, now);
   if (!filled) return mergeMarkdown(work, version, save, written);
   if (filled.clashes.length === 0) return filled.text;
-  const by = await savedBy(work.db, version.artifact_id, version.version);
-  throw conflict(work, version.version, { by, markdown: now, fields: filled.clashes });
+  throw conflict(work, version.version, {
+    ...(await savedByWhom(work, version)),
+    markdown: now,
+    fields: filled.clashes,
+  });
 }
 
 /** The same for each of an HTML page's changed files. Of those that cannot be put together it tells the `parts`. */
@@ -49,25 +53,26 @@ export async function mergeFiles(
   save: Save,
   written: Record<string, string>,
 ): Promise<Record<string, string>> {
-  const by = await savedBy(work.db, version.artifact_id, version.version);
+  const whose = await savedByWhom(work, version);
+  const { by } = whose;
   const versions = new Map<number, VersionRow | undefined>([[version.version, version]]);
   const versionAt = async (number: number) => {
     if (!versions.has(number)) versions.set(number, await getVersion(work.db, version.artifact_id, number));
     return versions.get(number);
   };
-  if (!save.merge || !(await versionAt(save.base_version))) throw conflict(work, version.version, { by });
+  if (!save.merge || !(await versionAt(save.base_version))) throw conflict(work, version.version, whose);
   const merged_files: Record<string, string> = {};
   const parts: Record<string, Part[]> = {};
   let conflicts = 0;
   for (const [path, text] of Object.entries(written)) {
     const was = (await versionAt(save.file_bases?.[path] ?? save.base_version))?.files[path];
     const both = await mergeText(work, was, text, version.files[path]!, `v${version.version} by ${by}`);
-    if (!both) throw conflict(work, version.version, { by });
+    if (!both) throw conflict(work, version.version, whose);
     merged_files[path] = both.text;
     conflicts += both.conflicts;
     if (both.conflicts) parts[path] = both.parts;
   }
-  if (conflicts > 0) throw conflict(work, version.version, { by, merged_files, conflicts, parts });
+  if (conflicts > 0) throw conflict(work, version.version, { ...whose, merged_files, conflicts, parts });
   return merged_files;
 }
 

@@ -153,7 +153,7 @@ describe("what one writes on the screen of a project", () => {
     await answer(page).fill("Hemp");
     await page.context().setOffline(true);
     await press(page, "Answer");
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    await expect(said(page)).toHaveText("No answer from the site: this may not have arrived.Try again");
     await expect(answer(page)).toHaveValue("Hemp");
     await page.context().setOffline(false);
     const sent = answered(page, /\/comments$/);

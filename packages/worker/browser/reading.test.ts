@@ -4,7 +4,7 @@ import type { Page } from "playwright";
 import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, PHONE, paper } from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";
 import { said } from "./project.ts";
-import { type Person, person, published, shared } from "./seed.ts";
+import { issue, type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -175,6 +175,25 @@ describe("reading a page", () => {
     await expect(page.getByRole("region")).toHaveCount(0);
   });
 
+  it("opens another screen of the site, which no frame can show, in a tab, and keeps the page", async () => {
+    const key = await issue("Mend the pier");
+    const words = `The [pier](/issues/${key}) and the [harbour](/p/Harbor).`;
+    const html = `<!doctype html><a href="/issues/${key}">pier</a>`;
+    const plan = await published("Harbor plan", words, { project: "Harbor" });
+    for (const [address, title, name, leadsTo] of [
+      [plan, "Harbor plan", "pier", `/issues/${key}`],
+      [plan, "Harbor plan", "harbour", "/p/Harbor"],
+      [await published("Harbor map", html), "Harbor map", "pier", `/issues/${key}`],
+    ] as const) {
+      const page = await open(address, mika);
+      const link = inside(page, title).getByRole("link", { name, exact: true });
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+      await expect(tab).toHaveURL(leadsTo);
+      await expect(tab.getByRole("main")).toBeVisible();
+      await expect(link).toBeVisible();
+    }
+  });
+
   const exceptInWebKit = { skip: BROWSER === "webkit" }; // which drags the link itself, whatever is selected
   it("lets the person drag words that they have selected, also those of a link", exceptInWebKit, async () => {
     const link = `<a href="${await published("Boat", "Red.")}">North harbour</a>`;
@@ -310,7 +329,7 @@ describe("reading a page", () => {
     await expect(page.getByRole("insertion")).toHaveText("Sail on Tuesday.");
   });
 
-  it("compares two others as soon as one of them is chosen, and again the first two on the way back", async () => {
+  it("compares two others as soon as one of them is chosen, which is no step of the way back", async () => {
     const plan = await published("Plan", "Sail on Monday.");
     await published("Plan", "Sail on Tuesday.", { over: plan, base_version: 1 });
     await published("Plan", "Sail on Friday.", { over: plan, base_version: 2 });
@@ -318,16 +337,15 @@ describe("reading a page", () => {
     const from = page.getByRole("combobox", { name: "Before" });
     await expect(page.getByRole("deletion")).toHaveText("Sail on Tuesday.");
     await page.evaluate(() => document.body.append("the same document"));
+    const steps = await page.evaluate(() => history.length);
     await from.selectOption("Version 1");
     await expect(page.getByRole("deletion")).toHaveText("Sail on Monday.");
     await expect(page).toHaveURL(/diff\?from=1&to=3$/);
     // Escape closes something, or does nothing: it is no search, whose words it takes away.
     await from.press("Escape");
     await expect(from).toHaveValue("1");
-    await page.goBack();
-    await expect(page.getByRole("deletion")).toHaveText("Sail on Tuesday.");
-    await expect(from).toHaveValue("2");
     await expect(page.getByText("the same document")).toBeAttached();
+    expect(await page.evaluate(() => history.length)).toBe(steps);
     await page.getByRole("link", { name: "Plan" }).first().click();
     await expect(inside(page, "Plan").getByText("Sail on Friday.")).toBeVisible();
   });

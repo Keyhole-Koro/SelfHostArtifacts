@@ -58,7 +58,9 @@ describe("what is written in an issue", () => {
     await expect(comment(page)).toHaveValue("It begins with the sea");
     await page.context().setOffline(true);
     await send(page);
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    // The words stay where they were written, with a way to try again.
+    await expect(said(page)).toHaveText("No answer from the site: this may not have arrived.Try again");
+    await expect(page.locator(".toast")).toHaveCount(0);
     await page.context().setOffline(false);
     await page.context().clearCookies();
     await send(page);
@@ -167,6 +169,50 @@ describe("what is written in an issue", () => {
     await expect(reply).toBeHidden();
   });
 
+  it("stays whole when it is a description that was written on in while its save was on its way", async () => {
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    const goOn = await hold(page, new RegExp(`/issues/${key}$`));
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type(" At noon.");
+    goOn();
+    await expect(paragraph(page, "Sail on Tuesday.")).toBeVisible();
+    // What is left is a change of what the site has now, and not the end of a sentence alone.
+    const kept = await page.evaluate((name) => localStorage.getItem(name), `issues:draft:body:${key}`);
+    expect(JSON.parse(kept!)).toEqual({ text: "Sail on Tuesday. At noon.", base: "Sail on Tuesday." });
+    await follow(page, "Go on editing");
+    await expect(description(page)).toHaveValue("Sail on Tuesday. At noon.");
+    await save(page);
+    await expect(paragraph(page, "Sail on Tuesday. At noon.")).toBeVisible();
+    await expect(description(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Go on editing" })).toHaveCount(0);
+  });
+
+  it("stays whole when it is one’s own comment that was written on in while its save was on its way", async () => {
+    const page = await see("Name the ferry");
+    await comment(page).fill("What about Lantern?");
+    await send(page);
+    const mine = page.getByRole("article").filter({ hasText: "What about Lantern?" }).first();
+    const field = mine.getByRole("textbox", { name: "Comment" });
+    const edit = async () => {
+      await mine.getByLabel("What can be done with the comment of You").click();
+      await follow(mine, "Edit");
+      await expect(field).toBeFocused();
+    };
+    await edit();
+    await page.keyboard.type(" Or Anchor.");
+    const goOn = await hold(page, /\/comments\/[^/]+$/);
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type(" Or Buoy.");
+    goOn();
+    await expect(mine.getByRole("paragraph")).toHaveText("What about Lantern? Or Anchor.");
+    await edit();
+    await expect(field).toHaveValue("What about Lantern? Or Anchor. Or Buoy.");
+    await press(mine, "Save");
+    await expect(mine.getByRole("paragraph")).toHaveText("What about Lantern? Or Anchor. Or Buoy.");
+  });
+
   it("stays where it is when the site does not take it, which says why for some seconds", async () => {
     mayLog(/40\d|502/);
     const page = await open("about:blank", mika);
@@ -194,7 +240,7 @@ describe("what is written in an issue", () => {
     await comment(page).fill("It begins with the **sea**.");
     await page.context().setOffline(true);
     await look.click();
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    await expect(said(page)).toHaveText("No answer from the site. Check your connection.");
     await expect(comment(page)).toBeVisible();
     await page.context().setOffline(false);
     await look.click();
@@ -338,8 +384,25 @@ describe("a picture in an issue", () => {
     await expect(said(page)).not.toHaveText(/list\.txt/);
     await page.context().setOffline(true);
     await comment(page).drop({ files: picture("map.png") });
-    await expect(said(page)).toHaveText("Not sent. Check your connection.");
+    await expect(said(page)).toHaveText("No answer from the site. Check your connection.");
     await expect(comment(page)).toHaveValue(before);
+  });
+
+  it("is refused at once and by its name when it is too large, and nothing of it is sent", async () => {
+    const page = await see("Take a photo of the quay");
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/issues/files")) sent.push(request.url());
+    });
+    await comment(page).fill("Look:");
+    await comment(page).evaluate((area) => {
+      const files = new DataTransfer();
+      files.items.add(new File([new Uint8Array(15 * 1024 * 1024 + 1)], "quay-photo.png", { type: "image/png" }));
+      area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }));
+    });
+    await expect(said(page)).toHaveText("“quay-photo.png” is too large. A picture has at most 15 MB.");
+    await expect(comment(page)).toHaveValue("Look:\n");
+    expect(sent).toEqual([]);
   });
 
   it("is not taken when it only comes along with text, as from a spreadsheet", async () => {

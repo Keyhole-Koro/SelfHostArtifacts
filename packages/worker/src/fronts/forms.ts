@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { fromForm, onlyOwner } from "../accounts/session.ts";
+import { fromForm, once, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -68,7 +68,7 @@ function textIn(fields: Fields, name: string, max: number): string {
 
 // --- Sentences for the next agent ---
 
-frontForms.post(`${FRONT}/wishes`, onlyOwner, fromForm, async (c) => {
+frontForms.post(`${FRONT}/wishes`, onlyOwner, fromForm, once, async (c) => {
   const { work } = c.var;
   const fields = await formFields(c);
   const { project } = await needFront(work, c.req.param("project"));

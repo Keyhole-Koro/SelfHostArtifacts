@@ -1,8 +1,8 @@
 /** Settings: the people and computers of the site, what a project is, and one's own account. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { expect, inside, mayLog, open, PHONE } from "./browser.ts";
+import { comeBack, expect, inside, mayLog, open, PHONE } from "./browser.ts";
 import { textOf } from "./page.ts";
 import { right } from "./project.ts";
 import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
@@ -11,6 +11,8 @@ let mika: Person;
 beforeAll(async () => {
   mika = await person("Mika", "root");
 });
+
+afterEach(() => mock.timers.reset());
 
 const line = (page: Page, about: string | RegExp) => page.getByRole("listitem").filter({ hasText: about });
 /** The line at the lower edge that says what was done. */
@@ -60,11 +62,19 @@ describe("the settings of the site", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();
     await page.getByRole("link", { name: "Back to the people" }).click();
-    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await expect(line(page, "Invite link")).toContainText("Not used yet");
+    // A second one is cancelled alone, by the button in its line: the first one still works.
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await expect(line(page, "Invite link")).toHaveCount(2);
+    await line(page, "Invite link").last().locator("summary").click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(said(page)).toHaveText("The link does not work any more");
+    await expect(line(page, "Invite link")).toHaveCount(1);
     const robin = await open(new URL(link!).pathname);
     await expect(robin.getByRole("textbox", { name: "Your name" })).toBeVisible();
     await sure(page, "Cancel", "");
-    await expect(line(page, "1 invite link")).toHaveCount(0);
+    await expect(line(page, "Invite link")).toHaveCount(0);
   });
 
   it("show a new invite link again when its screen is loaded anew, or come back to", async () => {
@@ -76,7 +86,7 @@ describe("the settings of the site", () => {
     await page.reload();
     await expect(shown).toHaveText(link!);
     await page.goBack();
-    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    await expect(line(page, "Invite link")).toContainText("Not used yet");
     await page.goForward();
     await expect(shown).toHaveText(link!);
     // Another browser of the owner has the address, and not the link.
@@ -86,7 +96,7 @@ describe("the settings of the site", () => {
     // When it is cancelled, its screen says so, and makes the next one.
     await page.getByRole("link", { name: "Back to the people" }).click();
     await sure(page, "Cancel", "");
-    await expect(said(page)).toHaveText("The links do not work any more");
+    await expect(said(page)).toHaveText("The link does not work any more");
     await page.goBack();
     await expect(page.getByText(/^This link cannot be shown any more/)).toBeVisible();
     await page.getByRole("button", { name: "Create an invite link" }).click();
@@ -288,6 +298,28 @@ describe("one's own account", () => {
     await expect(code).toBeVisible();
     await page.getByRole("link", { name: "Back to the account" }).click();
     await expect(page.getByRole("button", { name: "Show the QR code" })).toBeVisible();
+  });
+
+  it("says by itself that the code for a phone is over: once a phone has read it, and when its time is up", async () => {
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    const code = page.getByRole("img", { name: "QR code with a link that signs in once" });
+    const over = page.getByRole("heading", { name: "This code does not work any more" });
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText(/\/auth\/link\//).textContent();
+    const phone = await open(new URL(link!).pathname, undefined, PHONE);
+    await expect(phone.getByRole("heading", { name: "Passkeys" })).toBeVisible();
+    await comeBack(page); // the person looks up from the phone
+    await expect(over).toBeVisible();
+    await expect(code).toHaveCount(0);
+
+    await page.clock.install(); // before the screen is there that asks twice a minute
+    await page.getByRole("button", { name: "Show a new QR code" }).click();
+    await expect(code).toBeVisible();
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 121_000 }); // for the site, which runs in this process
+    await page.clock.fastForward(31_000);
+    await expect(over).toBeVisible();
+    await expect(page).toHaveURL(/\/account\/phone-link\//);
   });
 
   it("changes the name, and signs other browsers out", async () => {

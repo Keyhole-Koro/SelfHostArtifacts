@@ -5,7 +5,7 @@ import { comeBack, DESK, expect, hold, inside, kept, mayLog, open, PHONE, TABLET
 import { problems } from "./checks.ts";
 import { strip, textOf } from "./page.ts";
 import { said } from "./project.ts";
-import { type Person, person, published, stored } from "./seed.ts";
+import { elsewhere, type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -602,9 +602,13 @@ describe("what somebody has written and not saved", () => {
 
 describe("a page that was just begun", () => {
   /** Begins it from the list of the project's pages, as far as its editor. */
-  async function beginPage(called: string): Promise<Page> {
+  async function beginPage(called: string, withClock = false): Promise<Page> {
     await published("Guide", "Start here.\n", { project: "Harbor" });
-    const page = await open("/new?project=Harbor", mika);
+    const page = await open(withClock ? "about:blank" : "/new?project=Harbor", mika);
+    if (withClock) {
+      await page.clock.install();
+      await page.goto("/new?project=Harbor");
+    }
     await page.getByLabel("Title").fill(called);
     await page.keyboard.press("Enter");
     await expect(textOf(page)).toBeVisible();
@@ -647,6 +651,60 @@ describe("a page that was just begun", () => {
     await said(page).getByRole("button", { name: "Move it to the trash" }).click();
     await expect(said(page)).toContainText("“Later” was never saved: it is in the trash.");
     await expect(list(page)).not.toContainText("Later");
+  });
+
+  /** Time passes, for the site, which runs in this process, and for the window. */
+  async function later(page: Page, ms = 2 * 3_600_000): Promise<void> {
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + ms });
+    await page.clock.fastForward(ms);
+  }
+
+  it("is a page like any other for whoever comes back to it hours later in the same window: Cancel leaves it", async () => {
+    const page = await beginPage("Specs", true);
+    const specs = new URL(page.url()).pathname.replace(/\/edit$/, "");
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(said(page)).toContainText("“Specs” stays as it was begun.");
+    await later(page);
+    await list(page).getByRole("link", { name: "Specs" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Edit" }).click();
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(specs);
+    await expect(inside(page, "Specs").getByRole("heading", { name: "Specs" })).toBeVisible();
+    await expect(page.getByText("was never saved: it is in the trash")).toHaveCount(0);
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(list(page)).toContainText("Specs");
+  });
+
+  it("is one for whoever comes back hours later to what they wrote in it, too: Cancel drops only that", async () => {
+    const page = await beginPage("Specs", true);
+    const specs = new URL(page.url()).pathname.replace(/\/edit$/, "");
+    await page.keyboard.type("Bread.");
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(said(page)).toContainText("What you wrote in “Specs” is kept on this device.");
+    await later(page);
+    await page.goto(`${specs}/edit`);
+    await expect(textOf(page)).toHaveText("SpecsBread.");
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(specs);
+    await expect(said(page)).toContainText("Dropped");
+    await expect(page.getByText("was never saved: it is in the trash")).toHaveCount(0);
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(list(page)).toContainText("Specs");
+  });
+
+  it("is still known as begun when its editor is loaded anew, however long one has been in it", async () => {
+    const page = await beginPage("Nets");
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 300_000 }); // the site does not say so any more
+    // What the window knows of it is from the minutes before, too. (Its clock would jump once more when it loads.)
+    await page.evaluate(() => {
+      for (const [name, value] of Object.entries(sessionStorage))
+        if (name.startsWith("begun:")) sessionStorage.setItem(name, JSON.stringify({ ...JSON.parse(value), until: 1 }));
+    });
+    await page.reload();
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(said(page)).toContainText("“Nets” was never saved: it is in the trash.");
   });
 
   it("is a page like any other once it is saved", async () => {
@@ -712,6 +770,73 @@ describe("writing together with others", () => {
     await expect(inside(his, "Plan").getByText("Sail on Monday. At noon.")).toBeVisible();
     expect(await stored(plan)).toBe("Sail on Monday. At noon.\n\n- bread and fish\n- bread and salt\n");
   });
+});
+
+describe("the same person in two tabs, or on two devices,", () => {
+  it("is told of their own save as soon as they look at the other one again, and is not set against their own name", async () => {
+    mayLog(/409/);
+    const plan = await published("Plan", "Sail on Monday.\n");
+    const [here, there] = [await edit(plan), await edit(plan, await elsewhere(mika))];
+    await writeBehind(there, "Sail on Monday.", " At noon.");
+    await save(there);
+    await expect(there).toHaveURL(plan);
+    await comeBack(here);
+    // At once, and not with the next time that the editor asks by itself.
+    const newer = "Version 2 was saved meanwhile. Your changes are put into it when you save.";
+    await expect(strip(here)).toHaveText(newer, { timeout: 3000 });
+    await writeBehind(here, "Sail on Monday.", " At night.");
+    await save(here);
+    const sides = here.locator(".sides");
+    await expect(sides.locator("p").first()).toHaveText(
+      "You changed the same place in version 2, in another tab or on another device. Choose what stays.",
+    );
+    await expect(sides.getByRole("button")).toHaveText(["This tab", "Version 2", "Both", "Go on with this"]);
+    await expect(sides.locator(".side small")).toHaveText(["This tab", "Version 2"]);
+    await expect(sides).not.toContainText("Mika");
+    await sides.getByRole("button", { name: "This tab" }).click();
+    await sides.getByRole("button", { name: "Go on with this" }).click();
+    await expect(textOf(here)).toHaveText("Sail on Monday. At night.");
+  });
+});
+
+describe("what is written after the press, when others have changed the same", () => {
+  /** She saves with the keys on a slow line, and writes on. Somebody else has changed the same line meanwhile. */
+  async function writeOn(markdown: boolean): Promise<{ page: Page; plan: string }> {
+    mayLog(/409/);
+    const plan = await published("Plan", "Sail on Monday.\n\n- bread\n");
+    const page = await edit(plan);
+    await published("Plan", "Sail on Monday. At noon.\n\n- bread\n", { over: plan, base_version: 1 });
+    if (markdown) {
+      await toggle(page).click();
+      await field(page).evaluate((one: HTMLTextAreaElement) => one.setSelectionRange(15, 15));
+      await page.keyboard.type(" At night.");
+    } else await writeBehind(page, "Sail on Monday.", " At night.");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" By the moon.");
+    goOn();
+    return { page, plan };
+  }
+
+  for (const [where, markdown] of [
+    ["the text", false],
+    ["its Markdown", true],
+  ] as const)
+    it(`is in the sides to choose from, and in what one goes on with, in ${where}`, async () => {
+      const { page, plan } = await writeOn(markdown);
+      const sides = page.locator(".sides");
+      await expect(sides.getByText("Sail on Monday. At night. By the moon.")).toBeVisible();
+      await expect(sides.getByText("Sail on Monday. At noon.")).toBeVisible();
+      await sides.getByRole("button", { name: "Yours" }).click();
+      await sides.getByRole("button", { name: "Go on with this" }).click();
+      if (markdown) await expect(field(page)).toHaveValue("Sail on Monday. At night. By the moon.\n\n- bread\n");
+      else await expect(textOf(page)).toHaveText("Sail on Monday. At night. By the moon.bread");
+      await expect.poll(() => kept(page)).toContain("By the moon.");
+      await save(page);
+      await expect(page).toHaveURL(plan);
+      expect(await stored(plan)).toBe("Sail on Monday. At night. By the moon.\n\n- bread\n");
+    });
 });
 
 describe("writing by finger", () => {

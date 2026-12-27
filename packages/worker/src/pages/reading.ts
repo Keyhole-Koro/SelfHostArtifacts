@@ -115,6 +115,11 @@ export interface PageDetails {
   tree: TreeRow[];
   /** For the owner, when the page has instructions for agents: whether these get them. */
   design: DesignPage | undefined;
+  /**
+   * For the owner: how many of the pages that it links to stay closed to whoever reads it by its public link. Those that
+   * were published together with it are none of them: the link opens their files too.
+   */
+  closedToLink: number;
   /** For the owner: the address of its public link, if there is one, */
   link: string | undefined;
   /** and whether that opens it to anybody signed in who does not see it here. */
@@ -138,11 +143,15 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
       forWhoChanges(labelsQuery(work, project)),
       forWhoChanges(treeQuery(actor, project)),
       forWhoChanges(sql<{ access: string }>`select access from spaces where name = ${project}`),
+      may.own
+        ? sql<{ n: number }>`select count(*) as n from links l join artifacts a on a.id = l.to_id
+            where l.from_id = ${id} and a.deleted_at is null and (a.set_id is null or a.set_id is not ${page.set_id})`
+        : NOTHING,
     ]),
     isOwner(actor) && labels.includes(DESIGN_LABEL) ? designPages(db, { project }) : [],
     may.own && shareActive(page) ? shareKey(secret, id, page.share_nonce) : undefined,
   ]);
-  const [issues, linkedFrom, linksTo, watched, letIn, people, inUse, tree, [space]] = answers;
+  const [issues, linkedFrom, linksTo, watched, letIn, people, inUse, tree, [space], [closed]] = answers;
   const watches = new Set(watched.map(({ target }) => target));
   const taken = [...labels, HOME_LABEL, DESIGN_LABEL];
   return {
@@ -155,6 +164,7 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
     labels: inUse.map(({ label }) => label).filter((label) => !taken.includes(label)),
     tree,
     design: design.find((page) => page.id === id),
+    closedToLink: closed?.n ?? 0,
     link: key && work.config.origin + sharePath(id, key),
     isKept: space?.access === "members" || path.some(({ restriction }) => restriction === "view"),
   };

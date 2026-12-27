@@ -15,12 +15,12 @@ import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { type Answer, isSignedOut, post, reach } from "../../ui/reach.browser.ts";
+import { type Answer, isSignedOut, post, reach, signInAt } from "../../ui/reach.browser.ts";
 import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
 import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
 import { type Line, Strip } from "../script/strip.browser.ts";
-import { type Begun, begunAt, forgetBegun, sayGone, sayStays, takeAway } from "./begun.browser.ts";
+import { type Begun, begunAt, forgetBegun, sayGone, sayStays, stillBegun, takeAway } from "./begun.browser.ts";
 import { type Draft, draftAt, dropDraft, keepDraft, tellDrafts } from "./drafts.browser.ts";
 import { EDIT_WORDS } from "./words.ts";
 
@@ -37,6 +37,8 @@ const BEAT = 20;
 
 /** Another save has landed in the same instant. The site puts both together when it is asked again, so often at most. */
 const RACES = 2;
+/** So long after the last key the writing rests. */
+const REST = 400;
 
 /** What there is to say, the most important first: how saving goes, what one has to choose, … and what one could do. */
 const ABOUT = ["saving", "clash", "files", "kept", "newer", "others", "hint"] as const;
@@ -58,6 +60,8 @@ export interface Saved {
 export interface Clash {
   current_version: number;
   by: string;
+  /** The reader has saved that version themselves, in another tab or on another device. */
+  yours?: boolean;
   conflicts?: number;
   [more: string]: unknown;
 }
@@ -76,7 +80,9 @@ export interface Sheet<Body extends object = object> {
   save(about: object): Promise<Answer | undefined>;
   /** What was sent last is saved like this now. What has been written since stays, on top of that. */
   saved(now: Saved): void;
-  /** Lets them choose where others have changed the same, if it can. */
+  /** Whether something else stands in it by now than what was sent last. */
+  hasGoneOn(): boolean;
+  /** Lets them choose where others have changed the same, if it can. The answer is one to what stands in it. */
   clash(answer: Clash): boolean;
   /** Whether they have to choose first. Then they are led there. */
   isChoosing(): boolean;
@@ -108,6 +114,10 @@ export class Editor {
   #place: Place | undefined;
   #beating: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
+  /** They have pressed once more while a save was on its way: whether they go on writing here after that one, too. */
+  #next: boolean | undefined;
+  /** Something was written so many times. */
+  #changes = 0;
   /** What was written is saved or dropped, so nothing of it is kept when they leave. */
   #isDone = false;
   /** They have asked for the page as it was, which says what is said when they are there. */
@@ -150,7 +160,8 @@ export class Editor {
     // Before the frame's script takes it for a link like any other.
     document.addEventListener("click", (event) => this.#clicked(event), { signal, capture: true });
     document.addEventListener("keydown", (event) => this.#pressed(event), { signal });
-    document.addEventListener("visibilitychange", () => document.hidden && this.#keep(), { signal });
+    // Whoever looks at it again hears at once what was saved meanwhile, also by themselves in another tab.
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.#keep() : this.#beat()), { signal });
     addEventListener("pagehide", () => this.#left(), { signal });
     addEventListener("pageshow", (event) => event.persisted && this.#beat(), { signal });
   }
@@ -174,6 +185,7 @@ export class Editor {
   /** Something in the text or in the title is another one now. */
   changed(): void {
     this.#isDone = false;
+    this.#changes++;
     clearTimeout(this.#keeping);
     this.#keeping = setTimeout(() => this.#keep(), PAUSE);
     this.#tellNewer();
@@ -260,6 +272,7 @@ export class Editor {
 
   async #beat(): Promise<void> {
     clearTimeout(this.#beating);
+    if (this.#begun) stillBegun(this.#begun);
     const answer = await post(this.#presence, (token) => ({ headers: { "x-csrf": token } }));
     if (this.over.aborted) return;
     let every = BEAT;
@@ -297,9 +310,15 @@ export class Editor {
     void this.#save(false);
   }
 
-  /** `stays`: one goes on writing here. */
-  async #save(stays: boolean): Promise<void> {
-    if (this.#isSaving || this.#sheet.isChoosing()) return;
+  /** `stays`: one goes on writing here. `isOn`: it follows a save at once, and the line goes on saying so. */
+  async #save(stays: boolean, isOn = false): Promise<void> {
+    if (this.#isSaving) {
+      // A press that comes while a save is on its way is done after it, or the words written since would wait here
+      // under a line that says "Saved". The button, which leads back to the page, counts for more than the keys.
+      this.#next = this.#next === false ? false : stays;
+      return;
+    }
+    if (this.#sheet.isChoosing()) return;
     if (stays && !this.#draft) {
       this.say("saving", { words: t.nothingNew });
       return;
@@ -307,18 +326,43 @@ export class Editor {
     this.#isSaving = true;
     // The press is answered at once, where it leads to. The words come when it takes long.
     this.#saves.ariaBusy = "true";
-    this.say("saving");
-    const late = setTimeout(() => this.say("saving", { words: t.saving, isUrgent: true }), SHORT);
+    const saving = () => this.say("saving", { words: t.saving, isUrgent: true });
+    if (isOn) saving();
+    else this.say("saving");
+    const late = isOn ? undefined : setTimeout(saving, SHORT);
     const title = this.#newTitle;
-    const about = { base_version: this.#sheet.base, merge: true, ...(title !== undefined && { title }) };
-    let answer = await this.#sheet.save(about);
-    for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await this.#sheet.save(about);
+    let answer = await this.#send(title);
+    // Others have changed the same lines, and more was written here since the press. The sides to choose from would be
+    // those of the text as it went: whoever chose one would lose the rest. So the site is asked again, with all of it,
+    // once the writing rests.
+    while (answer?.status === 409 && clashIn(answer)?.by && this.#sheet.hasGoneOn() && !this.over.aborted) {
+      await this.#rested();
+      answer = await this.#send(title);
+    }
     clearTimeout(late);
     this.#isSaving = false;
     this.#saves.ariaBusy = null;
     this.say("saving");
     if (answer?.ok && !isSignedOut(answer)) this.#saved(JSON.parse(answer.text) as Saved, stays, title);
     else this.#refused(answer, stays);
+  }
+
+  /** Saves what stands in the sheet now. The version that it goes back to is another one after each try. */
+  async #send(title: string | undefined): Promise<Answer | undefined> {
+    const save = () =>
+      this.#sheet.save({ base_version: this.#sheet.base, merge: true, ...(title !== undefined && { title }) });
+    let answer = await save();
+    for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await save();
+    return answer;
+  }
+
+  /** Resolves when nothing was written for a moment. */
+  #rested(): Promise<void> {
+    return new Promise((done) => {
+      const wait = (before: number) =>
+        setTimeout(() => (this.#changes === before ? done() : wait(this.#changes)), REST);
+      wait(this.#changes);
+    });
   }
 
   /** `title` is the one that went to the site, if it was another one. */
@@ -341,15 +385,20 @@ export class Editor {
     this.#isDone = !isLeft;
     this.say("kept");
     this.#tellNewer();
+    const next = this.#next;
+    this.#next = undefined;
     if (isAway) this.#savedAway(now, isLeft);
-    else this.#savedHere(now, stays || isLeft);
+    // They have pressed again since, and there is more by now: that is saved as well, the way they pressed.
+    else if (next !== undefined && isLeft) void this.#save(next, true);
+    else this.#savedHere(now, isLeft || (stays && next !== false), isLeft);
   }
 
-  /** Nobody is led away from what they are still writing. */
-  #savedHere(now: Saved, stays: boolean): void {
+  /** Nobody is led away from what they are still writing, and nothing is called saved that waits here. */
+  #savedHere(now: Saved, stays: boolean, isLeft: boolean): void {
     this.#notePlace();
-    if (stays) this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
-    else goTo(now.to, "replace");
+    if (!stays) return void goTo(now.to, "replace");
+    const saved = (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now()));
+    this.say("saving", { words: isLeft ? t.sinceNot(saved) : saved });
   }
 
   /**
@@ -365,7 +414,8 @@ export class Editor {
   }
 
   #refused(answer: Answer | undefined, stays: boolean): void {
-    // It is kept as it is now, whatever comes of it.
+    // It is kept as it is now, whatever comes of it. What they pressed meanwhile was not meant for this.
+    this.#next = undefined;
     this.#keep();
     if (this.over.aborted) {
       this.#sheet.end();
@@ -380,9 +430,7 @@ export class Editor {
   #why(answer: Answer | undefined, stays: boolean): Line {
     if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#save(stays) } };
     if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang, answer.refused) };
-    const back = encodeURIComponent(location.pathname + location.search);
-    const does = () => location.assign(`/auth/login?next=${back}`);
-    return { words: t.signedOut, act: { says: t.signIn, does } };
+    return { words: t.signedOut, act: { says: t.signIn, does: () => location.assign(signInAt()) } };
   }
 
   #clash(answer: Answer): boolean {
@@ -441,6 +489,7 @@ export class Editor {
   #left(): void {
     this.#keep();
     clearTimeout(this.#beating);
+    if (this.#begun) stillBegun(this.#begun);
     void reach(this.#presence, {
       method: "delete",
       headers: { "x-csrf": find<HTMLInputElement>('[name="csrf"]', this.#form).value },

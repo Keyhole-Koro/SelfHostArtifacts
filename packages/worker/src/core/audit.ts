@@ -13,7 +13,8 @@ export type AuditAction =
   | `comment.${"create" | "delete"}`
   | `device.${"approve" | "deny" | "revoke"}`
   | `front.${"propose" | "accept" | "refuse" | "reopen" | "change"}`
-  | `invite.${"create" | "revoke_open"}`
+  // `revoke_open` is in logs from before 1.0, when all invites that nobody had used were cancelled at once.
+  | `invite.${"create" | "revoke" | "revoke_open"}`
   | `issue.${"tracker_create" | "import" | "decide" | "trash" | "restore" | "hook_ask" | "hook_create" | "hook_delete"}`
   | `passkey.${"add" | "remove"}`
   | `project.${"update" | "member" | "member.remove"}`
