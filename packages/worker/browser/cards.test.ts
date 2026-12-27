@@ -1294,6 +1294,36 @@ describe("a card that is open", () => {
     await expect(mark).toBeInViewport({ ratio: 1 });
   });
 
+  it("has in a second tab what is written in the first, and nothing any more once that is sent", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    const id = await say(boat, "Which red?", { quote: "red" });
+    const one = await open(`${boat}?thread=${id}`, mika);
+    const field = (page: Page) => card(page).getByRole("textbox");
+    await field(one).fill("Noon by the clock.");
+    const other = await one.context().newPage();
+    await other.goto(`${boat}?thread=${id}`);
+    await expect(field(other)).toHaveValue("Noon by the clock.");
+    // What one tab writes on, the other has too: a draft is one thing on the device.
+    await field(one).pressSequentially(" Or by the sun?");
+    await expect(field(other)).toHaveValue("Noon by the clock. Or by the sun?");
+    await field(one).press("ControlOrMeta+Enter");
+    await expect(card(one).getByRole("article")).toHaveCount(2);
+    await expect(field(other)).toHaveValue("");
+    await comeBack(other);
+    await expect(card(other).getByRole("article")).toHaveCount(2);
+    // So nothing is there to be sent a second time.
+    await field(other).press("ControlOrMeta+Enter");
+    await other.waitForTimeout(500);
+    await comeBack(one);
+    await expect(card(one).getByRole("article")).toHaveCount(2);
+    // The field in which somebody writes right now is theirs: what another tab writes does not come into it.
+    await field(other).fill("At dusk.");
+    await field(one).pressSequentially("At dawn");
+    await field(other).pressSequentially(" Or later.");
+    await expect(field(one)).toHaveValue("At dawn");
+    await expect(field(other)).toHaveValue("At dusk. Or later.");
+  });
+
   it("asks whoever began the thread to add to it, and not to reply to themselves", async () => {
     const boat = await published("Boat", "The boat is red. The buoy is green.");
     const page = await open(boat, mika);

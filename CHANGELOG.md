@@ -150,6 +150,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     field closes it, and the keys are at "Reply" again.
   - What you type while a comment is on its way is the next comment: when the first one has arrived, the field holds
     only what came after it. The same holds for every field that keeps what you write, such as a wish for a project.
+  - What you began to write is one thing on the device: with the same field open in two tabs, each shows what the
+    other writes, and is empty once it is sent there. The second tab kept the words that were sent, and Ctrl+Enter in
+    it sent them a second time.
   - A thread that somebody settles while you read it, or while you answer in it, stays where it stood, under the line
     "Settled meanwhile", until you come to the page the next time. So does a settled thread in which you have begun
     an answer. A card whose thread was settled says so, and shows the thread among the comments.

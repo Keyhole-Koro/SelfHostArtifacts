@@ -1516,6 +1516,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
   - 知らせ: 外枠 → 枠は `artifact:highlight {quotes: [{id, text, count, label}]}`、`artifact:focus {id}`、`artifact:card {id?, room?, below?, keys?}`。枠 → 外枠は `artifact:selection {text, first?, last?}`、`artifact:comment {id}`、`artifact:place {id, x?, y?, width?, height?, top?}`、`artifact:passage {text}`、`artifact:elsewhere`。頼むのは、枠の中がそのページのときだけ（`artifact:ready` に付くトークンで見分ける）。Markdown のページは本文を描き終えてからもう一度 `artifact:ready` を送るので、それまでは「箇所が無い」と言わない
 - 書けるのは、そのページを見られる人（パスキーのセッション）。解決にできるのは、持ち主、プロジェクトの editor、スレッドを始めた人。消せるのは持ち主と書いた人（スレッドの最初を消すと、スレッドごと消える）
 - ページの上の行に、開いているスレッドの数を出す
+- **書きかけは、この端末に 1 つ**（2026-12-27）。同じ欄（同じ `data-draft`）を 2 つのタブで開いているとき、片方で書いた続きも、送って空になったことも、もう片方の欄にすぐ出る。前は、片方で送った後も、もう片方の欄に送る前の文が残り、そこで Ctrl+Enter を押すと同じ返事が 2 つになった。いま書いている欄（フォーカスがあり、その窓が前に出ている）は書き換えない。`localStorage` の `storage` の知らせで合わせる（`ui/drafts.browser.ts` の `followDrafts`）。課題のコメント、説明、プロジェクトへの頼みごとなど、下書きを持つ欄はどれも同じ
 - 書く欄の決まり（ページの横、カード、課題で同じ。`ui/comment.browser.ts`、2026-12-27）:
   - 「返信」を押すと、すぐ欄にキャレットが入り、長いスレッドの下でも欄が見える所に来る。空の欄で Escape を押すと閉じ、フォーカスは「返信」に戻る
   - 送っている間に打った文字は、次のコメントになる。届いたら、送った分だけを欄から除き、続きを残す（`ui/frame/writing.browser.ts` の `arrived`。送った文の途中を書き換えていたら、何も消さない）。下書きを覚える欄はどれも同じ（プロジェクトへの希望の欄も）。送っている間の 2 回目の送信は、今までどおり何も送らない
