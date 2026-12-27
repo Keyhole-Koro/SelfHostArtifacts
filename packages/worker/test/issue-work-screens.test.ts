@@ -1,7 +1,7 @@
 /** What people see of the conversations that work on issues: a mark in the lists, and all of it on the issue. */
 import { beforeAll, describe, expect, it } from "@rolltop/testing";
 import { createDevice, signedJson, type TestDevice } from "./support/helpers.ts";
-import { agent, begin, guest, issue, json, owner, partOf, see, wordsOf } from "./support/project.ts";
+import { agent, begin, did, guest, issue, json, owner, partOf, see, send, wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 const DECK = "https://deck.example.com";
@@ -282,5 +282,52 @@ describe("the owner", () => {
       .run();
     await decks({ none: agent });
     expect(await onIssue("Scrub the hull")).toBe("");
+  });
+});
+
+describe("the computers in the settings", () => {
+  /** The lines of the list, by the name of the computer. */
+  const computers = async (lang = "en"): Promise<Record<string, string>> => {
+    const { html } = await see("/settings/devices", owner, { "accept-language": lang });
+    const lines = html.split('<ul class="items">')[1]!.split("</ul>")[0]!.split("<li>").slice(1);
+    return Object.fromEntries(lines.map((line) => [/^\S+/.exec(wordsOf(` >${line}`))![0], line]));
+  };
+
+  it("say where the Deck of each is, and the owner takes that off", async () => {
+    const lost = await createDevice("lost");
+    await decks({ [DECK]: agent, [DESK_DECK]: lost });
+    const before = await computers();
+    expect(wordsOf(` >${before["laptop"]}`)).toMatch(
+      /^laptop Connected \S+ Last used \S+ Agent Deck https:\/\/deck.example.com Take off/,
+    );
+    expect(wordsOf(` >${before["lost"]}`)).toContain("Agent Deck http://desk.example:7844 Take off");
+    expect(wordsOf(` >${before["desk"]}`)).not.toContain("Agent Deck");
+    expect(wordsOf(` >${(await computers("ja"))["lost"]}`)).toContain("Agent Deck http://desk.example:7844 Deckを外す");
+    // It is asked about first: no button here brings the address back, only the Deck itself.
+    expect(wordsOf(` >${before["lost"]}`)).toContain("will not offer lost any more");
+
+    const gone = await send(`/settings/devices/${lost.id}/deck/remove`);
+    expect(gone).toMatchObject({ status: 303, to: `/settings/devices?${did("undecked.lost")}` });
+    expect(wordsOf(partOf((await see(gone.to)).html, 'class="toast"'))).toContain("The Deck of lost was taken off");
+    const after = await computers();
+    expect(wordsOf(` >${after["lost"]}`)).not.toContain("Agent Deck");
+    expect(wordsOf(` >${after["laptop"]}`)).toContain("Agent Deck https://deck.example.com");
+    // The computer itself is as it was, and its conversations too.
+    const row = await env.DB.prepare("select deck, revoked_at from devices where id = ?").bind(lost.id).first();
+    expect(row).toEqual({ deck: null, revoked_at: null });
+    expect(await onIssue("Scrub the hull")).toContain(`${DECK}/#s=new`);
+    expect(await onIssue("Scrub the hull")).not.toContain(DESK_DECK);
+  });
+
+  it("are the owner's alone: nobody else takes a Deck off, or reads where one is", async () => {
+    await decks({ [DECK]: agent });
+    for (const who of [guest, stranger]) {
+      const answer = await send(`/settings/devices/${agent.id}/deck/remove`, {}, who);
+      expect(answer.status).not.toBe(303);
+      expect((await see("/settings/devices", who)).html).not.toContain(DECK);
+    }
+    const row = await env.DB.prepare("select deck from devices where id = ?").bind(agent.id).first();
+    expect(row).toEqual({ deck: DECK });
+    await decks({ none: agent });
   });
 });

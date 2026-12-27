@@ -9,7 +9,7 @@ import { form, saysDone, time, title, withCommand } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { cancelInvites, inviteBehind, inviteLink, inviteViewer } from "../invites.ts";
-import { revoke } from "../pairing.ts";
+import { forgetDeck, revoke } from "../pairing.ts";
 import { fromForm, onlyOwner } from "../session.ts";
 import { sealedFor, tokenIn } from "../shown.ts";
 import { countWorkingInvites, type DeviceRow, listDevices, listUsers, type UserWithPasskeys } from "../store.ts";
@@ -119,9 +119,22 @@ accountSettings.get("/devices", onlyOwner, (c) =>
   }),
 );
 
-function computer(screen: Screen, { id, name, created_at, last_used_at }: DeviceRow, hooks: readonly string[]): Html {
+function computer(
+  screen: Screen,
+  { id, name, created_at, last_used_at, deck }: DeviceRow,
+  hooks: readonly string[],
+): Html {
   const { lang, clock } = screen;
   const t = COMPUTER_WORDS[lang];
+  // Where the owner begins a conversation on an issue (issues/work-marks.ts). Only the Deck says it, so it is only taken off here.
+  const itsDeck =
+    deck &&
+    html`<div class="deck-of"><span>${t.deck}</span><span class="its"><code>${deck}</code>${sure(screen, {
+      does: t.takeOff,
+      to: name,
+      says: t.takesOff(name),
+      action: `/settings/devices/${id}/deck/remove`,
+    })}</span></div>`;
   return item({
     sign: icon("computer", 18),
     title: name,
@@ -129,6 +142,7 @@ function computer(screen: Screen, { id, name, created_at, last_used_at }: Device
       html`${t.connected} ${time(created_at, clock)}`,
       last_used_at ? html`${t.lastUsed} ${time(last_used_at, clock)}` : t.notUsed,
     ],
+    more: itsDeck,
     acts: sure(screen, {
       does: t.remove,
       to: name,
@@ -141,4 +155,9 @@ function computer(screen: Screen, { id, name, created_at, last_used_at }: Device
 accountSettings.post("/devices/:id/revoke", onlyOwner, fromForm, async (c) => {
   const name = await revoke(c.var.work, c.req.param("id"));
   return backTo(c, "/settings/devices", "removed", name);
+});
+
+accountSettings.post("/devices/:id/deck/remove", onlyOwner, fromForm, async (c) => {
+  const name = await forgetDeck(c.var.work, c.req.param("id"));
+  return backTo(c, "/settings/devices", "undecked", name);
 });

@@ -11,6 +11,7 @@ import {
   type PairingRow,
   pairingByCode,
   revokeDevice,
+  setDeck,
 } from "./store.ts";
 
 /**
@@ -79,6 +80,16 @@ export async function deny(work: Work, { code, name }: PairingRow): Promise<bool
  * Ends what a computer can do here. What it could open in the vault it may have kept, so the keys of those collections
  * should be replaced (`rolltop vault rotate`). Which it was.
  */
+/**
+ * Nothing leads to the Deck of a computer any more. Only the Deck itself says where it is (`rolltop issue deck`), and it
+ * does when it starts: so this is for one that is not used any more. Which computer it was.
+ */
+export async function forgetDeck(work: Work, id: string): Promise<string> {
+  const { name } = (await deviceById(work.db, id)) ?? { name: "unknown" };
+  await setDeck(work.db, id, null);
+  return name;
+}
+
 export async function revoke(work: Work, id: string): Promise<string> {
   const { name } = (await deviceById(work.db, id)) ?? { name: "unknown" };
   await revokeDevice(work.db, id, new Date().toISOString());
