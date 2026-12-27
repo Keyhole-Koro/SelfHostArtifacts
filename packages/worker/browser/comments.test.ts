@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
-import { comeBack, expect, inside, mayLog, onPaper, open, PHONE } from "./browser.ts";
+import { comeBack, expect, hold, inside, mayLog, onPaper, open, PHONE } from "./browser.ts";
 import { beside, openBeside } from "./page.ts";
 import { press, said } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
@@ -130,6 +130,30 @@ describe("comments", () => {
     await press(beside(page), "Send");
     await expect(said(page)).toContainText("It did not work (500). Try again.");
     await expect(field(page)).toHaveValue("And the sail?");
+  });
+
+  it("keep what is written while one is on its way for the next one, and send no words twice", async () => {
+    const page = await open(`${await published("Boat", "The boat is red.")}?comments=1`, mika);
+    const goOn = await hold(page, /\/comments$/);
+    await field(page).pressSequentially("First thought.");
+    await field(page).press("Control+Enter");
+    await field(page).pressSequentially(" Second thought.");
+    // A press that comes too early sends nothing more.
+    await field(page).press("Control+Enter");
+    goOn();
+    await expect(thread(page).first()).toContainText("First thought.");
+    await expect(field(page)).toHaveValue("Second thought.");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type(" And more.");
+    await expect(field(page)).toHaveValue("Second thought. And more.");
+    // It is what is begun now, on this device.
+    await page.reload();
+    await expect(field(page)).toHaveValue("Second thought. And more.");
+    await field(page).press("Control+Enter");
+    await expect(thread(page)).toHaveCount(2);
+    await expect(thread(page).first().getByRole("paragraph")).toHaveText("Second thought. And more.");
+    await expect(thread(page).last().getByRole("paragraph")).toHaveText("First thought.");
+    await expect(field(page)).toHaveValue("");
   });
 
   it("tell somebody who is named with @", async () => {

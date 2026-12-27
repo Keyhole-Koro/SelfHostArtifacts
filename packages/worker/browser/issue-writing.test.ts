@@ -146,6 +146,27 @@ describe("what is written in an issue", () => {
     await expect(reply).toHaveValue("");
   });
 
+  it("is for the next comment when it was written while the one before was on its way, in the field that stays open", async () => {
+    const page = await see("Plan the picnic");
+    await comment(page).fill("What about Friday?");
+    await send(page);
+    const said = page.getByRole("article").first();
+    await said.locator("summary").filter({ hasText: "Reply" }).click();
+    const reply = said.getByRole("textbox", { name: /^Reply to/ });
+    const goOn = await hold(page, /\/comments$/);
+    await page.keyboard.type("Yes.");
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type("\nAnd bring bread.");
+    goOn();
+    await expect(said.getByRole("article").getByRole("paragraph")).toHaveText("Yes.");
+    await expect(reply).toHaveValue("And bring bread.");
+    await expect(reply).toBeFocused();
+    await page.keyboard.press("Control+Enter");
+    await expect(said.getByRole("article")).toHaveCount(2);
+    await expect(said.getByRole("article").last().getByRole("paragraph")).toHaveText("And bring bread.");
+    await expect(reply).toBeHidden();
+  });
+
   it("stays where it is when the site does not take it, which says why for some seconds", async () => {
     mayLog(/40\d|502/);
     const page = await open("about:blank", mika);
