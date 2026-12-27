@@ -101,6 +101,34 @@ describe("papers", () => {
     await expect(page).toHaveURL(`${guide}#end`);
   });
 
+  it("show another place of a page in the paper that has the page already, and open no second one", async () => {
+    const lines = "A line.\n\n".repeat(60);
+    const guide = await published("Guide", `It begins.\n\n${lines}## End\n\nDone.`);
+    const shelf = await published("Shelf", `The [guide](${guide}), and [its end](${guide}#end).`);
+    const page = await open(shelf, mika);
+    await inside(page, "Shelf").getByRole("link", { name: "guide" }).click();
+    const [beginning, end] = ["It begins.", "Done."].map((words) => onPaper(page, "Guide").getByText(words));
+    await expect(beginning!).toBeInViewport();
+    await inside(page, "Shelf").getByRole("link", { name: "its end" }).click();
+    await expect(end!).toBeInViewport();
+    await expect(papers(page)).toHaveCount(1);
+    // The paper leads to that place from now on, and is there again at it.
+    await expect(paper(page, "Guide").getByRole("link", { name: "Go to page" })).toHaveAttribute(
+      "href",
+      `${guide}#end`,
+    );
+    await expect.poll(() => kept(page)).toContain("#end");
+
+    // Whoever has read on elsewhere in it comes to the place again with the same link, and stays with the other one.
+    await beginning!.scrollIntoViewIfNeeded();
+    await expect(end!).not.toBeInViewport();
+    await inside(page, "Shelf").getByRole("link", { name: "guide" }).click();
+    await expect(beginning!).toBeInViewport();
+    await inside(page, "Shelf").getByRole("link", { name: "its end" }).click();
+    await expect(end!).toBeInViewport();
+    await expect(papers(page)).toHaveCount(1);
+  });
+
   it("cover the page on a phone, but not while what is said about it is open", async () => {
     const page = await open(map, mika, PHONE);
     await inside(page, "Map").getByRole("link", { name: "boat" }).tap();

@@ -68,6 +68,24 @@ describe("a PDF", () => {
     await expect(paper(page, "sails.pdf")).toHaveCount(0);
   });
 
+  it("goes to another page in the paper that has it open, and opens no second paper", async () => {
+    const files = { "sails.pdf": pdf(["Main sail", "Engine", "Small sail"]) };
+    const html = `<!doctype html><a href="sails.pdf">Sails</a> <a href="sails.pdf#page=3">The small one</a>`;
+    const page = await open(await published("Plans", html, { files }), mika);
+    await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
+    const sails = onPaper(page, "sails.pdf");
+    await expect(sails.getByText("Main sail")).toBeInViewport();
+    await inside(page, "Plans").getByRole("link", { name: "The small one" }).click();
+    await expect(sails.getByText("Small sail")).toBeInViewport();
+    await expect(sails.getByText("3 / 3")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("region")).toHaveCount(1);
+    // It opens at that page the next time.
+    await expect.poll(() => kept(page)).toContain('"page":3');
+    await inside(page, "Plans").getByRole("link", { name: "Sails", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("region")).toHaveCount(1);
+    await expect(sails.getByText("3 / 3")).toBeVisible();
+  });
+
   /** Opens a new page with a link to sails.pdf, which is this file, and follows it. */
   async function opened(file: string, before?: (page: Page) => Promise<unknown>): Promise<Page> {
     const html = `<!doctype html><a href="sails.pdf">Sails</a>`;

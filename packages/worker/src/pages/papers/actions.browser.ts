@@ -1,6 +1,8 @@
 /** All that can be done with papers. The pointer, the pages in the frames and the keys lead here. */
+import { pathOfPage } from "../../render/links.ts";
+import { find } from "../../ui/dom.browser.ts";
 import type { Desk } from "./desk.browser.ts";
-import type { Item } from "./items.ts";
+import { type Item, placeIn } from "./items.ts";
 import { floatNear } from "./layout.ts";
 import { load } from "./load.browser.ts";
 import { itemOf, type SavedPaper, type SavedPapers } from "./saved.ts";
@@ -11,6 +13,7 @@ import { stepOnto, stepsBackFrom } from "./steps.browser.ts";
 export function open(desk: Desk, item: Item, place: Place): void {
   const there = desk.papers.find(place.parent, item);
   if (there) {
+    lead(desk, there, item);
     reveal(desk, there);
     desk.flash(there);
   }
@@ -19,6 +22,22 @@ export function open(desk: Desk, item: Item, place: Place): void {
   // The next key is for what has opened: Escape closes it.
   if (paper) desk.focusOn(paper);
   else if (isPaper(place.parent)) desk.flash(place.parent);
+}
+/**
+ * A link to a place in what a paper shows already leads there in that paper, as a link in a tab of a browser leads to
+ * another place of the page that the tab has. From then on the paper is at that place, also when it is opened again.
+ * After a link to all of it, the reader stays where they are in it.
+ */
+function lead(desk: Desk, paper: Paper, item: Item): void {
+  const place = placeIn(item);
+  if (!place) return;
+  const shown = paper.item;
+  if ("pdf" in shown) shown.page = "pdf" in item ? item.page : undefined;
+  else {
+    shown.hash = place;
+    find<HTMLAnchorElement>(".pp-open", desk.viewOf(paper).section).href = pathOfPage(shown);
+  }
+  desk.tell(paper, { type: "artifact:hash", hash: place });
 }
 /** Opens a paper, if there can be one more in that place. */
 function add(desk: Desk, item: Item, place: Place): Paper | undefined {

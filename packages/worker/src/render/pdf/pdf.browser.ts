@@ -4,7 +4,7 @@
  */
 import { find } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { tell } from "../frame/line.browser.ts";
+import { hear, tell } from "../frame/line.browser.ts";
 import { tellOfTouches } from "../frame/touch.browser.ts";
 import { inAddress, pdfFileOf, pdfPage } from "../links.ts";
 import {
@@ -24,6 +24,13 @@ const query = find<HTMLInputElement>("#query");
 const passwordForm = find<HTMLFormElement>("#password");
 const password = find<HTMLInputElement>("#secret");
 
+/** The page that the reader is to see first: the one that the address names, or one that the screen has named since. */
+let wanted = 1;
+/** Shows a page of the file, as soon as there are pages. */
+let turnTo = (page: number): void => {
+  wanted = page;
+};
+
 void start();
 
 async function start(): Promise<void> {
@@ -35,6 +42,12 @@ async function start(): Promise<void> {
   window.addEventListener("hashchange", () => location.reload());
   tellOfTouches();
   document.addEventListener("keydown", heedKey);
+  wanted = pdfPage(asked.get("page")) ?? 1;
+  // A link to another page of the file that this paper shows.
+  hear("artifact:hash", ({ hash }) => {
+    const page = typeof hash === "string" ? pdfPage(new URLSearchParams(hash.slice(1)).get("page")) : undefined;
+    if (page) turnTo(page);
+  });
   tell({ type: "artifact:here" });
 
   let modules: Modules;
@@ -44,7 +57,7 @@ async function start(): Promise<void> {
     console.error(error);
     return say(t.noViewer);
   }
-  const show = prepare(modules, pdfPage(asked.get("page")) ?? 1);
+  const show = prepare(modules);
   try {
     const pdf = await load(modules.lib, `../${inAddress(file)}`);
     show(pdf);
@@ -89,7 +102,7 @@ async function loadPdfJs(): Promise<Modules> {
 }
 
 /** Makes the place for the pages, and the bar for them. Gives the function that shows a document there. */
-function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument) => void {
+function prepare({ lib, viewer }: Modules): (pdf: PdfDocument) => void {
   const eventBus = new viewer.EventBus();
   const linkService = new viewer.PDFLinkService({
     eventBus,
@@ -117,7 +130,10 @@ function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument
   // Only from here on are there pages: setDocument() makes them a moment later.
   eventBus.on("pagesinit", () => {
     fitWidth();
-    if (firstPage > 1 && firstPage <= pages.pagesCount) pages.currentPageNumber = firstPage;
+    turnTo = (page) => {
+      if (page <= pages.pagesCount) pages.currentPageNumber = page;
+    };
+    if (wanted > 1) turnTo(wanted);
     showNumber(pages.currentPageNumber);
   });
   return (pdf) => {

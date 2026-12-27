@@ -25,8 +25,9 @@ export function keepPlace(): void {
   window.addEventListener("hashchange", tellPlace);
   setInterval(tellPlace, 1000); // no event says that a page has called history.replaceState()
 
+  // Also to the place that the address names already: the reader may have read on from there.
   hear("artifact:hash", ({ hash }) => {
-    if (typeof hash === "string" && hash !== location.hash) goTo(hash);
+    if (typeof hash === "string") goTo(hash);
   });
   hear("artifact:spot", ({ y }) => {
     isKept = true;

@@ -6,7 +6,7 @@
  * That is known from the browser: a click or a key in a frame activates the screen around it too.
  */
 import { pdfFileOf, pdfPage } from "../../render/links.ts";
-import { type Arrived, arrived, type ToFrame } from "../../render/messages.ts";
+import { type Arrived, arrived } from "../../render/messages.ts";
 import { giveKeys } from "../../ui/dom.browser.ts";
 import { readerActs } from "../script/stage.browser.ts";
 import { close, open, touch } from "./actions.browser.ts";
@@ -16,14 +16,12 @@ import { letGo } from "./held.browser.ts";
 import { fieldsOf, isNumber, isPageItself, itemFrom, pageOfPath } from "./items.ts";
 import { isPaper, type Sheet } from "./state.ts";
 
-const tell = (desk: Desk, sheet: Sheet, message: ToFrame): void =>
-  desk.frameOf(sheet).contentWindow?.postMessage(message, "*");
 /** Tells all pages whether links can be carried. One that opens later is told when it is ready. */
 export function tellFrames(desk: Desk): void {
   for (const sheet of desk.papers.sheets) tellCarryOff(desk, sheet);
 }
 const tellCarryOff = (desk: Desk, sheet: Sheet): void =>
-  tell(desk, sheet, { type: "artifact:carry-off", off: desk.isNarrow });
+  desk.tell(sheet, { type: "artifact:carry-off", off: desk.isNarrow });
 
 export function hearFrames(desk: Desk): void {
   const heard = ({ data, source }: MessageEvent) => {
@@ -122,7 +120,7 @@ function followLink(desk: Desk, path: unknown, from: Sheet): void {
   if (!item) return;
   if (!isPageItself(item, from.source)) open(desk, item, { parent: from });
   // Nothing opens. On the page itself this is a step in the history (../script/place.browser.ts).
-  else if (item.hash && isPaper(from)) tell(desk, from, { type: "artifact:hash", hash: item.hash });
+  else if (item.hash && isPaper(from)) desk.tell(from, { type: "artifact:hash", hash: item.hash });
 }
 
 /** The point of the window that a page means, which knows only its own frame. */

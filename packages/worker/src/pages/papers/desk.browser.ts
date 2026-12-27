@@ -6,6 +6,7 @@
  * a section of the desk from when it opens until it closes, behind those that opened before it, and never goes anywhere
  * else. Where the reader sees it, and what it covers, is done with left, top, width, height and z-index.
  */
+import type { ToFrame } from "../../render/messages.ts";
 import { find, giveKeys, make } from "../../ui/dom.browser.ts";
 import type { Stage } from "../script/stage.browser.ts";
 import { type Arrangement, arrange, contentOf, type Drop, dropAt, nothing, type Placed, stack } from "./arrange.ts";
@@ -79,6 +80,10 @@ export class Desk {
   }
   frameOf(sheet: Sheet): HTMLIFrameElement {
     return isPaper(sheet) ? this.viewOf(sheet).frame : this.stage.open.frame;
+  }
+  /** Says something to what a sheet shows. Nobody hears it while nothing is there yet. */
+  tell(sheet: Sheet, message: ToFrame): void {
+    this.frameOf(sheet).contentWindow?.postMessage(message, "*");
   }
   /** The paper that an element belongs to: it is in it, or it is its tab or its corner. */
   paperOf(element: Element | null | undefined): Paper | undefined {

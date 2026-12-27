@@ -1,5 +1,5 @@
 /** What can be open in a paper, and how a link says it. The page that the link is in can say whatever it likes. */
-import { pathOfPage, pdfFileOf, pdfPage } from "../../render/links.ts";
+import { pdfFileOf, pdfPage } from "../../render/links.ts";
 
 export interface PageItem {
   page: string;
@@ -60,11 +60,14 @@ export const isNumber = (value: unknown): value is number => Number.isFinite(val
 export const isPageItself = ({ page, version }: PageItem, source: Source | undefined): boolean =>
   page === source?.id && (!version || version === source.version);
 
-/** Whether two links lead to the same. */
+/** Whether two links lead to the same thing, be it to another place in it: a paper shows one page, or one PDF. */
 export function sameItem(a: Item, b: Item): boolean {
-  if ("pdf" in a) return "pdf" in b && a.pdf === b.pdf && a.page === b.page && a.source.base === b.source.base;
-  return !("pdf" in b) && pathOfPage(a) === pathOfPage(b);
+  if ("pdf" in a) return "pdf" in b && a.pdf === b.pdf && a.source.base === b.source.base;
+  return !("pdf" in b) && a.page === b.page && a.version === b.version;
 }
+
+/** The place in it that a link names, as the frame that shows it is told: none for a link to all of it. */
+export const placeIn = (item: Item): string => ("pdf" in item ? (item.page ? `#page=${item.page}` : "") : item.hash);
 
 /** The name of a file without its folders. */
 export const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);

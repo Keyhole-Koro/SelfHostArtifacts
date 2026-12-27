@@ -97,10 +97,14 @@ describe("open papers", () => {
     const sails = papers.open({ pdf: "plans/sails.pdf", source, page: 2 }, { parent: boat });
     expect(sails.title).toBe("sails.pdf");
     expect(papers.find(root, { page: ID, hash: "#0" })).toBe(boat);
-    expect(papers.find(root, { page: ID, hash: "#1" })).toBeUndefined();
     expect(papers.find(root, { page: ID, version: 1, hash: "#0" })).toBeUndefined();
     expect(papers.find(boat, { pdf: "plans/sails.pdf", source, page: 2 })).toBe(sails);
-    expect(papers.find(boat, { pdf: "plans/sails.pdf", source })).toBeUndefined();
+    expect(papers.find(boat, { pdf: "plans/other.pdf", source, page: 2 })).toBeUndefined();
+    expect(papers.find(root, { pdf: "plans/sails.pdf", source, page: 2 })).toBeUndefined();
+    // Another place in a page, or another page of a PDF, is the same paper.
+    expect(papers.find(root, { page: ID, hash: "#1" })).toBe(boat);
+    expect(papers.find(boat, { pdf: "plans/sails.pdf", source })).toBe(sails);
+    expect(papers.find(boat, { pdf: "plans/sails.pdf", source, page: 7 })).toBe(sails);
   });
 
   it("move with all that is in them, float, and go back to where they were", () => {
