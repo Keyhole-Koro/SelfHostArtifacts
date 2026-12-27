@@ -9,6 +9,8 @@ const GROWS = 5_000;
 let known = location.hash;
 /** Only the screen of a page keeps its place. In a paper the browser does as it always does. */
 let isKept = false;
+/** The screen takes the steps from one file of the page to another, too. */
+let keepsFiles = false;
 /** The page is on its way back to where the reader was. */
 let goingBack: AbortController | undefined;
 
@@ -29,8 +31,9 @@ export function keepPlace(): void {
   hear("artifact:hash", ({ hash }) => {
     if (typeof hash === "string") goTo(hash);
   });
-  hear("artifact:spot", ({ y }) => {
+  hear("artifact:spot", ({ y, files }) => {
     isKept = true;
+    keepsFiles = files === true;
     if (typeof y === "number") goBack(y);
   });
   let resting: ReturnType<typeof setTimeout> | undefined;
@@ -62,6 +65,20 @@ export function step(link: URL): boolean {
   tellSpot();
   goTo(link.hash);
   tell({ type: "artifact:hash", hash: known, step: true });
+  return true;
+}
+
+/**
+ * Follows a link to another document of the page, below `base`. The frame has no step of its own for it: the screen
+ * keeps the file with its own step, and brings the reader back to this one. Says whether the link is one of these.
+ */
+export function stepToFile(link: URL, base: string): boolean {
+  const there = link.pathname + link.search;
+  if (!keepsFiles || link.origin !== location.origin || there === location.pathname + location.search) return false;
+  if (!link.pathname.startsWith(base) || !/(?:\/|\.html?)$/i.test(link.pathname)) return false;
+  tellSpot();
+  tell({ type: "artifact:file", at: there, hash: link.hash });
+  location.replace(link.href);
   return true;
 }
 

@@ -2,7 +2,7 @@
 import { tell, tokenIn } from "../frame/line.browser.ts";
 import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, pdfScreen, type Target, targetOf } from "../links.ts";
-import { step } from "./place.browser.ts";
+import { step, stepToFile } from "./place.browser.ts";
 
 /** The files of this page that are the first one of another, with that page's id. The Worker puts them in (../nav.ts). */
 declare const PAGES: Record<string, string>;
@@ -21,10 +21,10 @@ export function targetOfLink(link: Element): Target | undefined {
 
 const isForHere = (link: Element): boolean => ["", "_self"].includes(link.getAttribute("target") ?? "");
 
-/** Goes where the link leads if that is another part of the page. */
+/** Goes where the link leads if that is another part of the page, or another file of it. */
 function stepTo(link: Element): boolean {
   const url = urlOf(link);
-  return url !== undefined && step(url);
+  return url !== undefined && (step(url) || stepToFile(url, base));
 }
 
 /**

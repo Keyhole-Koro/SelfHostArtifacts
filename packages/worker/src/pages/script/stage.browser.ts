@@ -21,6 +21,8 @@ export interface Open {
   /** What opens the files of this version, in their address. Only the document there knows it. */
   readonly token: string;
   readonly base: string;
+  /** The address of the file that this version opens with. */
+  readonly entry: string;
   /** What the reader has filled in makes a new version of what is open. */
   version: number;
   /** Ends when another version is opened in its place, or another screen. */
@@ -48,6 +50,8 @@ export class Stage {
   hash = "";
   /** How far the reader has scrolled in it, as the page has told last (place.browser.ts). */
   spot: number | undefined;
+  /** The file of the page that the reader is in, where that is another one than the page opens with. */
+  file: string | undefined;
   open!: Open;
   #closing: AbortController | undefined;
 
@@ -117,10 +121,12 @@ export class Stage {
     const { signal: over } = this.#closing;
     const { at, title } = this.about;
     // A browser opens a frame that comes back at the address which it had there the last time. It knows it by its name.
-    const frame = make("iframe", { title, name: crypto.randomUUID(), src: src + this.hash });
-    frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
     const token = tokenIn(src);
-    this.open = { frame, token, base: `/c/${token}/`, version, over };
+    const base = `/c/${token}/`;
+    const address = (this.file === undefined ? src : base + this.file) + this.hash;
+    const frame = make("iframe", { title, name: crypto.randomUUID(), src: address });
+    frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
+    this.open = { frame, token, base, entry: src, version, over };
     keepOpen(frame, at, token, over, () => this.hash);
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
     // Until the page says that it is there, or the browser does, its place says that it comes.

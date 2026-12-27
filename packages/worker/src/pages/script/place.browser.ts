@@ -5,7 +5,7 @@
  */
 import { on } from "../../ui/dom.browser.ts";
 import { isPageItself, pageOfPath } from "../papers/items.ts";
-import { readerActs, type Stage } from "./stage.browser.ts";
+import { type Open, readerActs, type Stage } from "./stage.browser.ts";
 
 /** The fragments that are none of the page's: they bring a sheet up, or lead to a comment. */
 const isOurs = (hash: string): boolean => !!document.getElementById(hash.slice(1))?.matches(".sheet, .comment");
@@ -13,33 +13,76 @@ const isOurs = (hash: string): boolean => !!document.getElementById(hash.slice(1
 /** What of our own a step in the history has with it. */
 interface Kept {
   spot?: number;
+  /** The file of the page that the reader was in, if not the one that it opens with. */
+  file?: string;
 }
 const kept = (): Kept => (history.state as Kept | null) ?? {};
+
+/** So long a file has to say that it is there, after the browser has. Else the page opens with its first file. */
+const SAYS_SO_WITHIN = 1500;
+
+/**
+ * The file of a page that its frame says it is `at`, if that is another one than the page opens with. The page is
+ * anybody's, and so is what it says: this is the address of a file of this very page, or nothing.
+ */
+export function fileAt({ base, entry }: Pick<Open, "base" | "entry">, at: unknown): string | undefined {
+  if (typeof at !== "string" || at.length > 1000 || !at.startsWith(base) || /[\\\s#]/.test(at)) return undefined;
+  const { origin, pathname, search } = new URL(at, location.origin);
+  if (origin !== location.origin || pathname + search !== at || at === entry) return undefined;
+  return at.slice(base.length) || undefined;
+}
 
 export function keepPlace(stage: Stage): void {
   stage.hash = isOurs(location.hash) ? "" : location.hash;
   // Where the reader was in another version of the page a moment ago, or at this step of the history.
   let spot = stage.spot ?? kept().spot;
   stage.spot = spot;
+  let file = stage.file ?? kept().file;
+  stage.file = file = typeof file === "string" ? file : undefined;
   /** Another screen may be on its way, with its own address. */
   const isHere = () => location.pathname === stage.path;
   const note = () => {
     if (!isHere()) return;
     const url = new URL(location.href);
     if (!url.hash) url.hash = stage.hash;
-    history.replaceState({ ...kept(), spot } satisfies Kept, "", url);
+    history.replaceState({ ...kept(), spot, file } satisfies Kept, "", url);
   };
   // The place that was handed on belongs to this step from now on.
-  if (spot !== kept().spot) note();
+  if (spot !== kept().spot || file !== kept().file) note();
 
   let isFirst = false;
+  /** How many files have been in the frame since it was opened. */
+  let files = 0;
   stage.when("opened", () => {
     isFirst = true;
+    files = 0;
+    const { frame, entry, over } = stage.open;
+    // The file that the reader was in may be in the page no longer, as in a newer version of it: then nothing says
+    // that it is there, and the page opens as it does for whoever comes to it.
+    let isThere = stage.file === undefined;
+    stage.hears("artifact:here", () => (isThere = true), over);
+    const giveUp = () => {
+      if (isThere || over.aborted) return;
+      isThere = true;
+      stage.file = file = undefined;
+      note();
+      frame.contentWindow?.location.replace(entry + stage.hash);
+    };
+    frame.addEventListener("load", () => setTimeout(giveUp, SAYS_SO_WITHIN), { once: true, signal: over });
   });
+  const tellSpot = (y: number | undefined) => stage.tell({ type: "artifact:spot", y, files: true });
   stage.when("ready", () => {
-    // Another file of the page, to which a link in it has led, begins at its top.
-    if (isFirst) stage.tell({ type: "artifact:spot", y: spot });
+    // Another file of the page, to which a link in it has led, begins at its top, and keeps its place from there.
+    tellSpot(isFirst ? spot : undefined);
     isFirst = false;
+  });
+  // The file that the reader is in is kept with the step, as the place in it is: the page itself can keep nothing.
+  stage.hears("artifact:here", ({ at }) => {
+    const now = fileAt(stage.open, at);
+    // The place in the file before it is not a place in this one. The first is the one that the screen has opened.
+    if (files++ > 0) stage.spot = spot = undefined;
+    stage.file = file = now;
+    if (kept().spot !== spot || kept().file !== file) note();
   });
   // The address of what was opened beside the page says nothing of the place in it.
   stage.when("told", note);
@@ -56,9 +99,37 @@ export function keepPlace(stage: Stage): void {
     stage.hash = url.hash;
     // What is up has its own place in the address, and with another one there the style would take it down.
     if (!isHere() || url.href === location.href || isOurs(url.hash) || document.querySelector(".sheet:target")) return;
-    if (isStep) history.pushState(null, "", url);
+    if (isStep) history.pushState(file === undefined ? null : ({ file } satisfies Kept), "", url);
     else history.replaceState(history.state, "", url);
   };
+  // A link in the page leads to another of its files. That is a step, which the screen takes: the frame has none of
+  // its own, so that the way back leads here whatever has been on the screen in between.
+  stage.hears("artifact:file", ({ at, hash }) => {
+    const url = new URL(location.href);
+    url.hash = typeof hash === "string" && hash.length <= 2000 ? hash : "";
+    // Without a step, the file says that it is there, and is kept with the step that there is.
+    if (!readerActs() || !isHere() || isOurs(url.hash) || document.querySelector(".sheet:target")) return;
+    note();
+    stage.file = file = fileAt(stage.open, at);
+    stage.spot = spot = undefined;
+    stage.hash = url.hash;
+    history.pushState(file === undefined ? null : ({ file } satisfies Kept), "", url);
+  });
+  // On the way back to such a step, the frame is still in the file of the step after it.
+  addEventListener(
+    "popstate",
+    () => {
+      const there = typeof kept().file === "string" ? kept().file : undefined;
+      if (!isHere() || there === file) return;
+      stage.file = file = there;
+      stage.spot = spot = kept().spot;
+      stage.hash = isOurs(location.hash) ? "" : location.hash;
+      [isFirst, files] = [true, 0];
+      const { base, entry, frame } = stage.open;
+      frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
+    },
+    { signal: stage.over },
+  );
   // Only somebody who has clicked goes a step further.
   stage.hears("artifact:hash", ({ hash, step }) => {
     if (typeof hash === "string" && hash.length <= 2000) isAt(hash, step === true && readerActs());
@@ -79,7 +150,7 @@ export function keepPlace(stage: Stage): void {
       stage.tell({ type: "artifact:hash", hash });
       if (kept().spot === undefined) return;
       stage.spot = spot = kept().spot;
-      stage.tell({ type: "artifact:spot", y: spot });
+      tellSpot(spot);
     },
     { signal: stage.over },
   );

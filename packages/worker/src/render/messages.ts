@@ -41,13 +41,21 @@ export type Carried = { label: string } & Target;
 
 /** From the script that every page's frame has (nav.js), and from the PDF screen. */
 export type FromFrame =
-  /** The page is in its frame: from now on it says itself what there is to wait for. */
-  | { type: "artifact:here" }
+  /**
+   * The page is in its frame: from now on it says itself what there is to wait for. A page says `at` which of its files
+   * that is, as the address of the frame has it (path and query).
+   */
+  | { type: "artifact:here"; at?: string }
   | { type: "artifact:ready"; token: string }
   | { type: "artifact:navigate"; path: string }
   | { type: "artifact:paper"; file: string; page?: number }
   /** The place in the page that its address names. With `step` the reader has gone there, and can go back from it. */
   | { type: "artifact:hash"; hash: string; step?: boolean }
+  /**
+   * The reader goes to another file of the page, by a link in it: the path and query of that, and the place in it. The
+   * step that leads back from there is the screen's (as with `artifact:hash` and `step`).
+   */
+  | { type: "artifact:file"; at: string; hash: string }
   /** How far the page is scrolled, once it rests. */
   | { type: "artifact:spot"; y: number }
   /** What is selected, and where its first line and its last one are. */
@@ -91,8 +99,11 @@ export type ToFrame =
   | { type: "artifact:hash"; hash: string }
   /** The reader has looked for these words, and comes to the page for them: it shows where they are, once. */
   | { type: "artifact:find"; words: string[] }
-  /** The screen keeps the reader's place in this page, and they were here the last time. */
-  | { type: "artifact:spot"; y?: number | undefined }
+  /**
+   * The screen keeps the reader's place in this page, and they were here the last time. With `files` it keeps the file of
+   * the page that they are in as well, and takes the steps from one file to another.
+   */
+  | { type: "artifact:spot"; y?: number | undefined; files?: boolean }
   | { type: "artifact:carry-off"; off: boolean }
   /** To the preview: which file it shows, and the texts of that and of all that are others now. */
   | { type: "artifact:preview"; page: string; texts: Texts };

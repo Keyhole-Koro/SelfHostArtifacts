@@ -49,7 +49,7 @@ for (const act of ["click", "submit"])
   );
 
 /** Where the reader was in the page that this screen showed, for the next screen if that shows the same page. */
-let handed: { page: string; spot: number | undefined } | undefined;
+let handed: { page: string; spot: number | undefined; file: string | undefined } | undefined;
 
 function look(): void {
   sayBegun();
@@ -57,7 +57,7 @@ function look(): void {
   if (stage && stage.box !== box) {
     // Whoever goes from one version of a page to another stays at the lines that they were at. The way back that the
     // browser offers leads to where they were at that step.
-    handed = hasActed ? { page: stage.about.page, spot: stage.spot } : undefined;
+    handed = hasActed ? { page: stage.about.page, spot: stage.spot, file: stage.file } : undefined;
     stage.end();
     stage = undefined;
   }
@@ -68,7 +68,7 @@ function look(): void {
   if (stage) stage.happened("told");
   else {
     stage = new Stage(box);
-    if (handed?.page === stage.about.page) stage.spot = handed.spot;
+    if (handed?.page === stage.about.page) [stage.spot, stage.file] = [handed.spot, handed.file];
     handed = undefined;
     for (const part of PARTS) part(stage);
     const { src, version } = stage.about;
