@@ -402,6 +402,13 @@ describe("what was done with a page", () => {
       expect((await see(`/a/${id}`)).status).toBe(200);
       await send(`/a/${id}/trash`);
     }
+    // The line above it names the project that the page was in, which leads nowhere now. Only a page that was in none
+    // is said to have none.
+    const line = async (id: string) =>
+      wordsOf(partOf((await see(`/a/${id}`)).html, '<div class="line"').split("</nav>")[0]!);
+    expect(await line(last)).toBe("Skerry The only one");
+    expect((await see(`/a/${last}`)).html).not.toContain('class="name"');
+    expect(await line(alone)).toBe("No project Loose leaf");
   });
 
   it("is said, and nothing more, where nothing brings it back or a button beside the page does", async () => {

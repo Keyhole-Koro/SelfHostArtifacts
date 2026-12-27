@@ -36,12 +36,14 @@ export async function trashedScreen(c: Context<AppEnv>, page: Trashed): Promise<
   const { project, title } = page;
   const it = project === null ? undefined : await around(c, project);
   c.status(404);
-  // A project in which it was the last thing is not there any more.
+  // A project in which it was the last thing is not there any more: its name leads nowhere, and is still where the
+  // page comes back to. "No project" is said only of a page that was in none.
   if (!it || it instanceof Response)
     return siteScreen(c, [], (_, screen) => ({
       title,
-      heading: PAGE_WORDS[screen.lang].noProject,
-      headingTo: pagesAddress(null),
+      ...(project === null
+        ? { heading: PAGE_WORDS[screen.lang].noProject, headingTo: pagesAddress(null) }
+        : { heading: project }),
       trail: [{ label: title }],
       centre: inTrash(screen, page, c.var.config.trashDays),
     }));
