@@ -112,6 +112,8 @@ export class Editor {
   #place: Place | undefined;
   #beating: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
+  /** They have pressed once more while a save was on its way: whether they go on writing here after that one, too. */
+  #next: boolean | undefined;
   /** Something was written so many times. */
   #changes = 0;
   /** What was written is saved or dropped, so nothing of it is kept when they leave. */
@@ -304,9 +306,15 @@ export class Editor {
     void this.#save(false);
   }
 
-  /** `stays`: one goes on writing here. */
-  async #save(stays: boolean): Promise<void> {
-    if (this.#isSaving || this.#sheet.isChoosing()) return;
+  /** `stays`: one goes on writing here. `isOn`: it follows a save at once, and the line goes on saying so. */
+  async #save(stays: boolean, isOn = false): Promise<void> {
+    if (this.#isSaving) {
+      // A press that comes while a save is on its way is done after it, or the words written since would wait here
+      // under a line that says "Saved". The button, which leads back to the page, counts for more than the keys.
+      this.#next = this.#next === false ? false : stays;
+      return;
+    }
+    if (this.#sheet.isChoosing()) return;
     if (stays && !this.#draft) {
       this.say("saving", { words: t.nothingNew });
       return;
@@ -314,8 +322,10 @@ export class Editor {
     this.#isSaving = true;
     // The press is answered at once, where it leads to. The words come when it takes long.
     this.#saves.ariaBusy = "true";
-    this.say("saving");
-    const late = setTimeout(() => this.say("saving", { words: t.saving, isUrgent: true }), SHORT);
+    const saving = () => this.say("saving", { words: t.saving, isUrgent: true });
+    if (isOn) saving();
+    else this.say("saving");
+    const late = isOn ? undefined : setTimeout(saving, SHORT);
     const title = this.#newTitle;
     let answer = await this.#send(title);
     // Others have changed the same lines, and more was written here since the press. The sides to choose from would be
@@ -371,15 +381,20 @@ export class Editor {
     this.#isDone = !isLeft;
     this.say("kept");
     this.#tellNewer();
+    const next = this.#next;
+    this.#next = undefined;
     if (isAway) this.#savedAway(now, isLeft);
-    else this.#savedHere(now, stays || isLeft);
+    // They have pressed again since, and there is more by now: that is saved as well, the way they pressed.
+    else if (next !== undefined && isLeft) void this.#save(next, true);
+    else this.#savedHere(now, isLeft || (stays && next !== false), isLeft);
   }
 
-  /** Nobody is led away from what they are still writing. */
-  #savedHere(now: Saved, stays: boolean): void {
+  /** Nobody is led away from what they are still writing, and nothing is called saved that waits here. */
+  #savedHere(now: Saved, stays: boolean, isLeft: boolean): void {
     this.#notePlace();
-    if (stays) this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
-    else goTo(now.to, "replace");
+    if (!stays) return void goTo(now.to, "replace");
+    const saved = (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now()));
+    this.say("saving", { words: isLeft ? t.sinceNot(saved) : saved });
   }
 
   /**
@@ -395,7 +410,8 @@ export class Editor {
   }
 
   #refused(answer: Answer | undefined, stays: boolean): void {
-    // It is kept as it is now, whatever comes of it.
+    // It is kept as it is now, whatever comes of it. What they pressed meanwhile was not meant for this.
+    this.#next = undefined;
     this.#keep();
     if (this.over.aborted) {
       this.#sheet.end();

@@ -335,7 +335,7 @@ describe("saving with the keys", () => {
     await expect(strip(page)).toHaveText("Saving…");
     const at = await caretAt(page);
     goOn();
-    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\.$/);
+    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\. What you wrote since is not saved yet\.$/);
     await expect(saves(page)).not.toHaveAttribute("aria-busy");
     await expect(page).toHaveURL(`${log}/edit`);
     await expect(textOf(page)).toBeFocused();
@@ -363,6 +363,61 @@ describe("saving with the keys", () => {
     await saves(page).click();
     await expect(page).toHaveURL(log);
     await expect(inside(page, "Logbook").getByText("Calm sea. No wind. Fog.")).toBeVisible();
+  });
+
+  it("does a press that comes while a save is on its way after it, and never says “Saved” of what is not", async () => {
+    const boat = await published("Boat", "The boat is red.\n");
+    const page = await edit(boat);
+    await goBehind(page, "The boat is red.");
+    // The reflex: the keys once more, after a few more words.
+    await page.keyboard.type(" It floats.");
+    let goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saves(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" It is fast.");
+    await page.keyboard.press("ControlOrMeta+s");
+    goOn();
+    await expect.poll(() => stored(boat)).toBe("The boat is red. It floats. It is fast.\n");
+    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\.$/);
+    await expect(saves(page)).not.toHaveAttribute("aria-busy");
+    await expect(page).toHaveURL(`${boat}/edit`);
+    await expect(textOf(page)).toBeFocused();
+    expect(await kept(page)).toBe("");
+    // Without a second press, what came after the first one waits, and the line says so.
+    await page.keyboard.type(" Calm.");
+    goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saves(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" Rain.");
+    goOn();
+    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\. What you wrote since is not saved yet\.$/);
+    expect(await stored(boat)).toBe("The boat is red. It floats. It is fast. Calm.\n");
+    // The keys, and then the button of whoever is done: the rest is saved too, and it leads back to the page.
+    await page.keyboard.type(" Fog.");
+    goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saves(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" Wind.");
+    await saves(page).click();
+    goOn();
+    await expect(page).toHaveURL(boat);
+    await expect(inside(page, "Boat").getByText("Calm. Rain. Fog. Wind.")).toBeVisible();
+    expect(await stored(boat)).toBe("The boat is red. It floats. It is fast. Calm. Rain. Fog. Wind.\n");
+    expect(await kept(page)).not.toContain("Wind.");
+  });
+
+  it("leads back to the page when the button is pressed while a save with the keys is on its way", async () => {
+    const boat = await published("Boat", "The boat is red.\n");
+    const page = await edit(boat);
+    await goBehind(page, "The boat is red.");
+    await page.keyboard.type(" It floats.");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saves(page)).toHaveAttribute("aria-busy", "true");
+    await saves(page).click();
+    goOn();
+    await expect(page).toHaveURL(boat);
+    await expect(inside(page, "Boat").getByText("The boat is red. It floats.")).toBeVisible();
   });
 
   it("stays in the Markdown of a text as well, and says what the site says when it cannot save", async () => {
