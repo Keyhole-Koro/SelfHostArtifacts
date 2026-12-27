@@ -148,6 +148,63 @@ describe("a PDF", () => {
     await expect(tab.getByText("Sheet 1", { exact: true })).not.toBeInViewport();
   });
 
+  it("is made bigger and smaller with Ctrl and the wheel, and with Ctrl and plus, minus and 0", async () => {
+    const page = await opened(sheets(3));
+    const sails = onPaper(page, "sails.pdf");
+    const words = sails.getByText("Sheet 1", { exact: true });
+    const fit = sails.getByRole("button", { name: "Fit" });
+    await expect(sails.getByText("1 / 3")).toBeVisible();
+    const box = async () =>
+      (await words.boundingBox()) ?? { x: Number.NaN, y: Number.NaN, width: Number.NaN, height: 0 };
+    const width = async () => (await box()).width;
+    const first = await box();
+    const pointer = { x: first.x + first.width / 2, y: first.y + first.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.keyboard.down("ControlOrMeta");
+    for (let turn = 0; turn < 4; turn++) await page.mouse.wheel(0, -100);
+    await page.keyboard.up("ControlOrMeta");
+    await expect.poll(width).toBeGreaterThan(first.width * 1.5);
+    await expect(fit).toHaveAttribute("aria-pressed", "false");
+    const now = await box(); // what the pointer is on stays under it
+    expect(Math.abs(now.x + now.width / 2 - pointer.x)).toBeLessThan(now.width / 2);
+    expect(Math.abs(now.y + now.height / 2 - pointer.y)).toBeLessThan(now.height / 2);
+
+    await page.keyboard.press("ControlOrMeta+0");
+    await expect.poll(width).toBeCloseTo(first.width, 0);
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("ControlOrMeta+Minus");
+    await expect.poll(width).toBeLessThan(first.width);
+    await page.keyboard.press("ControlOrMeta+Equal");
+    await page.keyboard.press("ControlOrMeta+Shift+Equal"); // "+" on most keyboards
+    await expect.poll(width).toBeGreaterThan(first.width);
+    await page.keyboard.press("ControlOrMeta+0");
+    await page.mouse.wheel(0, 900); // and without Ctrl the wheel scrolls, as ever
+    await expect(words).not.toBeInViewport();
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("is made bigger by two fingers on a trackpad as Safari says them", async () => {
+    const page = await opened(sheets(3));
+    const sails = onPaper(page, "sails.pdf");
+    const words = sails.getByText("Sheet 1", { exact: true });
+    await expect(sails.getByText("1 / 3")).toBeVisible();
+    const width = async () => (await words.boundingBox())?.width ?? Number.NaN;
+    const first = await width();
+    // No browser of the tests has fingers: the three things that Safari says of them, as it says them.
+    await sails.locator("#container").evaluate((pages) => {
+      const say = (type: string, scale: number) => {
+        const said = new Event(type, { bubbles: true, cancelable: true });
+        pages.dispatchEvent(Object.assign(said, { scale, clientX: 100, clientY: 100 }));
+      };
+      say("gesturestart", 1);
+      say("gesturechange", 1.2);
+      say("gesturechange", 1.6);
+    });
+    await expect.poll(width).toBeGreaterThan(first * 1.5);
+    await expect.poll(width).toBeLessThan(first * 1.7);
+    await expect(sails.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("goes through the places with the words, forward and back, and says when there are none", async () => {
     const page = await opened(pdf(["Main sail", "Engine", "Small sail"]));
     const sails = onPaper(page, "sails.pdf");

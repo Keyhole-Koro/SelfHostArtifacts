@@ -57,6 +57,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - Lists, search and feeds read far fewer rows of the database.
 - A reader of a public page who follows a link to another page of the site is told that this is not public, and whom to
   ask, in place of a bare screen for signing in. Whether there is a page behind the link, they do not learn.
+- In a PDF, Ctrl (Cmd on a Mac) with the wheel, with plus, minus and 0, and two fingers on a trackpad make the PDF
+  larger and smaller, not the whole site. The wheel zooms around the place that the pointer is on.
 - Before you are in, the first key does the one thing that the screen is for: Enter signs in or shows a secret, and the
   name on an invite is typed at once.
 

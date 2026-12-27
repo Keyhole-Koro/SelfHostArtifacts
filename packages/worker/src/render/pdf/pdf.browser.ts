@@ -7,16 +7,9 @@ import type { Lang } from "../../ui/lang.ts";
 import { tell } from "../frame/line.browser.ts";
 import { tellOfTouches } from "../frame/touch.browser.ts";
 import { inAddress, pdfFileOf, pdfPage } from "../links.ts";
-import {
-  type EventBus,
-  type Pages,
-  PDFJS_FOLDER,
-  PDFJS_MODULES,
-  type PdfDocument,
-  type PdfJs,
-  type PdfJsViewer,
-} from "./pdfjs.ts";
+import { type EventBus, PDFJS_FOLDER, PDFJS_MODULES, type PdfDocument, type PdfJs, type PdfJsViewer } from "./pdfjs.ts";
 import { PDF_WORDS } from "./words.ts";
+import { letZoom } from "./zoom.browser.ts";
 
 const t = PDF_WORDS[document.documentElement.lang as Lang];
 const container = find("#container");
@@ -134,34 +127,6 @@ function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument
     pages.setDocument(pdf);
     linkService.setDocument(pdf, null);
   };
-}
-
-/** The pages are as wide as the paper until the reader zooms, also when the paper gets wider or narrower. */
-function letZoom(pages: Pages): () => void {
-  let fits = true;
-  const button = find("#fit");
-  function fitWidth(): void {
-    fits = true;
-    button.setAttribute("aria-pressed", "true");
-    if (pages.pagesCount) pages.currentScaleValue = "page-width";
-  }
-  function stopFitting(): void {
-    fits = false;
-    button.setAttribute("aria-pressed", "false");
-  }
-  new ResizeObserver(() => {
-    if (fits) fitWidth();
-  }).observe(container);
-  button.addEventListener("click", fitWidth);
-  find("#zoom-in").addEventListener("click", () => {
-    stopFitting();
-    pages.increaseScale();
-  });
-  find("#zoom-out").addEventListener("click", () => {
-    stopFitting();
-    pages.decreaseScale();
-  });
-  return fitWidth;
 }
 
 /** Finds words as they are typed. Enter goes to the next place that has them, Shift+Enter to the one before. */

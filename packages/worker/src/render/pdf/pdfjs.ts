@@ -60,9 +60,16 @@ export interface Pages {
   /** 0 until the document is there. */
   readonly pagesCount: number;
   currentPageNumber: number;
+  /** How large the pages are drawn: 1 is their own size. */
+  readonly currentScale: number;
+  /** The same, or a way to choose it, such as "page-width". */
   currentScaleValue: string;
-  increaseScale(): void;
-  decreaseScale(): void;
+  /**
+   * Draws them larger or smaller: by so many `steps` of a tenth, or `scaleFactor` times as large. The point `origin` of
+   * the window stays where it is, and with a `drawingDelay` the pages are stretched for so many ms before they are
+   * drawn anew.
+   */
+  updateScale(change: { steps?: number; scaleFactor?: number; origin?: [number, number]; drawingDelay?: number }): void;
   setDocument(document: PdfDocument): void;
 }
 
