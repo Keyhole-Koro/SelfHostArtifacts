@@ -7,6 +7,8 @@ import {
   chips,
   guest,
   hiddenIn,
+  issue,
+  json,
   linkTo,
   owner,
   page,
@@ -48,7 +50,22 @@ beforeAll(async () => {
 describe("the activity", () => {
   it("says that there is none, and how one hears of some", async () => {
     expect(wordsOf(await centre("/activity"))).toBe("Activity Nothing happened here lately.");
-    expect(wordsOf(await centre("/notifications"))).toMatch(/^Nothing yet\. You hear of it when somebody names you/);
+    expect(wordsOf(await centre("/notifications"))).toMatch(
+      /^Nothing yet\. You hear of it here when somebody names you in a comment on a page, answers/,
+    );
+  });
+
+  it("promises nothing about issues, of whose comments nobody is told", async () => {
+    const key = await issue("Harbor", "Paint the pier", { key: "HAR" });
+    const comments = `/issues/${key}/comments`;
+    const first = (await send(comments, { body: "Which colour?" })).to.split("#c-")[1]!;
+    // An agent answers in the thread of the owner, and names them.
+    await json("POST", `/api/v1${comments}`, { body: "Red, @Alex.", reply_to: first });
+    for (const [lang, words] of [
+      ["en", "What is said about an issue is not told here."],
+      ["ja", "課題のコメントは、ここには届きません。"],
+    ] as const)
+      expect(wordsOf(await centre("/notifications", owner, { "accept-language": lang }))).toContain(words);
   });
 
   it("has what happened under the names of the days, and says who did it as the reader knows them", async () => {
