@@ -8,6 +8,7 @@ import { first, type Sql, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 import { UNREAD } from "../pages/notifications.ts";
+import { signInAddress } from "../ui/sign-in-address.ts";
 import {
   beginSend,
   deleteOtherSessions,
@@ -108,7 +109,7 @@ function loginRedirect(c: Context<AppEnv>) {
   const page = c.req.header("referer") ?? "";
   const formOn = page.startsWith(`${origin}/`) ? page.slice(origin.length) : "/";
   const next = c.req.method === "GET" ? c.req.path + new URL(c.req.url).search : formOn;
-  return c.redirect(`/auth/login?next=${encodeURIComponent(next)}`);
+  return c.redirect(signInAddress(next));
 }
 
 // Who may ask for a page of ours, or send something from one. The routes name one of the first four, and one of the

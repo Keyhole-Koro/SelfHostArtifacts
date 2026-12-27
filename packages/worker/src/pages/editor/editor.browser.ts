@@ -15,7 +15,7 @@ import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { type Answer, isSignedOut, post, reach } from "../../ui/reach.browser.ts";
+import { type Answer, isSignedOut, post, reach, signInAt } from "../../ui/reach.browser.ts";
 import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
 import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
@@ -430,9 +430,7 @@ export class Editor {
   #why(answer: Answer | undefined, stays: boolean): Line {
     if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#save(stays) } };
     if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang, answer.refused) };
-    const back = encodeURIComponent(location.pathname + location.search);
-    const does = () => location.assign(`/auth/login?next=${back}`);
-    return { words: t.signedOut, act: { says: t.signIn, does } };
+    return { words: t.signedOut, act: { says: t.signIn, does: () => location.assign(signInAt()) } };
   }
 
   #clash(answer: Answer): boolean {

@@ -1,5 +1,5 @@
 /** The links in the page: what they lead to, and a click on one. */
-import { isOpenToAll, leavingPublic } from "../../accounts/sign-in-address.ts";
+import { isOpenToAll, leavingPublic } from "../../ui/sign-in-address.ts";
 import { tell, tokenIn } from "../frame/line.browser.ts";
 import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, pdfScreen, type Target, targetOf } from "../links.ts";

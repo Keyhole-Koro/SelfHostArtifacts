@@ -1,9 +1,11 @@
 /** What our scripts ask of the site, and what the reader hears when nothing comes of it. */
+
 import { all, csrf, make } from "./dom.browser.ts";
 import { say } from "./frame/toast.browser.ts";
 import { SCRIPT_WORDS } from "./frame/words.ts";
 import type { Lang } from "./lang.ts";
 import { refusalWords } from "./refusal-words.ts";
+import { signInAddress } from "./sign-in-address.ts";
 
 const lang = document.documentElement.lang as Lang;
 const t = SCRIPT_WORDS[lang];
@@ -99,7 +101,7 @@ export async function post(address: string, what: (token: string) => RequestInit
 export const isSignedOut = ({ url }: Answer): boolean => url.pathname.startsWith("/auth/");
 
 /** Where one signs in, and comes back to this screen. */
-export const signInAt = (): string => `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+export const signInAt = (): string => signInAddress(location.pathname + location.search);
 
 /**
  * Says why nothing has come of what was sent, and what can be done about it. `wrote`: it had words of the reader in it,
