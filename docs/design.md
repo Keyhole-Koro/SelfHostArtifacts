@@ -35,7 +35,7 @@ Codex CLI・Gemini CLI（と将来ほかのエージェント）が、HTML の�
    └ /c/:token/*      ページ本体。外枠の sandbox iframe から読む
 ```
 
-Worker は1つ、ホストも1つ。パスで振り分ける。
+Worker は1つ、ホストも1つ。パスで振り分ける。サイトが別のアドレスに移ったときだけ、前のホストも同じ Worker が受ける（「アドレスを変えたとき」）。
 
 ### MCP はローカル（stdio）にする
 
@@ -49,12 +49,13 @@ Claude の Artifact ツールが `file_path` を受け取るのは、ツール�
 
 ## 設定
 
-ドメインは `wrangler.toml` の変数で決める。コードにドメインを書かない。ホストは1つだけで、サブドメインのワイルドカードも別ドメインも要らない。
+ドメインは `wrangler.toml` の変数で決める。コードにドメインを書かない。サイトのホストは1つだけで、サブドメインのワイルドカードも別ドメインも要らない。
 
 ```toml
 [vars]
 APP_HOST = "rolltop.example.com"
 KEEP_VERSIONS = "0"              # 残す版の数。0 なら全部残す
+FORMER_HOSTS = "pages.example.com" # 前のホスト（カンマ区切り）。アドレスを変えたことがあるときだけ書く
 TRASH_DAYS = "30"                # 削除してから本当に消すまでの日数
 
 # 秘密情報は wrangler secret put で入れる
@@ -65,6 +66,37 @@ TRASH_DAYS = "30"                # 削除してから本当に消すまでの日
 - 個人の設定（実際のドメインやメールアドレス）は `wrangler.toml` に直接書かず、`wrangler.local.toml`（git 管理外）に分ける。リポジトリには例だけを置く
 
 example.com なら `APP_HOST = "rolltop.example.com"`。
+
+### アドレスを変えたとき（`FORMER_HOSTS`）
+
+サイトを `pages.example.com` から `rolltop.example.com` に移したら、`APP_HOST` を新しいほうにし、前のホストを `FORMER_HOSTS` に書く。両方の Custom Domain が同じ Worker に届き、古いリンク、前のアドレスで作ったパスキー、つないであるパソコン、GitHub の webhook がそのまま働く。書かなければ、答えは 1 つも変わらない。`FORMER_HOSTS` にホスト名でないものや今のホストを書くと、起動時のエラーになる。
+
+`loadConfig` の `origins` が、今のホストを先頭に、サイトのアドレスだったもの全部を持つ。リクエストの `config` は、届いたホストのもの（`atHost`）。だから Origin の照合や、答えに書くアドレスは、届いたホストに合う。
+
+前のホストの答え（`site/moved.ts`）:
+
+| 来たもの | 答え |
+|---|---|
+| `/api/v1/*`, `/hooks/*` | 今のホストと同じに動く。答えのアドレスは、聞かれたホストのもの。0.10.1 のコマンドは、つないだホストと違うアドレスを受け付けないため |
+| `/secret/*` | 今のホストと同じに動く。受け取りの鍵が、このアドレスのブラウザにしかないため |
+| `/auth/former`, `/auth/passkey/login/*`, `/assets/*`, `/.well-known/webauthn` | 前のアドレスのパスキーで入るためのもの（「認証」） |
+| ほかの GET で、画面を開くもの、ダウンロード、ブラウザ以外 | 302 で、今のホストの同じパスとクエリへ。`#` から後ろはブラウザが付け直す。ブラウザが覚え込む 301 と 308 は、戻せなくなるので使わない |
+| 開いたままのタブの中の iframe | 410。移ったことと、新しいアドレスを別のタブで開くリンクだけの小さな画面 |
+| 開いたままのタブのスクリプトと、書き込み | 410、`x-refused: moved`、`x-moved: <今の origin>`。何もしていない |
+
+- 転送先はいつも「今の origin + 届いたパスとクエリ」で、ほかのサイトへは行かない。前のホストではセッションを読まず、始めず、終わらせない
+- `/api/v1` の答えには、どのホストでも `x-rolltop-hosts: rolltop.example.com, pages.example.com`（今のホストが先頭）が付く。`FORMER_HOSTS` がなければ付かない
+- 署名はパスを対象にし、ホストを含まない。だから同じ鍵がどちらのホストでも通る。nonce は両方で合わせて 1 回だけ
+- 保存してある文章は書き換えない。リンクを読む所（`pageLinks`、`markdownLinks`、`pageIdsIn`、課題のリンク）は `origins` の全部を自分のアドレスとして扱い、描くときは今のアドレスにする。HTML のページの中のリンクは、押したときに枠のスクリプトが今のアドレスに直す（`render/frame/link.browser.ts`）
+- 課題につないだページは `issue_refs.page_id` で同じものと分かる。同じページを前と今のアドレスで書いても 1 つ
+
+開いたままのタブ（`ui/moved.browser.ts`、`ui/frame/unsent.browser.ts`）:
+
+- 送ったものは保存されない。フォームの下、編集の下の行、紙の中、画面の下に、移ったことと「新しいアドレスを開く」を出す。書いたものはその場に残し、新しいアドレスは別のタブで開く
+- 別の画面へ移ろうとしたとき、書きかけがなければ新しいアドレスの同じ画面へ進む。あれば進まずにそう言う。ブラウザが持つ下書きは前のアドレスのもので、新しいほうからは見えないため
+- スクリプトなしのフォーム（0.10.1 のコメントなど）は画面ごと移るので、送った言葉をコピーできる画面を返す。`Origin` が前のホスト自身のときだけ。ほかのサイトの言葉を自分の画面に出さない
+
+前のホストをやめると、そこへのリンク、そこで作ったパスキー、webhook は使えなくなる。
 
 ## パス
 
@@ -83,6 +115,8 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 | `/projects/:name` | プロジェクトの設定（説明、見せる相手、メンバー、マイルストーン、GitHub） | root |
 | `/pair/:code` | `rolltop login` の承認画面 | root |
 | `/auth/login`, `/auth/passkey/*`, `/auth/link/:token`, `/auth/logout`, `/auth/from-public` | パスキーとログインリンク。最後は、公開ページのリンクがサイトの中へ出るときの通り道 | — |
+| `/auth/former` | 前のホストだけ。そこで作ったパスキーを聞き、今のホストのログインリンクへ進む | — |
+| `/auth/passkey-here` | 前のアドレスのパスキーで入った人に、新しいパスキーを 1 度だけ勧める | パスキーのセッション |
 | `/a/:id/share`, `/a/:id/share/reset`, `/a/:id/share/off` | 公開リンクを作る・延長する／作り直す／止める（POST） | root（パスキーのセッション） |
 | `/s/:id/:key` | 公開リンクの外枠（最新版だけ） | パスの中の鍵 |
 | `/c/:token/*` | ページ本体の配信 | パスの中の署名付きトークン |
@@ -156,6 +190,19 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 - challenge は D1 に置かず、署名付きの短命 cookie（5分、1回で消費）に入れる
 - パスキーの JSON 処理は外部ライブラリなしで自前（`/assets/passkey.js`）。CDN を読まないので、管理画面の CSP は `script-src 'self' 'nonce-…'` のまま
 - 1台の端末（またはパスワードマネージャー）に同じ人のパスキーは1つ（`excludeCredentials`）。別の端末からは `/account` で追加する
+
+パスキーは、作ったホスト（rpId）のもの。サイトのアドレスが変わると（`FORMER_HOSTS`）、次の 2 つの道で、前のパスキーのまま入れる。
+
+- **1 度で入る**: 今のホストの `/auth/login` が、前のホストのパスキーを求める。前のホストの `/.well-known/webauthn` が今の origin を挙げているので、ブラウザがそれを許す（WebAuthn の Related Origin Requests）
+- **前のホストを通る**: それができないブラウザは `SecurityError` を返す。スクリプトは前のホストの `/auth/former` へ進み、そこで同じパスキーを使うと、セッションは作らずに今のホストのログインリンク（2分・1回）へ進む。パスワードマネージャーの答え方はまちまちなので、「この端末にパスキーがないとき」にも、この画面へのリンクがいつもある
+
+ブラウザは一度に 1 つのホストのパスキーしか探せないので、前のホストのパスキーを持つ人がいる間は、ログインのボタンがホストごとに並ぶ。どのホストのものかは `passkeys.rp_id` に書く。作ったときと、使ったときに分かる。null は「まだ分からない」で、それを理由に断ることはない。オーナーのだれかが今のホストのパスキーを持つまでは、前のホストのボタンが先。
+
+- 今のホストは自分の全部のホストのパスキーを受け付け、前のホストは自分のものだけを受け付ける。`Origin` は届いたホストのものだけ
+- 前のパスキーで入った人には、新しいアドレスのパスキーを作るかを 1 度だけ聞く（`/auth/passkey-here`、`told_at`）。今のホストのパスキーをもう持つ人には聞かない。あとは `/account` のパスキーの下に「〜 で作成」と出るだけ
+- 新しいパスキーは、いつも今のホストのもの。`excludeCredentials` には今のホストのものだけを入れる。前のものを持つ端末でも、新しいものを作れるように
+- サイトのアドレスでなくなったホストのパスキーは、使えないものとして数える。使える最後の 1 つは外せない
+- ブラウザが cookie を送らずに前のホストから来ることがある（Safari は、手で開いた前のアドレスからの転送でも送らない）。ドメインの違うホストの間でだけ起きる。`FORMER_HOSTS` があるとき、手で開いた `/auth/login` は「開いています…」を一度はさむ
 
 ### 人が増える経路
 
@@ -421,7 +468,9 @@ create table passkeys (         -- WebAuthn の公開鍵。1人に複数
   transports text,
   label text not null,          -- "Mac · Safari" など
   created_at text not null,
-  last_used_at text
+  last_used_at text,
+  rp_id text,                   -- 0032。作ったホスト。null は、まだ分からない
+  told_at text                  -- 0032。新しいアドレスのパスキーを勧めた時刻
 );
 
 create table invites (          -- 招待リンク（sha256 のみ保存）
@@ -1624,6 +1673,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 - ローカルは `wrangler dev`（D1・R2 はローカル）。パスキーは `localhost` でも動く（ブラウザは localhost を安全なオリジンとして扱う）
   - テストとオフライン開発のために、`DEV_LOGIN` を `"true"` にするとログインを省略できる。`APP_HOST` が `localhost` 以外なら起動時にエラーにして、本番で有効にならないようにする
 - テストは Node の test runner で動かす（`scripts/test.mjs`）。Worker の D1 と R2 は代役で、上限とエラーは本物に合わせてある（`packages/worker/test/support`）。代役が本物と同じことは workerd で確かめる（`pnpm test:runtime`）
+- サイトを移したあとの画面は、2 つの名前を持つサイトで確かめる（`packages/worker/browser/two-hosts.ts`。https とその場で作る証明書、Chromium だけ）
 - 外から見て何も変わらないはずの変更は、`pnpm compare` で確かめる（`scripts/compare.mjs`）。前の版と今の版で同じ操作をして、サイト・CLI・MCP の答えと、最後に残ったデータの違いを全部出す
 - 外枠と sandbox の隔離（ページの JS から cookie・親の DOM・`/api` に触れないこと）は Playwright で確かめる
 - CLI と MCP は、サイトの代わりに答えるローカルのサーバーに向けて動かし、送ったものと画面に出したものを確かめる（`packages/cli/test/cli-fixture.ts`）
