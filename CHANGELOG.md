@@ -110,6 +110,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   the next page landed in the editor. A project's bar now reads Home, Menu, Top, Issues, Screen.
 - With larger letters (150 % and more on a phone) the lower bar shows its signs alone. The names ran into each other,
   and the last one was cut at the edge.
+- The board of a phone is at the column that you were looking at after the phone was turned on its side and back. It
+  came back one column off.
 - The arrow keys go from row to row in the tree of pages and in the lists of issues and pages, Home and End to the
   first and the last row. Enter opens the row and the keys stay in the list, so the next arrow goes on.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and

@@ -101,6 +101,54 @@ describe("the bar of a phone, for somebody who reads with large letters", () => 
     });
 });
 
+describe("the board of a project on a phone", () => {
+  it("is at the column that one was looking at when the phone is turned on its side, and turned back", async () => {
+    await project("Pier", "PIE");
+    const page = await open("/p/Pier/issues?as=board", mika, PHONE);
+    const board = page.locator(".board");
+    /** The columns by their names, each with how far it is from the left edge of the window. */
+    const columns = () =>
+      page
+        .locator(".column")
+        .evaluateAll((all) =>
+          all.map((one) => [
+            one.querySelector("h3")?.textContent?.trim(),
+            Math.round(one.getBoundingClientRect().left),
+          ]),
+        );
+    const first = async () => (await columns()).find(([, left]) => Number(left) >= 0)?.[0];
+    /** The window has told the screen of its size: Safari's engine does so with the next picture. */
+    const drawn = () =>
+      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect((await columns()).length).toBeGreaterThan(3);
+    const third = (await columns())[2]![0];
+    // A finger comes down on the board and moves it to the third column.
+    const touch = () => page.locator(".column h3").filter({ visible: true }).last().tap();
+    await touch();
+    await board.evaluate((one) => one.scrollTo({ left: 2 * one.clientWidth * 0.86, behavior: "instant" }));
+    await expect.poll(first).toBe(third);
+    await drawn();
+    const upright = await columns();
+    for (let turn = 0; turn < 2; turn++) {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect.poll(() => board.evaluate((one) => one.clientWidth)).toBeGreaterThan(700);
+      await drawn();
+      await page.setViewportSize(PHONE.viewport);
+      await expect.poll(columns).toEqual(upright);
+    }
+    // Where one has gone on its side is where one is, upright again.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => board.evaluate((one) => one.clientWidth)).toBeGreaterThan(700);
+    await drawn();
+    await touch();
+    await board.evaluate((one) => one.scrollTo({ left: 0, behavior: "instant" }));
+    await expect.poll(() => board.evaluate((one) => one.scrollLeft)).toBe(0);
+    await page.setViewportSize(PHONE.viewport);
+    await expect.poll(first).toBe((await columns())[0]![0]);
+    await expect.poll(async () => (await columns())[0]![1]).toBe(upright[2]![1]);
+  });
+});
+
 /** The keyboard comes up over the lower part of the window, so high, as the browser of a phone or a tablet tells it. */
 const keysUp = (page: Page, high: number) =>
   page.evaluate((high) => {
