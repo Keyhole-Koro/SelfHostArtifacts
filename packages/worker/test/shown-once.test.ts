@@ -113,6 +113,20 @@ describe("the code that signs a phone in", () => {
     expect(late.says).toContain("A code works once, within 2 minutes");
   });
 
+  it("tells its open screen in a word whether it still works, and no other session more than that it is over", async () => {
+    const mika = await sessionCookie("viewer");
+    const at = await made("/account/phone-link", mika);
+    const first = await read(at, mika);
+    expect(first.html).toContain(`data-pulse="works" data-pulse-at="${at}/pulse"`);
+    const word = async (who: Session) => (await browserGet(`${at}/pulse`, who.cookie)).json();
+    expect(await word(mika)).toEqual({ pulse: "works" });
+    expect(await word(await sessionCookie({ userId: mika.userId }))).toEqual({ pulse: "over" });
+    await followLink(SIGNS_IN.exec(first.html)![0]);
+    expect(await word(mika)).toEqual({ pulse: "over" });
+    // The screen that says so asks no more.
+    expect((await read(at, mika)).html).not.toContain("data-pulse");
+  });
+
   it("is shown to no other session, and its old address says that a code is shown where it was made", async () => {
     const mika = await sessionCookie("viewer");
     const at = await made("/account/phone-link", mika);

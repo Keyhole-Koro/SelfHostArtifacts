@@ -212,6 +212,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   comes back to it, as a phone does by itself when you return from the app where you paste the link. Only the browser
   that made it sees it, and only until it is used, cancelled or over; then the screen says so and makes a new one.
   Before, the screen became "Nothing here" and the invite link could not be seen again.
+- The screen with the QR code says by itself that the code is over, once a phone has read it or its two minutes are up.
+  Before, it went on showing a code that did nothing until the screen was loaded anew.
 - After making a public link, a new one, or an invite link, the keys are on Copy: Enter copies it. The line in a page's
   details in which you changed something (who sees it, the public link, moving) is still open when the screen is
   loaded anew.

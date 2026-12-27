@@ -26,7 +26,7 @@ const PARTS = {
 
 export type SettingsPart = keyof typeof PARTS;
 
-export interface Settings extends Pick<Frame, "toast" | "scripts"> {
+export interface Settings extends Pick<Frame, "toast" | "scripts" | "pulse"> {
   /** What it is called, if it is not one of the parts. */
   title?: string;
   /** Under that: what one has to know, in a sentence or two. */
@@ -65,6 +65,7 @@ export async function settings(
       }),
       toast: part.toast,
       scripts: part.scripts,
+      pulse: part.pulse,
     }),
   );
 }

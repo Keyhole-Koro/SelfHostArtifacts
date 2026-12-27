@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
-import type { AppEnv } from "../../core/app.ts";
+import type { AppEnv, Viewer } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields, jsonBody } from "../../core/request.ts";
 import type { Work } from "../../core/work.ts";
@@ -22,7 +22,7 @@ import {
   removePasskey,
   verifyRegistration,
 } from "../passkeys.ts";
-import { endOtherSessions, fromForm, fromScript, passkeyed } from "../session.ts";
+import { endOtherSessions, fromForm, fromScript, passkeyed, stillPasskeyed } from "../session.ts";
 import { sealedFor, tokenIn } from "../shown.ts";
 import { countOtherSessions, listPasskeys, type PasskeyRow } from "../store.ts";
 import { changeName, nameFrom } from "../users.ts";
@@ -166,20 +166,32 @@ accountScreen.post("/account/phone-link", passkeyed, fromForm, async (c) => {
   return c.redirect(`${HERE}/phone-link/${await sealedFor(work, viewer, "phone", token)}`, 303);
 });
 
+/** The link that a code at such an address stands for, as long as it works. */
+async function codeAt(work: Work, viewer: Viewer, sealed: string): Promise<string | undefined> {
+  const token = await tokenIn(work, viewer, "phone", sealed);
+  return token && (await linkBehind(work, token)) ? token : undefined;
+}
+
+/** The words by which the screen of a code notices that it is over (frame/fresh.browser.ts), and then says so. */
+const WORKS = "works";
+accountScreen.get("/account/phone-link/:sealed/pulse", stillPasskeyed, async (c) =>
+  c.json({ pulse: (await codeAt(c.var.work, c.var.viewer, c.req.param("sealed"))) ? WORKS : "over" }),
+);
+
 /**
  * The screen with the code, at an address of its own (shown.ts): the browser that asked for the code finds it there again
  * for as long as it works, which is two minutes or until a phone has read it. Any other address here, and that one
- * afterwards, says that the code is over, and makes a new one.
+ * afterwards, says that the code is over, and makes a new one. It says so by itself too, while it stays open.
  */
 for (const at of ["/account/phone-link", "/account/phone-link/:sealed"])
   accountScreen.get(at, passkeyed, async (c) => {
     const { work, viewer } = c.var;
-    const token = await tokenIn(work, viewer, "phone", c.req.param("sealed") ?? "");
-    const works = !!token && !!(await linkBehind(work, token));
+    const sealed = c.req.param("sealed") ?? "";
+    const token = await codeAt(work, viewer, sealed);
     return settings(c, "account", (screen) => {
       const t = ACCOUNT_WORDS[screen.lang];
       const back = html`<p class="ways"><a class="more" href="${HERE}">${icon("back", 16)}${t.back}</a></p>`;
-      if (!works)
+      if (!token)
         return {
           title: t.codeOver,
           lead: title(t.codeLasts),
@@ -193,6 +205,8 @@ for (const at of ["/account/phone-link", "/account/phone-link/:sealed"])
       return {
         title: t.scan,
         lead: title(t.signsIn(viewer.name)),
+        // A phone has read it, or its time is up: the screen shows no code that is dead.
+        pulse: { now: WORKS, at: `${HERE}/phone-link/${sealed}/pulse` },
         body: html`<section><div class="qr" role="img" aria-label="${t.codeIs}">${raw(qr)}</div><details class="fold"><summary>${t.linkInstead}${icon("down", 16)}</summary>${copyLine(url, FRAME_WORDS[screen.lang])}</details>${back}</section>`,
       };
     });

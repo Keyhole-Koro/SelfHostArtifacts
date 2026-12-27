@@ -32,7 +32,7 @@ const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".a
 
 /** The addresses of screens with this frame. A file is no screen. */
 const FRAMED =
-  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff|\/edit)?$)/;
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account(?:\/phone-link(?:\/[\w-]+)?)?)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff|\/edit)?$)/;
 /** Whether one can go from here to there without a page that loads. */
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);
