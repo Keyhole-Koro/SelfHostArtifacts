@@ -81,7 +81,8 @@ export async function tellWork(
   const key = keyOf(issue);
   const { session, name, agent, branch, deck, project } = report;
   const state = stateOf(report.state, key);
-  if (project !== undefined && !isSameName(project, issue.project))
+  // That a conversation has ended is taken from whichever folder it was in: nothing is noted by it.
+  if (state !== WORK_ENDED && project !== undefined && !isSameName(project, issue.project))
     throw new Refusal(
       409,
       "other_project",

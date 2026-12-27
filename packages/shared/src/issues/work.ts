@@ -20,7 +20,7 @@ export const MAX_WORK = 40;
 
 const MAX_DECK = 200;
 /** An address that leads somewhere else on every device but the computer itself. */
-const ONLY_THERE = /^((.+\.)?localhost\.?|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$/;
+const ONLY_THERE = /^((.+\.)?localhost\.?|127(\.\d+){3}|\[::1?\]|\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]|0\.0\.0\.0)$/;
 
 function readDeck(text: string): { origin: string } | { wrong: string } {
   const form = { wrong: "the address of a Deck is its origin and no more: https://deck.example.com" };

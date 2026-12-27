@@ -58,8 +58,9 @@ rolltop issue deck https://deck.example.com                        # where your 
 - `--agent` is one word of 1 to 40 letters, digits, `.`, `_` and `-`, as `claude` or `gpt-5.1`. It is kept in small
   letters. A report with a field of another form is refused (`bad_request`), and says which field.
 - What is left out stays as it was told before. `none` takes the agent, the branch or the Deck away, an empty `--name`
-  the name. `--at` is when the program saw it, in milliseconds: of two reports that arrive in the wrong order, the later
-  one counts.
+  the name. `--at` is when the program saw it, in milliseconds (a time in seconds is refused): of two reports that
+  arrive in the wrong order, the later one counts. `--project` is the project of the folder: a report for an issue of
+  another project is refused (`other_project`), but that a conversation has `ended` is taken from any folder.
 - `--deck` is the origin under which your other devices reach the program, and nothing more: no path, no key, and not
   an address that only the computer itself can open. With it the issue leads to the conversation.
 - `--all` takes `{ "deck": "https://…", "sessions": [{ "key", "session", "state", … }] }`, at most 40. What the same

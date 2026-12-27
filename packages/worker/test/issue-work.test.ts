@@ -215,6 +215,8 @@ describe("a conversation that works on an issue", () => {
       "http://127.8.9.1",
       "http://[::1]:7842",
       "http://0.0.0.0:7842",
+      "http://[::]:7842",
+      "http://[::ffff:127.0.0.1]:7842",
     ];
     for (const deck of refused) {
       const no = await tell(key, { session, state: "working", deck });
@@ -249,6 +251,8 @@ describe("a conversation that works on an issue", () => {
       { session: "ok", branch: "two words" },
       { session: "ok", at: "now" },
       { session: "ok", at: -1 },
+      // Seconds, where milliseconds are meant: it would stand there as a day of January 1970.
+      { session: "ok", at: 1766800000 },
     ];
     for (const report of bad)
       expect(await tell(key, { state: "working", ...report }), JSON.stringify(report)).toMatchObject({
@@ -266,6 +270,8 @@ describe("a conversation that works on an issue", () => {
     expect(other.body.error.message).toContain("Harbor");
     expect((await read(key)).work).toEqual([]);
     expect(await told(key, { session: "claude:tar", state: "working", project: "harbor" })).toHaveLength(1);
+    // That it has ended is taken from any folder: the record would stay otherwise, and nothing is noted by it.
+    expect(await told(key, { session: "claude:tar", state: "ended", project: "Lighthouse" })).toEqual([]);
     expect(await tell("HAR-9999", { session: "claude:tar", state: "working" })).toMatchObject({
       status: 404,
       body: { error: { code: "not_found" } },

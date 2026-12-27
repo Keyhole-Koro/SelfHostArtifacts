@@ -166,8 +166,11 @@ export const issueWorkSchema = z.object({
   deck: deck.nullable().optional(),
   /** The project of the folder that the conversation is in: a report for an issue of another project is a mistake. */
   project: projectSchema.optional(),
-  /** When the program saw this state, in milliseconds: an older report that arrives later changes nothing. */
-  at: z.number().int().min(0).max(8e15).optional(),
+  /**
+   * When the program saw this state, in milliseconds: an older report that arrives later changes nothing. A time in seconds
+   * would be a day of January 1970, and is refused.
+   */
+  at: z.number().int().min(1e12, "at is a time in milliseconds, as Date.now() gives it").max(8e15).optional(),
 });
 export type IssueWorkInput = z.infer<typeof issueWorkSchema>;
 
