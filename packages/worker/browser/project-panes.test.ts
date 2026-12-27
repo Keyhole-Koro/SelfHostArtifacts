@@ -20,7 +20,7 @@ import {
   said,
   UPRIGHT,
 } from "./project.ts";
-import { type Person, person } from "./seed.ts";
+import { type Person, person, published } from "./seed.ts";
 
 /** How light something is as it is drawn on the ground of the screen, of 255. */
 const lightness = (it: Locator): Promise<number> =>
@@ -239,6 +239,32 @@ describe("the left pane", () => {
       expect(Math.abs(picked! - ground!), colorScheme).toBeGreaterThan(5);
       expect(Math.abs(here! - picked!), "one can tell them apart").toBeGreaterThan(12);
     }
+  });
+});
+
+describe("the page that is open, in the left pane", () => {
+  it("is marked more than the row that the pointer is on, and that one too, by day and by night", async () => {
+    await project("Shoal", "SHO");
+    const tides = await published("Tides", "# Tides\n\nHigh water is at noon.", { project: "Shoal" });
+    await published("Boat", "# Boat\n\nIt has a red sail.", { project: "Shoal" });
+    const page = await open(tides, mika);
+    const tree = left(page).getByRole("navigation", { name: "Pages" });
+    const here = places(page).getByRole("link", { name: /^Pages/ });
+    const [shown, pointed] = [tree.getByRole("link", { name: "Tides" }), tree.getByRole("link", { name: "Boat" })];
+    await expect(shown).toHaveAttribute("aria-current", "true");
+    await pointed.hover();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const [floor, place, open, under] = (await Promise.all(
+        [page.locator("body"), here, shown, pointed].map(lightness),
+      )) as [number, number, number, number];
+      expect(Math.abs(under - floor), `${colorScheme}: one sees where the pointer is`).toBeGreaterThan(5);
+      expect(Math.abs(open - floor) - Math.abs(under - floor), `${colorScheme}: the open page`).toBeGreaterThan(4);
+      expect(Math.abs(place - open), `${colorScheme}: the place stands out from it`).toBeGreaterThan(12);
+    }
+    // And by its letters, for whoever does not tell two greys apart.
+    await expect(shown.locator(".w")).toHaveCSS("font-weight", "600");
+    await expect(pointed.locator(".w")).toHaveCSS("font-weight", "400");
   });
 });
 

@@ -328,8 +328,10 @@ a.grab,
 .left .rows {
   margin: 0;
 }
+/* What is picked or open, by its ground and by its letters. */
 .left .row[aria-current] {
   background: var(--picked);
+  font-weight: 600;
 }
 /* The place where one is; without places, the page that is shown. */
 .left .row[aria-current="page"],
@@ -338,8 +340,14 @@ a.grab,
   box-shadow: var(--here-edge);
   font-weight: 600;
 }
-.left .row[aria-current] .m {
+.left .row[aria-current] :is(.m, small, .quote) {
   font-weight: 400;
+}
+/* One reads down these rows with the pointer on one and another one open: it does not look like that one. */
+@media (hover: hover) {
+  .left :is(.row, .more):not([aria-current], [aria-busy="true"]):hover {
+    background-color: var(--pointed);
+  }
 }
 .left .more {
   margin: 0;
@@ -768,6 +776,8 @@ form[aria-busy="true"] {
   .sheet.left {
     --here: var(--fill-2);
     --here-edge: none;
+    --picked: var(--fill);
+    --pointed: color-mix(in srgb, var(--fill) 55%, transparent);
     padding-inline: 4px;
   }
   .sheet:is(.left, .rail):not(:target, .open),

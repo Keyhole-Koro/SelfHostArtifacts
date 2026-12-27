@@ -21,9 +21,11 @@
   --chosen: var(--paper);
   /* In a switch, what is pressed and on its way: it goes in, as what is chosen there stands out */
   --sunk: var(--fill-2);
-  /* On the floor: the place where one is, and what is picked in the left pane, which is always marked much less than that */
+  /* On the floor: the place where one is; what is picked in the left pane, which is always marked much less than that;
+     and the row there that the pointer is on, which is marked less again */
   --here: var(--paper);
-  --picked: var(--fill);
+  --picked: var(--fill-2);
+  --pointed: var(--fill);
   /* As words are marked in a page that somebody has commented on (render/nav/passages.browser.ts) */
   --marker: rgb(245 196 0 / 0.35);
   --edge: 0 0 0 1px rgb(28 27 24 / 0.07), 0 1px 2px rgb(28 27 24 / 0.05);
@@ -65,7 +67,8 @@
     --chosen: #4a4a45;
     --sunk: rgb(0 0 0 / 0.28);
     --here: #2c2c2a;
-    --picked: rgb(255 255 255 / 0.04);
+    --picked: rgb(255 255 255 / 0.055);
+    --pointed: rgb(255 255 255 / 0.03);
     --edge: 0 0 0 1px rgb(255 255 255 / 0.07);
     --float: 0 0 0 1px rgb(255 255 255 / 0.12), 0 12px 40px rgb(0 0 0 / 0.6);
     --p-lc: 0.77 0.115;

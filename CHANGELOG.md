@@ -74,6 +74,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   cut at the lower edge.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
   deleting a page leads there.
+- In the left list of a project, the page that is open is told apart from the row that the pointer is on: it has
+  heavier letters and the darker ground, by day and by night. The two looked the same, and in the dark the row under
+  the pointer was the stronger one. The same holds for what is picked there (a state, a label).
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.
