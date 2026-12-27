@@ -10,11 +10,14 @@ import {
 } from "@rolltop/shared";
 import { sha256Hex, utf8 } from "./bytes.ts";
 import { CommandError } from "./error.ts";
-import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
+import { follow, PATIENCE_SECONDS, STILL_PAIRED, siteOf } from "./moved.ts";
+import { loadConfig, type ProfileConfig, paths } from "./profile.ts";
 
 export interface Session {
   config: Required<Pick<ProfileConfig, "host" | "device_id">> & ProfileConfig;
   origin: string;
+  /** Every origin that is or was the site's own, that one first. */
+  origins: string[];
   key: KeyObject;
 }
 
@@ -36,7 +39,7 @@ export function session(): Session {
       "damaged_key",
     );
   }
-  return { config: config as Session["config"], origin: originFor(config.host), key };
+  return { ...siteOf(config as Session["config"]), key };
 }
 
 interface RequestOptions {
@@ -63,12 +66,26 @@ export function within(seconds: number): Limit {
 const tooLate = (s: Session, { seconds }: Limit) =>
   new CommandError(`${s.origin} did not answer within ${seconds} seconds.`, "network");
 
+/**
+ * What the site answers. If it says that it has moved, the session goes on at its present host (moved.ts), but not that of a
+ * command that has a limit: whoever waits for that one should not wait for two answers.
+ */
 export async function signedFetch(
   s: Session,
   method: string,
   pathWithQuery: string,
   opts: RequestOptions = {},
 ): Promise<Response> {
+  const answer = await sendSigned(s, method, pathWithQuery, opts);
+  if (!opts.limit) await follow(s, answer, asksForItself);
+  return answer;
+}
+
+/** Whether a host takes this computer's key. */
+export const asksForItself = (s: Session): Promise<Response> =>
+  sendSigned(s, "GET", STILL_PAIRED, { limit: within(PATIENCE_SECONDS) });
+
+async function sendSigned(s: Session, method: string, pathWithQuery: string, opts: RequestOptions): Promise<Response> {
   // fetch writes an address in its own way (' becomes %27, a/../b becomes b): what is signed is what it will send.
   const { origin, pathname, search } = new URL(`${s.origin}${pathWithQuery}`);
   const sent = `${pathname}${search}`;
@@ -137,8 +154,18 @@ export async function uploadMissing(s: Session, files: { sha256: string; bytes: 
   return missing.length;
 }
 
+/**
+ * Whether an address is one of the site. Its host may be where the site is since today: when this computer has not heard of
+ * that yet, it asks the site.
+ */
+export async function isOurs(s: Session, { host }: URL): Promise<boolean> {
+  const isKnown = () => s.origins.some((origin) => new URL(origin).host === host);
+  if (!isKnown()) await expectOk(await signedFetch(s, "GET", STILL_PAIRED));
+  return isKnown();
+}
+
 /** The id of the page at an address (…/a/<id>), which has to be on this profile's site. */
-export function pageIdFrom(s: Session, url: string): string {
+export async function pageIdFrom(s: Session, url: string): Promise<string> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -147,7 +174,7 @@ export function pageIdFrom(s: Session, url: string): string {
     throw new CommandError(`Not the address of a page: ${url}`, "bad_url");
   }
   const id = pageIdAt(parsed.pathname);
-  if (!id || parsed.host !== new URL(s.origin).host) {
+  if (!id || !(await isOurs(s, parsed))) {
     throw new CommandError(`Not the address of a page of ${s.origin}: ${url}`, "bad_url");
   }
   return id;

@@ -28,7 +28,7 @@ export const labels = operation({
   },
   run: async ({ url, add, remove }): Promise<LabelResponse> => {
     const s = session();
-    const id = pageIdFrom(s, url);
+    const id = await pageIdFrom(s, url);
     if (!add?.length && !remove?.length) {
       const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
       return { id, labels: page.labels ?? [] };

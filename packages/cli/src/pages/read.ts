@@ -9,15 +9,16 @@ import { numberOf, value } from "../options.ts";
 import { rememberSeen } from "../profile.ts";
 
 /**
- * The latest version of each page (by its address) that this very process has read. An MCP server runs as long as its
+ * The latest version of each page that this very process has read. An MCP server runs as long as its
  * agent does, so what it has read, the agent that publishes next has seen. A command of its own has read nothing before.
  */
 const seenHere = new Map<string, number>();
-const addressOf = (s: Session, id: string) => `${s.origin}/a/${id}`;
-export const readHere = (s: Session, id: string): number => seenHere.get(addressOf(s, id)) ?? 0;
+/** This computer has another id at every site, but the same one wherever the site moves to. */
+const nameOf = (s: Session, id: string) => `${s.config.device_id} ${id}`;
+export const readHere = (s: Session, id: string): number => seenHere.get(nameOf(s, id)) ?? 0;
 
 async function noteSeen(s: Session, id: string, version: number): Promise<void> {
-  seenHere.set(addressOf(s, id), version);
+  seenHere.set(nameOf(s, id), version);
   // The page was read all the same. What is wrong with the notes, the next publish says.
   await rememberSeen(id, version).catch(() => undefined);
 }
@@ -42,7 +43,7 @@ const TEXT_TYPES = /^(text\/|application\/json|image\/svg\+xml)/;
 
 async function readPage(given: { url: string; path?: string; version?: number }): Promise<ReadFile> {
   const s = session();
-  const id = pageIdFrom(s, given.url);
+  const id = await pageIdFrom(s, given.url);
   const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
   const version = page.versions.find((v) => v.version === (given.version ?? page.version));
   if (!version) throw new CommandError(`Version ${given.version} does not exist.`, "not_found");

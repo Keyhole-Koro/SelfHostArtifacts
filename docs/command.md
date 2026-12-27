@@ -46,6 +46,27 @@ Keys and notes are in `~/.config/rolltop/<profile>` (`XDG_CONFIG_HOME` puts them
 called `artifact`: that name still runs it, `ARTIFACT_…` is read where `ROLLTOP_…` is not set, and a computer that has
 `~/.config/artifact` goes on using it.
 
+## When the site has moved
+
+A site that has [moved to another address](deploy.md#moving-to-another-address) tells the command so, whatever you run next. The
+command asks the new address with the key of this computer, and when it is let in, goes on there and says so once, on
+standard error:
+
+```
+The site has moved to https://rolltop.example.com. This computer goes on there with the same key.
+```
+
+It stays the same device, so it opens the same secrets. Addresses of pages work with the old host and with the new one.
+`rolltop setup --host <new host>` does the same at once, also when the old address is gone. Do not use `rolltop login` for
+it: that pairs the computer as a new device, which can open nothing in the vault until another one lets it in.
+
+`rolltop issue connect` leaves a webhook and a link that name the old address as they are, and says where on GitHub they can
+be changed.
+
+Versions up to 0.10 do not notice a move. They go on at the old address as long as it leads to the new one, but refuse pages by
+their new address, and their `setup --host <new host>` pairs the computer as a new device. So update the command first, and
+every copy of it on a computer at the same time.
+
 ## MCP tools
 
 | Tool | What it does |

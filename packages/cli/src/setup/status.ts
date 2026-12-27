@@ -11,7 +11,13 @@ function deployment() {
 
 function formatDeployment(d: ReturnType<typeof deployment>): string {
   if (!d.configured) return "Not set up. Run `rolltop setup --host <host>`.";
-  return `Deployment: ${d.origin}\nDevice: ${d.device_name ?? "?"} (${d.device_id ?? "not logged in"})\nProfile: ${profileDir()}`;
+  const others = d.other_hosts?.map(originFor) ?? [];
+  return [
+    `Deployment: ${d.origin}`,
+    ...(others.length ? [`Its other address${others.length > 1 ? "es" : ""}: ${others.join(", ")}`] : []),
+    `Device: ${d.device_name ?? "?"} (${d.device_id ?? "not logged in"})`,
+    `Profile: ${profileDir()}`,
+  ].join("\n");
 }
 
 export const status = command({

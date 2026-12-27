@@ -43,10 +43,10 @@ export const move = operation({
         .describe("Its place among the pages with the same parent, from 1"),
     }),
   },
-  run: ({ url, project, parent, position }) => {
+  run: async ({ url, project, parent, position }) => {
     const s = session();
-    const id = pageIdFrom(s, url);
-    const to: MoveRequest = { project, parent: parent && pageIdFrom(s, parent), position };
+    const id = await pageIdFrom(s, url);
+    const to: MoveRequest = { project, parent: parent && (await pageIdFrom(s, parent)), position };
     return signedJson<MoveResponse>(s, "PATCH", `/api/v1/artifacts/${id}`, to);
   },
   text: ({ restriction, ...r }) =>

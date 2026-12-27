@@ -19,10 +19,12 @@ import { setting } from "./setting.ts";
 
 /**
  * What the command keeps on this computer is in a folder for each profile, ~/.config/rolltop/<profile>/:
- *   config.json                   the site's host, this device's id, and its public key for the vault
+ *   config.json                   the site's host and its other ones, this device's id, and its public key for the vault
+ *   config.lock                   there while a command changes that
  *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
  *   state.json                    which local file was published as which page
  *   state.lock                    there while a command changes that
+ *   move-tried.json               when a host that the site has moved to did not take the key yet (moved.ts)
  *   vault-key.json                the device's key for the vault, where there is no keyring (vault/keystore.ts)
  *   vault-key.lock                there while a command looks for that key or makes it (vault/device-key.ts)
  *   vault-known-keys.json         the public keys of others that a collection's key was wrapped for (vault/known-keys.ts)
@@ -32,6 +34,8 @@ import { setting } from "./setting.ts";
 
 export interface ProfileConfig {
   host: string;
+  /** Where the site was before, or will be: it has named them itself (moved.ts). Their addresses are its own too. */
+  other_hosts?: string[];
   device_id?: string;
   device_name?: string;
   /** The vault member id and encryption public key registered for this device (`rolltop vault key`). */
@@ -102,7 +106,7 @@ export const paths = {
 export function loadConfig(): ProfileConfig | undefined {
   return readJson<ProfileConfig>(
     paths.config(),
-    (c) => typeof c.host === "string" && URL.canParse(originFor(c.host)),
+    ({ host, other_hosts: others = [] }) => Array.isArray(others) && [host, ...others].every(hasAddress),
     "delete it and run `rolltop setup --host <host>`, which pairs this computer again, as a new device.",
   );
 }
@@ -110,6 +114,14 @@ export function loadConfig(): ProfileConfig | undefined {
 export function saveConfig(config: ProfileConfig): void {
   writeJson(paths.config(), config);
 }
+
+/** One command at a time changes the settings. `change` gives them as they are to be, or undefined when they are right. */
+export const changeConfig = (change: (config: ProfileConfig) => ProfileConfig | undefined): Promise<void> =>
+  alone(join(profileDir(), "config.lock"), () => {
+    const config = loadConfig();
+    const changed = config && change(config);
+    if (changed) saveConfig(changed);
+  });
 
 export function loadState(): State {
   return (
@@ -194,3 +206,8 @@ export function originFor(host: string): string {
   const local = name === "localhost" || name === "127.0.0.1" || name === "[::1]";
   return `${local ? "http" : "https"}://${host}`;
 }
+
+const hasAddress = (host: unknown): boolean => typeof host === "string" && URL.canParse(originFor(host));
+
+/** Whether this is the name of a host, maybe with a port, and nothing else. */
+export const isHost = (host: string): boolean => hasAddress(host) && new URL(originFor(host)).host === host;

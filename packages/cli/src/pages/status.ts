@@ -17,7 +17,7 @@ interface PageStatus {
 
 export async function pageStatus(url: string): Promise<PageStatus> {
   const s = session();
-  const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${pageIdFrom(s, url)}`);
+  const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${await pageIdFrom(s, url)}`);
   const { id, title, project, version, updated_at } = page;
   const source = page.versions.find((v) => v.version === version)?.source;
   const said = source === undefined ? {} : { source, bar: sourceText(source) ? `from ${sourceText(source)}` : null };

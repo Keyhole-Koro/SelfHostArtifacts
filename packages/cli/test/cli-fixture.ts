@@ -39,6 +39,8 @@ export interface CliFixture {
   requests: string[];
   /** The bodies of the requests that had one, as text. */
   bodies: string[];
+  /** The key that the site knows this computer by. */
+  publicKey: KeyObject;
   run(args: string[], options?: Around & { env?: Record<string, string> }): Promise<Ran>;
   close(): Promise<void>;
 }
@@ -50,6 +52,7 @@ export interface Reply {
   picture?: Uint8Array;
   /** Where it sends the command to instead. */
   location?: string;
+  headers?: Record<string, string>;
 }
 
 /** What the stand-in answers. Nothing: 200 and an empty object. "hang up": it breaks off. "wait": it never answers. */
@@ -126,7 +129,8 @@ const refusal = (status: number, code: string, message: string): Reply => ({
   json: { error: { code, message } },
 });
 
-export async function cliFixture(answer: Answer = () => undefined): Promise<CliFixture> {
+/** With `same`: another host of the same site. It knows the computer of the first one, and has no profile of its own. */
+export async function cliFixture(answer: Answer = () => undefined, same?: CliFixture): Promise<CliFixture> {
   const requests: string[] = [];
   const bodies: string[] = [];
 
@@ -150,15 +154,19 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
       const reply = replyTo(req, body);
       if (reply === "hang up") return req.socket.destroy();
       if (reply === "wait") return undefined;
-      const { status, json, text, picture, location } = reply;
+      const { status, json, text, picture, location, headers } = reply;
       const type = picture ? "image/png" : text === undefined ? "application/json" : "text/html; charset=utf-8";
-      res.writeHead(status ?? (location ? 302 : 200), { "content-type": type, ...(location && { location }) });
+      res.writeHead(status ?? (location ? 302 : 200), {
+        "content-type": type,
+        ...(location && { location }),
+        ...headers,
+      });
       res.end(picture ?? text ?? JSON.stringify(json));
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const { work, profile, publicKey } = pairedHome(host);
+  const { work, profile, publicKey } = same ?? pairedHome(host);
 
   return {
     work,
@@ -166,6 +174,7 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
     origin: `http://${host}`,
     requests,
     bodies,
+    publicKey,
     run: (args, { env, ...around } = {}) =>
       runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, around),
     close: () =>

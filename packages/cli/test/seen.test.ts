@@ -9,6 +9,7 @@ import { agent } from "./mcp-fixture.ts";
 /** One page on a site that takes a new version only on top of the latest. */
 const ID = "x7k2m9q4p1r8t3v6";
 let latest = 0;
+let computers = 0;
 let bases: unknown[] = [];
 
 let f: CliFixture;
@@ -48,6 +49,9 @@ beforeEach(async () => {
       },
     };
   });
+  // What an MCP server has read is known by the computer that it runs on, and this one is new to each test.
+  const config = { host: new URL(f.origin).host, device_id: `dev${++computers}`, device_name: "laptop" };
+  writeFileSync(join(f.profile, "config.json"), JSON.stringify(config));
   useProfile(f);
   process.env["ROLLTOP_PROJECT"] = "";
   file = join(f.work, "page.html");

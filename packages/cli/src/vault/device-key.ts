@@ -5,7 +5,7 @@ import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint, generateKeyPair, importPrivateKey, parsePrivateJwk, publicKeyOfJwk } from "../crypto.ts";
 import { CommandError } from "../error.ts";
 import { alone } from "../lock.ts";
-import { loadConfig, profileDir, saveConfig } from "../profile.ts";
+import { changeConfig, loadConfig, profileDir } from "../profile.ts";
 import { type KeyStore, keyringOff, loadVaultKeys, type StoredKey, saveVaultKey, vaultKeyFile } from "./keystore.ts";
 import { listMembers } from "./members.ts";
 
@@ -20,9 +20,11 @@ export interface DeviceKey {
 /** Tells the site this computer's public key (again, if it has it), and notes it in the settings with the member id. */
 async function registerKey(s: Session, publicKey: string): Promise<string> {
   const member = await signedJson<VaultMember>(s, "PUT", "/api/v1/vault/members/me", { public_key: publicKey });
-  const config = loadConfig()!;
-  if (config.vault_member_id !== member.id || config.vault_public_key !== publicKey)
-    saveConfig({ ...config, vault_member_id: member.id, vault_public_key: publicKey });
+  await changeConfig((config) =>
+    config.vault_member_id === member.id && config.vault_public_key === publicKey
+      ? undefined
+      : { ...config, vault_member_id: member.id, vault_public_key: publicKey },
+  );
   return member.id;
 }
 

@@ -15,7 +15,7 @@ async function reindexPage(s: Session, id: string): Promise<string> {
   const sources = await Promise.all(
     [entry, ...others].map(async (path) => (await fetchFile(s, id, path, version)).text()),
   );
-  const contents = contentsOf(sources, markdown, s.origin);
+  const contents = contentsOf(sources, markdown, s.origins);
   await signedJson(s, "PUT", `/api/v1/artifacts/${id}/text`, { version, ...contents });
   return `${contents.text.length} characters, ${contents.links.length} links`;
 }

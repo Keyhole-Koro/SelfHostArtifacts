@@ -1,3 +1,4 @@
+import { triedLately } from "../moved.ts";
 import { command } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { originFor, profileDir } from "../profile.ts";
@@ -12,7 +13,7 @@ import {
   skillDirsFor,
   unregisterMcp,
 } from "./agents.ts";
-import { LOGIN_OPTIONS, pair, workingPairing } from "./login.ts";
+import { hostOf, LOGIN_OPTIONS, pair, workingPairing } from "./login.ts";
 import { installSkillsFor, uninstallSkills } from "./skills.ts";
 
 export const setup = command({
@@ -29,6 +30,11 @@ export const setup = command({
       if (!paired) await pair(o);
       else {
         console.log(`✓ already paired with ${originFor(paired.host)} as "${paired.device_name ?? paired.device_id}"`);
+        const asked = o.host && hostOf(o.host);
+        if (asked && triedLately(asked))
+          console.log(
+            `! ${originFor(asked)} does not answer this computer yet. It goes on there by itself as soon as it does.`,
+          );
         if (o.name && o.name !== paired.device_name)
           console.log(
             "! It keeps that name. `rolltop login --name <name>` pairs it again under another one, as a new device that can open nothing in the vault.",

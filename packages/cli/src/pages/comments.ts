@@ -40,7 +40,7 @@ export const comments = operation({
   },
   run: async ({ url }) => {
     const s = session();
-    return signedJson<CommentListResponse>(s, "GET", `/api/v1/artifacts/${pageIdFrom(s, url)}/comments`);
+    return signedJson<CommentListResponse>(s, "GET", `/api/v1/artifacts/${await pageIdFrom(s, url)}/comments`);
   },
   text: (r, { all = false }) => formatComments(r.comments, all) || "No open comments.",
 });
@@ -86,7 +86,7 @@ export const comment = operation({
     return signedJson<{ id: string; url: string }>(
       s,
       "POST",
-      `/api/v1/artifacts/${pageIdFrom(s, url)}/comments`,
+      `/api/v1/artifacts/${await pageIdFrom(s, url)}/comments`,
       request,
     );
   },

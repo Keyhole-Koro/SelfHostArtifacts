@@ -19,7 +19,7 @@ export const remove = operation({
   },
   run: async ({ url }) => {
     const s = session();
-    const id = pageIdFrom(s, url);
+    const id = await pageIdFrom(s, url);
     const r = await signedJson<{ restore: string }>(s, "DELETE", `/api/v1/artifacts/${id}`);
     await forgetPage(id);
     return r;

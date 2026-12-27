@@ -85,6 +85,9 @@ function repositoryOf(repo: string | undefined): string {
   return nameWithOwner;
 }
 
+/** What still names another address of the site, such as the one that it had before (moved.ts), goes on working there. */
+const goesOn = (at: string) => `That works as long as that address leads here. To change it: ${at}`;
+
 /** The hook that connects them already, if there is one. `notes` gets what else GitHub has. */
 async function hookBetween(
   s: Session,
@@ -97,18 +100,21 @@ async function hookBetween(
     active: boolean;
     config?: { url?: string };
   }[];
-  const ours = onGithub.filter((h) => h.config?.url?.startsWith(`${s.origin}/hooks/github/`));
+  const ours = onGithub.flatMap(({ config, ...h }) => {
+    const to = config?.url && URL.canParse(config.url) ? new URL(config.url) : undefined;
+    const isOurs = to && s.origins.includes(to.origin) && to.pathname.startsWith("/hooks/github/");
+    return isOurs ? [{ ...h, to }] : [];
+  });
   const onSite = (await hooksOf(s)).filter((h) => !h.approve_url);
   let hook: HookSummary | undefined;
-  for (const { id, active, config } of ours) {
-    const here = onSite.find((h) => h.url === config!.url);
-    if (!here)
-      notes.push(
-        `GitHub also has a webhook that this site no longer listens to; you can delete it: https://github.com/${repo}/settings/hooks/${id}`,
-      );
+  for (const { id, active, to } of ours) {
+    const here = onSite.find((h) => new URL(h.url).pathname === to.pathname);
+    const at = `https://github.com/${repo}/settings/hooks/${id}`;
+    if (!here) notes.push(`GitHub also has a webhook that this site no longer listens to; you can delete it: ${at}`);
     else if (here.project === null || same(here.project, project)) {
       hook = here;
-      if (!active) notes.push(`It is switched off on GitHub: https://github.com/${repo}/settings/hooks/${id}`);
+      if (!active) notes.push(`It is switched off on GitHub: ${at}`);
+      if (to.origin !== s.origin) notes.push(`GitHub sends to ${to.origin}. ${goesOn(at)}`);
     }
   }
   return hook;
@@ -161,7 +167,8 @@ async function makeHook(
 
 /** Makes HAR-12 a link on GitHub, unless it is one already. Returns what there is to say about it. */
 function makeAutolink(s: Session, repo: string, key: string): string | undefined {
-  const [prefix, to] = [`${key}-`, `${s.origin}/issues/${key}-<num>`];
+  const prefix = `${key}-`;
+  const [to, ...others] = s.origins.map((origin) => `${origin}/issues/${prefix}<num>`);
   const all = JSON.parse(gh(["api", `repos/${repo}/autolinks`])) as { key_prefix: string; url_template: string }[];
   const there = all.find((l) => same(l.key_prefix, prefix));
   if (!there) {
@@ -171,16 +178,18 @@ function makeAutolink(s: Session, repo: string, key: string): string | undefined
     );
     return `${prefix}12 is now a link on GitHub.`;
   }
-  if (there.url_template !== to)
-    return `On GitHub ${prefix}12 leads to ${there.url_template}; change that here: https://github.com/${repo}/settings/key_links`;
-  return undefined;
+  if (there.url_template === to) return undefined;
+  const at = `https://github.com/${repo}/settings/key_links`;
+  const leads = `On GitHub ${prefix}12 leads to ${there.url_template}`;
+  return others.includes(there.url_template) ? `${leads}. ${goesOn(at)}` : `${leads}; change that here: ${at}`;
 }
 
 export async function connectRepository(o: ConnectOptions, say: (line: string) => void): Promise<Connected> {
   const repo = repositoryOf(o.repo);
-  const s = session();
   const name = o.project ?? (o.repo ? undefined : detectProject()) ?? repo.split("/")[1]!;
   const all = await trackers();
+  // From here on: the answer may have told where the site is now.
+  const s = session();
   const tracker = all.find((t) => same(t.project, name));
   if (!tracker) throw new CommandError(`${noIssuesIn(name, all)} Name one with --project.`, "no_tracker");
   const { project, key } = tracker;

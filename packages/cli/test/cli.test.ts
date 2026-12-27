@@ -3,22 +3,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "@rolltop/testing";
 import { pageIdFrom, type Session } from "../src/client.ts";
-import { CommandError } from "../src/error.ts";
 import { forgetPage, loadState, originFor, rememberPublish } from "../src/profile.ts";
 import { installSkills, uninstallSkills } from "../src/setup/skills.ts";
 import { VERSION } from "../src/version.ts";
 import { runCli } from "./cli-fixture.ts";
 
-const session = { origin: "https://rolltop.example.com" } as Session;
+const session = {
+  origin: "https://rolltop.example.com",
+  origins: ["https://rolltop.example.com", "https://pages.example.com"],
+} as Session;
 
 describe("pageIdFrom", () => {
-  it("reads the id of a page from its address", () => {
-    expect(pageIdFrom(session, "https://rolltop.example.com/a/x7k2m9q4p1r8t3v6")).toBe("x7k2m9q4p1r8t3v6");
-    expect(pageIdFrom(session, "https://rolltop.example.com/a/x7k2m9q4p1r8t3v6/v/3")).toBe("x7k2m9q4p1r8t3v6");
+  it("reads the id of a page from its address, also from one where the site was before", async () => {
+    for (const address of ["https://rolltop.example.com", "https://pages.example.com"])
+      for (const rest of ["", "/v/3"])
+        expect(await pageIdFrom(session, `${address}/a/x7k2m9q4p1r8t3v6${rest}`)).toBe("x7k2m9q4p1r8t3v6");
   });
 
-  it("refuses the address of another site", () => {
-    expect(() => pageIdFrom(session, "https://evil.example/a/x7k2m9q4p1r8t3v6")).toThrow(CommandError);
+  it("refuses what is no page, without asking the site", async () => {
+    for (const other of ["https://evil.example/issues/HAR-1", "a page"])
+      await expect(pageIdFrom(session, other)).rejects.toThrow("Not the address of a page");
   });
 });
 

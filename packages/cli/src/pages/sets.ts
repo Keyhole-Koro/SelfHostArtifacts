@@ -46,18 +46,22 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
   const files = paths
     .filter((path) => path !== SET_FILE && path !== OLD_SET_FILE)
     .map((path) => readLocal(path, join(dir, path)));
-  const pages = set.pages.map((p) => {
+  const entries = set.pages.map((p) => {
     const entry = files.find((f) => f.published === p.entry);
     if (!entry) throw new CommandError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");
-    const { text, links } = contentsOf([entry.bytes.toString("utf8")], false, s.origin);
-    return { ...p, text: p.text ?? text, links };
+    return { ...p, source: entry.bytes.toString("utf8") };
   });
   const topKey = set.pages.find((p) => !p.parent)!.key;
-  const adopt = input.url ? { [topKey]: pageIdFrom(s, input.url) } : undefined;
-  const parent = input.parent ? pageIdFrom(s, input.parent) : undefined;
+  const adopt = input.url ? { [topKey]: await pageIdFrom(s, input.url) } : undefined;
+  const parent = input.parent ? await pageIdFrom(s, input.parent) : undefined;
   // With url or parent the set is where that page is; otherwise in the project named after the git repository.
   const project = input.project ?? (adopt || parent ? undefined : detectProject());
   const uploaded = await uploadMissing(s, files);
+  // Only now: its answer may name another host of the site, to which a link leads.
+  const pages = entries.map(({ source, ...p }) => {
+    const { text, links } = contentsOf([source], false, s.origins);
+    return { ...p, text: p.text ?? text, links };
+  });
   const r = await signedJson<SetPublishResponse>(s, "POST", "/api/v1/sets", {
     key: set.set,
     title: set.title,

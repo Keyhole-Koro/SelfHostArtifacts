@@ -158,6 +158,26 @@ describe("rolltop issue connect", () => {
     expect(hooks).toHaveLength(1);
   });
 
+  it("knows a webhook and a link at an address where the site was before, and leaves them there", async () => {
+    const config = join(f.profile, "config.json");
+    const settings = JSON.parse(readFileSync(config, "utf8")) as object;
+    writeFileSync(config, JSON.stringify({ ...settings, other_hosts: ["pages.example.com"] }));
+    hooks = [hook({ approve_url: null })];
+    gh({
+      hooks: [{ id: 7, active: true, config: { url: "https://pages.example.com/hooks/github/h1" } }],
+      autolinks: [{ key_prefix: "DEC-", url_template: "https://pages.example.com/issues/DEC-<num>" }],
+    });
+    const goesOn = "That works as long as that address leads here. To change it: https://github.com/o/deck/settings";
+    expect(await connect({ autolink: true })).toMatchObject({
+      made: false,
+      notes: [
+        `GitHub sends to https://pages.example.com. ${goesOn}/hooks/7`,
+        `On GitHub DEC-12 leads to https://pages.example.com/issues/DEC-<num>. ${goesOn}/key_links`,
+      ],
+    });
+    expect([sentTo("hook"), sentTo("autolink")]).toEqual([undefined, undefined]);
+  });
+
   it("makes the keys links on GitHub when asked to, unless they lead somewhere already", async () => {
     hooks = [hook({ approve_url: null })];
     const connected = [{ id: 7, active: true, config: { url: `${f.origin}/hooks/github/h1` } }];

@@ -4,7 +4,7 @@ import type { Session } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
 import { CommandError } from "../error.ts";
 import { alone } from "../lock.ts";
-import { profileDir, readJson, writeJson } from "../profile.ts";
+import { loadConfig, profileDir, readJson, writeJson } from "../profile.ts";
 
 /**
  * The public keys of the owner and of other computers. The key of a collection is wrapped for them, and it is the site that
@@ -25,12 +25,36 @@ const readNotes = (): Record<string, string> =>
     "delete it: the keys are noted again when they are next used. Compare their fingerprints then.",
   ) ?? {};
 
-/** There is one owner, whatever id the site gives it. */
-const nameIn = ({ config }: Session, { id, kind }: VaultReader) => `${config.host} ${kind === "owner" ? kind : id}`;
+/** One command at a time changes the notes. */
+export const aloneWithNotes = (change: () => void | Promise<void>): Promise<void> =>
+  alone(join(profileDir(), "vault-known-keys.lock"), change);
+
+/**
+ * There is one owner, whatever id the site gives it. The host is the one that this computer goes by now: the site may have
+ * moved since the session began (moved.ts).
+ */
+function nameIn({ config }: Session, { id, kind }: VaultReader): string {
+  const now = loadConfig();
+  const { host } = now?.device_id === config.device_id ? now : config;
+  return `${host} ${kind === "owner" ? kind : id}`;
+}
+
+/**
+ * What is known of a site at one host is known of it at another. Without this every key would be a new one there, and one that
+ * was swapped meanwhile would be taken. What was noted at the first one counts, as it is the one that was used last. For
+ * whoever is aloneWithNotes().
+ */
+export function carryNotes(from: string, to: string): void {
+  const notes = readNotes();
+  const carried = Object.entries(notes)
+    .filter(([name]) => name.startsWith(`${from} `))
+    .map(([name, key]) => [to + name.slice(from.length), key]);
+  if (carried.length) writeJson(notesFile(), { ...notes, ...Object.fromEntries(carried) });
+}
 
 /** Notes the keys that something was wrapped for. */
 export const noteKeys = (s: Session, holders: readonly KeyHolder[]): Promise<void> =>
-  alone(join(profileDir(), "vault-known-keys.lock"), () => {
+  aloneWithNotes(() => {
     const keys = holders.map((holder) => [nameIn(s, holder), holder.public_key]);
     writeJson(notesFile(), { ...readNotes(), ...Object.fromEntries(keys) });
   });
