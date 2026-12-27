@@ -107,6 +107,20 @@ describe("what is known of a page", () => {
     await expect(page.getByRole("banner")).toContainText("No project");
   });
 
+  it("has a line that opens at its lower edge in sight as a whole, and one that is longer than it from its beginning", async () => {
+    await published("Guide", "Start here.", { project: "Dock" });
+    const boat = await published("Boat", "Red.", { project: "Dock" });
+    const page = await open(boat, mika, { viewport: { width: 1440, height: 760 } });
+    const move = await openLine(page, "Move");
+    await expect(move.getByRole("button", { name: "Move to that project" })).toBeInViewport({ ratio: 1 });
+    await expect(move.locator("summary").first()).toBeInViewport({ ratio: 1 });
+    await move.getByText("To a new project").click();
+    await expect(move.getByRole("button", { name: "Move to that project" }).last()).toBeInViewport({ ratio: 1 });
+
+    const low = await open(boat, mika, { viewport: { width: 1440, height: 420 } });
+    await expect((await openLine(low, "Move")).locator("summary").first()).toBeInViewport({ ratio: 1 });
+  });
+
   it("changes the order of the pages in a project", async () => {
     await published("Bow", "The front.", { project: "Ship" });
     const page = await open(await published("Stern", "The back.", { project: "Ship" }), mika);

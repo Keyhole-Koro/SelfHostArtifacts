@@ -62,6 +62,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   does the latest after it.
 - A link to another place of a page that is open as a paper already, or to another page of the same PDF, leads there
   in that paper. It no longer opens the page a second time.
+- A line that opens in the details of a page ("Move", "Public link") comes into sight as a whole. Its last button was
+  cut at the lower edge.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
   deleting a page leads there.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and

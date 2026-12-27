@@ -215,11 +215,13 @@ document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);
 });
-// One that opens at the end of a pane is in sight as a whole, and one is in the field that it is for.
+// One that opens at the end of a pane is in sight as a whole, and one is in the field that it is for. So is a line that
+// opens in its place (.opens), and what opens in that: all of it where it fits, and else from its beginning.
 document.addEventListener(
   "toggle",
   ({ target }) => {
     const menu = target as HTMLDetailsElement;
+    if (menu.open && menu.closest(".opens")) menu.scrollIntoView({ block: "nearest" });
     if (!menu.open || !menu.matches("[data-menu]")) return;
     menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
     menu.querySelector<HTMLElement>(".pop textarea")?.focus({ preventScroll: true });
