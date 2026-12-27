@@ -140,6 +140,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     opened at the first comment, and after every answer of an agent you scrolled down in a small box.
   - On a phone the card of a long thread can be pulled up to nearly the whole screen, by its grip or anywhere on its
     top line, and down again; from where it came up, a pull down on the top line closes it, as at the grip.
+  - On a phone, the time of a comment in the sheet with all comments leads to the card at its passage: the sheet
+    goes down and the card stands there. The card came up under the sheet, where nobody saw it.
 - **Comments, wherever they are written**: beside a page, in the card of a passage and on an issue.
   - "Reply" puts the caret into the field at once, and brings it into sight under a long thread. Escape in an empty
     field closes it, and the keys are at "Reply" again.

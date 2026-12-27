@@ -852,6 +852,34 @@ describe("on a phone, the card", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(844 - 336);
   });
 
+  it("stands in the place of the sheet with all comments, when the time of a comment there is tapped", async () => {
+    const boat = await published("Boat", long("The boat is red.", 3, 20));
+    await say(boat, "Which red?", { quote: "red" });
+    const page = await open(boat, mika, PHONE);
+    await page
+      .getByRole("navigation", { name: "Main places" })
+      .getByRole("link", { name: /Comments/ })
+      .tap();
+    await expect(beside(page)).toBeInViewport();
+    await beside(page).getByRole("article").getByRole("link").first().tap();
+    // The sheet has gone, and the card is seen: nothing lies over it, and the page can be pressed.
+    await expect(card(page)).toContainText("Which red?");
+    await expect(beside(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${boat}\\?thread=\\w+$`));
+    const field = card(page).getByRole("textbox");
+    const onTop = () =>
+      field.evaluate((it) => {
+        const { x, y, width, height } = it.getBoundingClientRect();
+        return it.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    await expect.poll(onTop).toBe(true);
+    // The way back leads out of both with one step.
+    await page.goBack();
+    await expect(card(page)).toBeHidden();
+    await expect(beside(page)).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`${boat}$`));
+  });
+
   it("floats on a tablet", async () => {
     const boat = await published("Boat", "The boat is red.");
     await say(boat, "Which red?", { quote: "red" });

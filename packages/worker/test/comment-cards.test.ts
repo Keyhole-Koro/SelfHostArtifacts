@@ -191,9 +191,10 @@ describe("the address of a thread", () => {
     const thread = threadIn(to);
     const { html } = await see(`/a/${boat}?comments=1`);
     const beside = panel(html).split(`id="c-${thread}"`)[1]!;
-    expect(/<a href="([^"]*)"><time/.exec(beside)?.[1]?.replaceAll("&amp;", "&")).toBe(
-      `/a/${boat}?comments=1&thread=${thread}`,
-    );
+    const [, href, alone] = /<a href="([^"]*)" data-alone="([^"]*)"><time/.exec(beside) ?? [];
+    expect(href?.replaceAll("&amp;", "&")).toBe(`/a/${boat}?comments=1&thread=${thread}`);
+    // On a phone the comments cover the page: the card stands there without them.
+    expect(alone).toBe(`/a/${boat}?thread=${thread}`);
     expect(panel(html), "one about the whole page has its place beside it").toMatch(/<a href="#c-\w+"><time/);
     expect(/<a href="([^"]*)"><time/.exec(card((await see(to)).html))?.[1]).toBe(to);
     // The time of an answer leads to that answer.
