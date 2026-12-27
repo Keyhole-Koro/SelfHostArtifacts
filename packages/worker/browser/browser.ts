@@ -30,6 +30,11 @@ export const BROWSER = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | 
 export const DESK = { viewport: { width: 1440, height: 900 } };
 export const TABLET = { viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true };
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+/**
+ * With one of the screens, for `open`: things glide and fade as they do for whoever has not asked that nothing moves.
+ * Every other window asks for that, and sees no animation at all: what one does is seen with `moves`.
+ */
+export const MOVING = { reducedMotion: "no-preference" } as const;
 
 let browser: Browser;
 let closeSite: () => void;
@@ -63,7 +68,8 @@ afterEach(async () => {
 export async function open(path: string, who?: Person, screen: BrowserContextOptions = DESK): Promise<Page> {
   // A person who copies something is not asked; without a screen Chromium says no to it by itself.
   const permissions = BROWSER === "chromium" ? ["clipboard-read", "clipboard-write"] : [];
-  // With "reduce", papers are at once where they go, and a test need not wait until they have glided there.
+  // With "reduce", papers are at once where they go, and a test need not wait until they have glided there. A test
+  // of the gliding itself asks for it with MOVING.
   const window = await browser.newContext({ baseURL: ORIGIN, permissions, reducedMotion: "reduce", ...screen });
   windows.push(window);
   window.setDefaultTimeout(PATIENCE);
@@ -140,6 +146,79 @@ export const openPapers = (page: Page): Locator => page.locator(".desk > .pp");
 
 /** What the site has kept in the browser, such as the papers that are open: it does that a moment after each change. */
 export const kept = (page: Page): Promise<string> => page.evaluate(() => Object.values(localStorage).join());
+
+/** One end of an animation, or of a property that glides, in a window that is `MOVING`. */
+export interface Move {
+  /** The name of the animation, or the property. */
+  what: string;
+  /** What moves: its tag and its classes, as a selector names them. */
+  on: string;
+  at: "start" | "end";
+  /** How many seconds of it had run then: at its end, how long it took. */
+  after: number;
+  /** Where the thing was in the window then, and its ground. */
+  box: { x: number; y: number; width: number; height: number };
+  ground: string;
+}
+
+/**
+ * Notes what moves on the screen from now on. An animation is over sooner than a test can look at it, so the screen
+ * itself notes where the thing is at its first instant and at its end. Resolves to what tells all that was noted so far.
+ */
+export async function moves(page: Page): Promise<() => Promise<Move[]>> {
+  const begin = () => {
+    const noted: Move[] = [];
+    Object.assign(globalThis, { noted });
+    const note = (what: string, target: Element, at: Move["at"], after: number) => {
+      const { x, y, width, height } = target.getBoundingClientRect();
+      const on = [target.localName, ...target.classList].join(".");
+      noted.push({
+        what,
+        on,
+        at,
+        after,
+        box: { x, y, width, height },
+        ground: getComputedStyle(target).backgroundColor,
+      });
+    };
+    // A browser tells that something has begun a moment after it has, and one that draws slowly only when it is over.
+    // So each frame looks for what is new, and puts that back to its first instant for the note.
+    const known = new WeakSet<Animation>();
+    const look = () => {
+      for (const one of document.getAnimations() as (Animation & {
+        animationName?: string;
+        transitionProperty?: string;
+      })[]) {
+        const [what, target] = [
+          one.animationName ?? one.transitionProperty,
+          (one.effect as KeyframeEffect | null)?.target,
+        ];
+        if (known.has(one) || !what || !target) continue;
+        known.add(one);
+        // What has begun to run is held still for that: WebKit lets time pass under one that runs. What goes with the
+        // scrolling has no time of its own, and what has not begun yet is at its first instant.
+        const [now, runs] = [one.currentTime, one.playState === "running" && !one.pending];
+        const isHeld = runs && one.timeline === document.timeline;
+        if (isHeld) one.pause();
+        if (isHeld) one.currentTime = 0;
+        note(what, target, "start", 0);
+        if (isHeld) one.currentTime = now;
+        if (isHeld) one.play();
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    const ended = (event: Event) => {
+      const { animationName, propertyName, elapsedTime, target } = event as AnimationEvent & TransitionEvent;
+      if (target instanceof Element) note(animationName ?? propertyName, target, "end", elapsedTime);
+    };
+    for (const sign of ["animationend", "transitionend"]) document.addEventListener(sign, ended, true);
+  };
+  // On this screen, and on one that the browser loads in its place.
+  await page.addInitScript(begin);
+  await page.evaluate(begin);
+  return () => page.evaluate(() => (globalThis as { noted?: Move[] }).noted ?? []);
+}
 
 /** The person looks at this window again after another one: the page asks at once for what is new. */
 export async function comeBack(page: Page): Promise<void> {
