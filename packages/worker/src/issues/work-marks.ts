@@ -94,8 +94,10 @@ function start(key: string, decks: readonly DeckRow[], { lang }: Words, quiet: b
   const t = WORK_WORDS[lang];
   const look = quiet ? "more" : "btn";
   const says = quiet ? t.another : t.start;
+  // The one computer is not chosen, so it is not read on the way: whoever points at the link, or hears it, is told which
+  // it is and where its Deck is, as the menu of several says of each.
   if (!others.length)
-    return html`<a class="${look}" href="${startUrl(first.deck, key)}"${OUT}>${says}${icon("out", 16)}</a>`;
+    return html`<a class="${look}" href="${startUrl(first.deck, key)}"${OUT} title="${first.name} · ${hostOf(first.deck)}">${says}${icon("out", 16)}</a>`;
   return html`<details class="menu" data-menu><summary class="${look}">${says}${icon("down", 16)}</summary><div class="pop"><h3>${t.where}</h3>${decks.map(
     ({ name, deck }) =>
       html`<a class="row" href="${startUrl(deck, key)}"${OUT}><span class="ic">${icon("computer", 18)}</span><span class="t">${title(name)}<small><span>${hostOf(deck)}</span></small></span></a>`,

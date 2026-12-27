@@ -256,12 +256,15 @@ describe("the owner", () => {
       expect(wordsOf(html)).toBe("Start in Agent Deck");
       expect(starts(html)).toEqual([`${DECK}/#s=new&issue=${hull}`]);
       expect(html).toMatch(/<a [^>]* rel="[^"]*\bnoreferrer\b/);
+      // Which computer that is, and where its Deck is, is said to whoever points at it or hears it.
+      expect(html).toMatch(/<a [^>]* title="laptop · deck\.example\.com"/);
     }
     expect(wordsOf(await onIssue("Scrub the hull", owner, "ja"))).toBe("Agent Deck で始める");
     // Where a conversation works on it already, another one is a quiet way under it.
     const more = await onIssue("Repair the crane");
     expect(wordsOf(more)).toMatch(/Asks since [\d:]+ Start another in Agent Deck$/);
     expect(starts(more)).toEqual([`${DECK}/#s=new&issue=${crane}`]);
+    expect(more).toMatch(/<a class="more"[^>]* title="laptop · deck\.example\.com"/);
   });
 
   it("chooses the computer where several have a Deck, each named with the host of its Deck", async () => {

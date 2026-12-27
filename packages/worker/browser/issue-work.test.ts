@@ -80,6 +80,10 @@ describe("a list of issues that stays open", () => {
       "href",
       `${DECK}/#s=new&issue=${nets}`,
     );
+    // Nothing on the way says which computer that is: who points at it, or hears it, is told.
+    await expect(pane.getByRole("link", { name: "Start in Agent Deck" })).toHaveAccessibleDescription(
+      "laptop · deck.example.com",
+    );
     await tell(nets, { session: "claude:nets", state: "working", name: "Nets", agent: "claude", deck: DECK });
     await lookAgain(page);
     await expect(row(page, "Mend the nets")).toHaveText(/Working on laptop/);
@@ -147,6 +151,7 @@ describe("the screen of an issue", () => {
     await expect(start).toBeFocused();
     await expect(start).toHaveAttribute("href", `http://desk.example:7844/#s=new&issue=${key}`);
     await expect(start).toHaveAttribute("rel", /\bnoreferrer\b/);
+    await expect(start).toHaveAccessibleDescription("desk · desk.example:7844");
 
     // It follows the conversation while it stays open, and whoever is on the link stays on it.
     await into.focus();
