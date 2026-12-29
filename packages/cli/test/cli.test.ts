@@ -58,17 +58,17 @@ describe("state", () => {
 describe("skills", () => {
   it("installs, reinstalls and removes only its own skill folders", () => {
     const dir = mkdtempSync(join(tmpdir(), "skills-"));
-    mkdirSync(join(dir, "rolltop-design"));
-    writeFileSync(join(dir, "rolltop-design", "SKILL.md"), "someone else's");
+    mkdirSync(join(dir, "roll-design"));
+    writeFileSync(join(dir, "roll-design", "SKILL.md"), "someone else's");
 
     const first = installSkills(dir);
-    expect(first.skipped).toEqual(["rolltop-design"]);
-    expect(first.installed).toEqual(["rolltop-publish"]);
-    expect(readFileSync(join(dir, "rolltop-design", "SKILL.md"), "utf8")).toBe("someone else's");
+    expect(first.skipped).toEqual(["roll-design"]);
+    expect(first.installed).toEqual(["roll-publish"]);
+    expect(readFileSync(join(dir, "roll-design", "SKILL.md"), "utf8")).toBe("someone else's");
 
-    expect(installSkills(dir).installed).toEqual(["rolltop-publish"]);
-    expect(uninstallSkills(dir)).toEqual(["rolltop-publish"]);
-    expect(existsSync(join(dir, "rolltop-publish"))).toBe(false);
-    expect(existsSync(join(dir, "rolltop-design", "SKILL.md"))).toBe(true);
+    expect(installSkills(dir).installed).toEqual(["roll-publish"]);
+    expect(uninstallSkills(dir)).toEqual(["roll-publish"]);
+    expect(existsSync(join(dir, "roll-publish"))).toBe(false);
+    expect(existsSync(join(dir, "roll-design", "SKILL.md"))).toBe(true);
   });
 });

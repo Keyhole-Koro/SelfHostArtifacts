@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("rolltop vault put, from a computer that may not read the collection", () => {
+describe("roll vault put, from a computer that may not read the collection", () => {
   it("creates a secret, and adds versions to one that is there", async () => {
     for (const version of [1, 2, 3])
       expect(await vaultPut("harbor-prod", "DROPPED", { value: `v${version}` })).toMatchObject({ version });

@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * How a computer comes to the site, and how it lets its user in. `rolltop login` sends the computer's public key and gets
- * a code, which the owner approves in a browser. `rolltop open` asks for a link that signs a browser in, once.
+ * How a computer comes to the site, and how it lets its user in. `roll login` sends the computer's public key and gets
+ * a code, which the owner approves in a browser. `roll open` asks for a link that signs a browser in, once.
  */
 
 /** POST /api/v1/devices/pair */

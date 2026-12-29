@@ -105,7 +105,7 @@ describe("a value that is no text", () => {
     await expect(
       vaultUse(COLLECTION, "KEY", { command: ["wrangler", "secret", "put", "KEY", "--name", "site"] }),
     ).rejects.toThrow(
-      "wrangler takes only text. `rolltop vault use <collection> <name> --out <file>` writes it as it is.",
+      "wrangler takes only text. `roll vault use <collection> <name> --out <file>` writes it as it is.",
     );
     expect(await f.run(["vault", "use", COLLECTION, "KEY", "--reveal", "--json"])).toMatchObject({
       code: 1,

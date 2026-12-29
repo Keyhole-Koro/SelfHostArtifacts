@@ -27,7 +27,7 @@ import {
 
 /**
  * Where the value of a secret has to be, such as a Secret Manager or a file, and which version was delivered there. The
- * site only keeps the record: a computer that can open the value delivers it (`rolltop vault push`) and tells the site.
+ * site only keeps the record: a computer that can open the value delivers it (`roll vault push`) and tells the site.
  */
 
 const newest = (json: string | null): VaultDelivery | null => json && JSON.parse(json);

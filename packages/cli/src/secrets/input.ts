@@ -33,7 +33,7 @@ export function secretId(id: string): string {
   const trimmed = id.trim();
   if (!/^[0-9a-z]{16}$/.test(trimmed))
     throw new CommandError(
-      `"${id}" is not a secret request id. Use the id that secret_request returned ("rolltop secret status" lists them), not the recipient's link.`,
+      `"${id}" is not a secret request id. Use the id that secret_request returned ("roll secret status" lists them), not the recipient's link.`,
       "bad_id",
     );
   return trimmed;

@@ -6,7 +6,7 @@ import { numberOf, value } from "../options.ts";
 export const search = operation({
   name: "search",
   command: {
-    help: `  rolltop search <words…> [--limit n]
+    help: `  roll search <words…> [--limit n]
                                     Pages whose title or text has every word; label:<name> narrows to a label`,
     words: [0, Infinity],
     usage: "search <words…>",

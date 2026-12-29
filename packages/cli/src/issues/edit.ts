@@ -101,7 +101,7 @@ const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
 
 const editCommand = command({
   name: "issue edit",
-  help: `  rolltop issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
+  help: `  roll issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
@@ -119,7 +119,7 @@ const editCommand = command({
 
 export const start = command({
   name: "issue start",
-  help: `  rolltop issue start <key> [--branch <b>] [--take]
+  help: `  roll issue start <key> [--branch <b>] [--take]
                                     In Progress on the branch you are on; refused when another branch has it, unless --take`,
   words: [0, Infinity],
   options: CHANGES_BUT_STATE,
@@ -138,7 +138,7 @@ export const start = command({
 
 export const done = command({
   name: "issue done",
-  help: "  rolltop issue done <key>          Done (--state canceled: given up). Like start, it takes what edit takes too",
+  help: "  roll issue done <key>             Done (--state canceled: given up). Like start, it takes what edit takes too",
   words: [0, Infinity],
   options: CHANGES,
   run: async ({ words, options }) => {

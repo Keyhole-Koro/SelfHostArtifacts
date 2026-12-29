@@ -17,7 +17,7 @@ interface Milestone {
 export const milestone = operation({
   name: "issue milestone",
   command: {
-    help: "  rolltop issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
+    help: "  roll issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
     words: [0, Infinity],
     options: { project: value, rename: value, ...BODY, due: value, closed: flag, reopen: flag },
     input: ({ words, options: o }) => {

@@ -117,7 +117,7 @@ ${GUIDE}`);
     const short = await f.run(["front", "read", "--project", "Pier"]);
     expect(f.requests).toEqual(["GET /api/v1/fronts?project=Pier"]);
     expect(short.stdout).not.toContain(GUIDE);
-    expect(short.stdout.trimEnd()).toMatch(/How to judge and change it: rolltop front read --guide$/);
+    expect(short.stdout.trimEnd()).toMatch(/How to judge and change it: roll front read --guide$/);
     expect((await f.run(["front", "read", "--project", "Pier", "--guide"])).stdout).toContain(GUIDE);
   });
 

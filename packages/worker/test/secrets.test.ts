@@ -210,7 +210,7 @@ describe("secret requests", () => {
 
 // --- Share mode: the sender puts the ciphertext first; its key is after the # of the link ---
 
-/** What `rolltop secret share` does: a fresh link secret and the inner envelope. */
+/** What `roll secret share` does: a fresh link secret and the inner envelope. */
 async function shareEnvelope(items: { name: string; value: string }[]) {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));

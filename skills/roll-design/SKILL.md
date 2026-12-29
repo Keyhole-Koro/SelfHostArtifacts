@@ -1,8 +1,8 @@
---- name: rolltop-design description: How to design and write an HTML page that will be published with the self-hosted
-`rolltop` tool (a report, dashboard, explainer, chart, comparison, notes or any page the user will open in a browser).
+--- name: roll-design description: How to design and write an HTML page that will be published with the self-hosted
+`roll` tool (a report, dashboard, explainer, chart, comparison, notes or any page the user will open in a browser).
 Read before writing the page's HTML, CSS or scripts. ---
 
-# Designing a page for `rolltop`
+# Designing a page for `roll`
 
 The page is published privately and opened in a browser on a desktop or a phone, in light or dark
 mode. It runs in a sandbox with no origin (see "Sandbox"). Aim for a page that looks deliberate:
@@ -10,7 +10,7 @@ calm, legible, consistent, with one clear message at the top.
 
 ## Workflow
 
-1. **Read the user's own instructions**: call the `design` tool (or run `rolltop design`). It
+1. **Read the user's own instructions**: call the `design` tool (or run `roll design`). It
    returns what the user wrote about how their pages should look and read, for every page and for
    this project. Follow them where they differ from this skill: language, tone, shape, colours,
    fonts, density. Only "Sandbox", the allowed hosts and "No secrets" below always hold, because
@@ -25,7 +25,7 @@ calm, legible, consistent, with one clear message at the top.
    only what this page needs from `references/components.md`.
 6. **Fill it with the real content.** Real numbers, real names, real units. No lorem ipsum, no
    placeholder charts, no "TODO".
-7. **Check it** with the list at the end, then publish (see the rolltop-publish skill).
+7. **Check it** with the list at the end, then publish (see the roll-publish skill).
 
 ## Shapes
 

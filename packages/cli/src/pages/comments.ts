@@ -22,7 +22,7 @@ function formatComments(rows: CommentSummary[], all: boolean): string {
 export const comments = operation({
   name: "comments",
   command: {
-    help: "  rolltop comments <url> [--all]    Open comment threads on a page (--all: settled ones too)",
+    help: "  roll comments <url> [--all]       Open comment threads on a page (--all: settled ones too)",
     words: [1, 1],
     usage: "comments <url> [--all]",
     options: { all: flag },
@@ -48,7 +48,7 @@ export const comments = operation({
 export const comment = operation({
   name: "comment",
   command: {
-    help: `  rolltop comment <url> <text…> [--reply-to <id>] [--resolve]
+    help: `  roll comment <url> <text…> [--reply-to <id>] [--resolve]
                                     Comment on a page, or reply in a thread and settle it`,
     words: [1, Infinity],
     usage: "comment <url> <text…> [--reply-to <id>] [--resolve]",

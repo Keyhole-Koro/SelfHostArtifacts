@@ -6,7 +6,7 @@ import { flag, numberOf, value } from "../options.ts";
 export const list = operation({
   name: "list",
   command: {
-    help: "  rolltop list [--limit n] [--project <name> | --none] [--label <label>]",
+    help: "  roll list [--limit n] [--project <name> | --none] [--label <label>]",
     options: { limit: value, project: value, none: flag, label: value },
     input: ({ options: o }) => ({
       limit: numberOf(o.limit, "limit"),

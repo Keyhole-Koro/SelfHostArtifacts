@@ -28,10 +28,10 @@ beforeAll(begin);
 
 describe("home", () => {
   it("says in an empty site how the first thing comes there", async () => {
-    expect(on(await home(), "first")).toMatch(/Nothing here yet .* rolltop setup --host/);
+    expect(on(await home(), "first")).toMatch(/Nothing here yet .* roll setup --host/);
     const others = await home(guest);
     expect(on(others, "first")).toContain("What is shared with you");
-    expect(others).not.toContain("rolltop setup");
+    expect(others).not.toContain("roll setup");
   });
 
   it("has a card for each project, the one where something happened last first", async () => {

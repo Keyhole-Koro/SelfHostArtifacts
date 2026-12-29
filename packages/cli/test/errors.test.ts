@@ -40,7 +40,7 @@ describe("a mistake that can be expected", () => {
       ...["{ broken", "null", "[]", '{"host": 5}', '{"host": "not a host"}'].map((text) => ({
         args: ["list"],
         damage: [config(), text] as [string, string],
-        says: `${config()} is damaged. Repair it, or delete it and run \`rolltop setup --host <host>\`, `,
+        says: `${config()} is damaged. Repair it, or delete it and run \`roll setup --host <host>\`, `,
         ends: again,
       })),
       { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, ends: again },
@@ -48,7 +48,7 @@ describe("a mistake that can be expected", () => {
         args: ["publish", page],
         damage: [state(), "{ broken"],
         says: `${state()} is damaged. Repair it, or delete it: `,
-        ends: /`rolltop publish <file> --url <page>` notes that again\.$/,
+        ends: /`roll publish <file> --url <page>` notes that again\.$/,
       },
       {
         args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"],

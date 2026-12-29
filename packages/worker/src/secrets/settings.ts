@@ -19,7 +19,7 @@ secretSettings.get("/", onlyOwner, (c) =>
     const t = SECRET_SETTINGS_WORDS[screen.lang];
     const secrets = await newestSecrets(c.env.DB, 50);
     return {
-      lead: withCommand("rolltop secret", t.about),
+      lead: withCommand("roll secret", t.about),
       body: html`<section>${items(
         secrets.map((secret) => link(screen, secret)),
         t.none,

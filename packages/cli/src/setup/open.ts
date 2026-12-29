@@ -19,7 +19,7 @@ async function loginLink(url?: string): Promise<string> {
 
 export const open = command({
   name: "open",
-  help: "  rolltop open [url]                Open a view-only browser session with this computer's key",
+  help: "  roll open [url]                   Open a view-only browser session with this computer's key",
   words: [0, 1],
   options: BROWSER_OPTIONS,
   run: async ({ words: [page], options }) => {

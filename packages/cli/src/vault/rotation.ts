@@ -107,7 +107,7 @@ export async function vaultRevoke(collectionName: string, who: string): Promise<
   } catch (e) {
     throw new CommandError(
       `The grant of ${who} for "${name}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
-        `${(e as Error).message} Run \`rolltop vault revoke ${name} ${id}\` again.`,
+        `${(e as Error).message} Run \`roll vault revoke ${name} ${id}\` again.`,
       "not_rotated",
     );
   }

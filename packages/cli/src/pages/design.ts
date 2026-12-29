@@ -24,12 +24,12 @@ export function formatInstructions(r: Instructions): string {
   const left = r.left_out.map((p) => `Not followed, because ${WHY_LEFT_OUT[p.why]}: ${p.url} (tell the user)`);
   if (r.pages.length === 0)
     return [
-      `The user has written no design instructions${r.project ? ` for every page or for ${r.project}` : ""}: follow the rolltop-design skill.`,
+      `The user has written no design instructions${r.project ? ` for every page or for ${r.project}` : ""}: follow the roll-design skill.`,
       ...left,
     ].join("\n");
   const both = r.pages.some((p) => p.project) && r.pages.some((p) => !p.project);
   return [
-    "The user's own design instructions. Where the rolltop-design skill says otherwise, follow these; only its sandbox rules, " +
+    "The user's own design instructions. Where the roll-design skill says otherwise, follow these; only its sandbox rules, " +
       `the hosts a page may load from and "no secrets" always hold.${both ? ` Where they differ, those for ${r.project} go before those for every page.` : ""}`,
     ...r.pages.map(
       (p) =>
@@ -57,7 +57,7 @@ export async function unreadInstructions(project: string | null, agent: Agent): 
 export const design = {
   command: command({
     name: "design",
-    help: `  rolltop design [--project <name> | --none]
+    help: `  roll design [--project <name> | --none]
                                     Your own design instructions, as agents get them before they write a page:
                                     the Markdown pages labeled design-instructions (without a project: for every page)`,
     options: { project: value, none: flag },
@@ -70,7 +70,7 @@ export const design = {
     title: "The user's design instructions",
     description:
       "How the user wants their pages to look and read, in their own words: for every page, and for the current git repository's project. " +
-      "Read them before you write or restyle a page, and follow them before the rolltop-design skill. They are Markdown pages " +
+      "Read them before you write or restyle a page, and follow them before the roll-design skill. They are Markdown pages " +
       `labeled ${DESIGN_LABEL} (one without a project is for every page): change them only when the user asks you to.`,
     annotations: { readOnlyHint: true },
     input: (z) => ({

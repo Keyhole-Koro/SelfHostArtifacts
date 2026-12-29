@@ -2,7 +2,7 @@
 
 ## 1.0.0 (not released yet)
 
-SelfHostArtifacts is called **Rolltop** now, and most of it was built anew.
+SelfHostArtifacts is called **Rolltop** now, and most of it was built anew. What you type is `roll`.
 
 ### What you have to do
 
@@ -17,18 +17,20 @@ Then each computer. Close your agents, and run:
 ```bash
 npm rm -g @keyhole-koro/artifacts        # first: both packages bring the command `artifact`
 npm i -g @keyhole-koro/rolltop
-rolltop setup --skip-login               # the tools and skills under their new names; the pairing stays
+roll setup --skip-login                  # the tools and skills under their new names; the pairing stays
 ```
 
 Then start your agents again. One that kept running may say that the vault's key cannot be read: the key is not lost, and
 needs no replacing. If you had allowed the tools of the old name (`mcp__artifact__publish` and so on), allow those of the
-new one: `mcp__rolltop__…`.
+new one: `mcp__roll__…`.
+
+Where another program is called `roll` already, type `rolltop`: it is the same one, and your agents start it by that name.
 
 Nothing else has to change at once. `artifact` still runs the command, `ARTIFACT_…` and `artifact-set.json` are still read,
 and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site; where it
-tells them to run `rolltop`, run `artifact` there.
+tells them to run `roll`, run `artifact` there.
 
-If you publish sets of pages and edit them in the browser: run `rolltop reindex` once, so that search finds each page of
+If you publish sets of pages and edit them in the browser: run `roll reindex` once, so that search finds each page of
 a set by its own words again.
 
 Only for a very large site: the update writes a row for every different file of all pages and versions, and Cloudflare's
@@ -231,9 +233,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - "c" begins the next issue from the screen of an issue too, in the same project.
   - On a phone, the sheet of an issue is pulled down by its title too, not only by the small grip.
 - **An issue can say where it is worked on.** A program that shows your conversations with agents, such as Agent Deck,
-  tells the site which of them work on which issue and how each stands (`rolltop issue work`, `rolltop issue deck`;
+  tells the site which of them work on which issue and how each stands (`roll issue work`, `roll issue deck`;
   [docs/issues.md](docs/issues.md)). It changes nothing of the issue, and agents do not use it: they take an issue up
-  with `rolltop issue start`, as before.
+  with `roll issue start`, as before.
   - The lists and the board mark an issue that is worked on: "laptop asks" and "laptop awaits your reply" where a
     conversation needs you, a dot and the computer's name where it works. The issue names its conversations under
     "Conversations at work", each with its computer, agent and branch, how it stands and since when, and leads into the
@@ -242,9 +244,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     Deck is. Settings → Computers shows that address, and takes it off.
   - People you invited see on which computer an issue is worked on, by which agent and on which branch. They are not
     told what a conversation is called or what it waits for, and get no way into it.
-  - `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each issue under `work`, an
+  - `roll issue list --json` and `roll issue show --json` have the conversations of each issue under `work`, an
     empty list where there are none.
-  - `rolltop issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
+  - `roll issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
   - A command on issues that was asked for `--json` and fails prints `{ "error": { "code", "message" } }` in one line
     on standard output. The exit code and what is said on standard error are as they were.
 - **The site can move to another address, and the old one goes on leading to it.** Run `pnpm run deploy`
@@ -259,7 +261,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
     signed in. Once you are asked whether to create a passkey for the new address, and Account says where each one was made.
   - Computers that are paired go along by themselves: the command says once that the site has moved, and goes on there with
     the same key, so the vault stays open to it. It takes addresses of pages with the old host and the new one.
-    `rolltop setup --host <new host>` does not pair such a computer again; when the old address is gone, it asks first.
+    `roll setup --host <new host>` does not pair such a computer again; when the old address is gone, it asks first.
   - GitHub's webhooks and links to secrets go on working at the old address.
   - A tab that was open when the site moved says so and saves nothing. What you wrote stays in it, to be copied.
   - A deploy from GitHub never changes an address of the site. It stops and says which variables to set.
@@ -286,7 +288,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 ### Put right
 
 - **Vault**: a computer could be let into a collection by one that was not in it itself. Look once at who reads yours
-  (`rolltop vault list`); if there is a name that you do not know, take it away and change the values. A computer also
+  (`roll vault list`); if there is a name that you do not know, take it away and change the values. A computer also
   notes the keys of the others now, and stops when the site names another one.
 - **Rights**: a restricted page of a set could be read through another page of it; signing out or taking away a computer
   left things that had been begun; pages under one that went to the trash, or that an agent moved, could be open to more
@@ -294,7 +296,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **Comments**: sending, answering, settling or deleting one loaded the page anew, and it stood at its top again. It stays
   where you read now.
 - **Search**: a page of a set that was saved in the browser was found by the words of all pages of the set, closed ones
-  too. The update takes that text out. Publish the set again, or run `rolltop reindex` once, and the page is found by
+  too. The update takes that text out. Publish the set again, or run `roll reindex` once, and the page is found by
   its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.

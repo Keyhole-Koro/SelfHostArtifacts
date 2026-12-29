@@ -60,9 +60,9 @@ async function editIssueComment(
 export const comment = {
   command: command({
     name: "issue comment",
-    help: `  rolltop issue comment <key> <text…|--body-file …> [--reply-to <id>] [--picture <file>]… [--as-me | --settles]
+    help: `  roll issue comment <key> <text…|--body-file …> [--reply-to <id>] [--picture <file>]… [--as-me | --settles]
                                     --settles: it tells what the owner decided elsewhere (of the question it replies to, or of all)
-  rolltop issue comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>]
+  roll issue comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>]
                                     Give a comment that you wrote another text, and a question other choices. The rest stays`,
     words: [0, Infinity],
     options: {
@@ -92,10 +92,10 @@ export const comment = {
       }
       const [key, body] = issueAndText("comment", "text", line);
       if (o.choice || o.recommend !== undefined)
-        throw badArgs("Choices are for a question: `rolltop issue ask <key> <question…> [--choice <c>]…` asks one.");
+        throw badArgs("Choices are for a question: `roll issue ask <key> <question…> [--choice <c>]…` asks one.");
       if (o["as-me"] && o.settles)
         throw badArgs(
-          "What you decide yourself you say with `rolltop issue answer`; --settles tells what somebody else heard.",
+          "What you decide yourself you say with `roll issue answer`; --settles tells what somebody else heard.",
         );
       return commentOnIssue(
         key,
@@ -150,7 +150,7 @@ export const comment = {
 
 export const ask = command({
   name: "issue ask",
-  help: `  rolltop issue ask <key> <question…|--body-file …> [--choice <c>]… [--recommend <c>] [--reply-to <id>] [--picture <file>]…
+  help: `  roll issue ask <key> <question…|--body-file …> [--choice <c>]… [--recommend <c>] [--reply-to <id>] [--picture <file>]…
                                     Put it among what the owner has to decide; --recommend: which choice you would take`,
   words: [0, Infinity],
   options: { ...BODY, choice: values, recommend: value, "reply-to": value, picture: values },
@@ -204,7 +204,7 @@ async function answerIssue(
 
 export const answer = command({
   name: "issue answer",
-  help: `  rolltop issue answer <key> <decision…|--body-file …> [--question <id>] [--picture <file>]…
+  help: `  roll issue answer <key> <decision…|--body-file …> [--question <id>] [--picture <file>]…
                                     The owner's decision, in your name; --question says of what, when several things are asked`,
   words: [0, Infinity],
   options: { ...BODY, question: value, picture: values },

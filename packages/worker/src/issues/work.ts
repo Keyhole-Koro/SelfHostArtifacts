@@ -107,7 +107,7 @@ export interface DeckRow {
   name: string;
   deck: string;
 }
-/** The computers that have told where their Deck is (`rolltop issue deck`), by name. */
+/** The computers that have told where their Deck is (`roll issue deck`), by name. */
 const DECKS = sql`select name, deck from devices where deck is not null and revoked_at is null order by name, id`;
 
 /** Where the owner begins a conversation on an issue. Nobody else is told where a Deck is. */

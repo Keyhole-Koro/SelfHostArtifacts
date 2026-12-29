@@ -46,10 +46,10 @@ describe("a computer that was set up by the command of the old name", () => {
     skill("artifact-design", ".installed-by-artifact");
     skill("selfhost-artifact-publish", "SKILL.md");
     const { installed, removedLegacy } = installSkills(base);
-    expect(installed).toEqual(["rolltop-design", "rolltop-publish"]);
+    expect(installed).toEqual(["roll-design", "roll-publish"]);
     expect(removedLegacy).toEqual(["selfhost-artifact-design", "artifact-design"]);
     expect(existsSync(join(base, "selfhost-artifact-design"))).toBe(false);
-    expect(uninstallSkills(base)).toEqual(["rolltop-design", "rolltop-publish"]);
+    expect(uninstallSkills(base)).toEqual(["roll-design", "roll-publish"]);
     expect(existsSync(join(base, "selfhost-artifact-publish", "SKILL.md"))).toBe(true);
   });
 });

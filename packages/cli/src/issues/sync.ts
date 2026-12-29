@@ -69,7 +69,7 @@ async function syncPulls(repo: string | undefined, limit = 50): Promise<SyncResu
 
 export const sync = command({
   name: "issue sync",
-  help: `  rolltop issue sync [--repo <owner/name>] [--limit n]
+  help: `  roll issue sync [--repo <owner/name>] [--limit n]
                                     Take in what gh says about a repository's latest pull requests: for one that is not connected`,
   words: [0, Infinity],
   options: { repo: value, limit: value },

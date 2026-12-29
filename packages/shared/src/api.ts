@@ -234,6 +234,6 @@ export interface SetPublishResponse extends Noted {
   /** The project the set's pages are in. */
   project: string | null;
   pages: SetPageResult[];
-  /** Pages of the set that this build no longer has. They stay; `rolltop publish --prune` moves them to the trash. */
+  /** Pages of the set that this build no longer has. They stay; `roll publish --prune` moves them to the trash. */
   left: { key: string; id: string; url: string }[];
 }

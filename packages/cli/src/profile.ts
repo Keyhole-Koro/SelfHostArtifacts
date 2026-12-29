@@ -38,7 +38,7 @@ export interface ProfileConfig {
   other_hosts?: string[];
   device_id?: string;
   device_name?: string;
-  /** The vault member id and encryption public key registered for this device (`rolltop vault key`). */
+  /** The vault member id and encryption public key registered for this device (`roll vault key`). */
   vault_member_id?: string;
   vault_public_key?: string;
 }
@@ -107,7 +107,7 @@ export function loadConfig(): ProfileConfig | undefined {
   return readJson<ProfileConfig>(
     paths.config(),
     ({ host, other_hosts: others = [] }) => Array.isArray(others) && [host, ...others].every(hasAddress),
-    "delete it and run `rolltop setup --host <host>`, which pairs this computer again, as a new device.",
+    "delete it and run `roll setup --host <host>`, which pairs this computer again, as a new device.",
   );
 }
 
@@ -128,7 +128,7 @@ export function loadState(): State {
     readJson<State>(
       paths.state(),
       (s) => typeof s.files === "object" && s.files !== null,
-      "delete it: it only notes which file was published as which page, and `rolltop publish <file> --url <page>` notes that again.",
+      "delete it: it only notes which file was published as which page, and `roll publish <file> --url <page>` notes that again.",
     ) ?? { files: {} }
   );
 }

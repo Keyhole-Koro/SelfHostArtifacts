@@ -23,7 +23,7 @@ async function reindexPage(s: Session, id: string): Promise<string> {
 /** For pages published before versions kept their text and links, or by an older command. */
 export const reindex = command({
   name: "reindex",
-  help: "  rolltop reindex                   Send every page's text and links again, for search (no new versions)",
+  help: "  roll reindex                      Send every page's text and links again, for search (no new versions)",
   run: async () => {
     const s = session();
     const { artifacts } = await signedJson<ListResponse>(s, "GET", "/api/v1/artifacts?limit=200");

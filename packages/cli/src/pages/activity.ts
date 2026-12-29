@@ -16,7 +16,7 @@ const VERBS = {
 export const activity = operation({
   name: "activity",
   command: {
-    help: `  rolltop activity [--project <name>] [--limit n]
+    help: `  roll activity [--project <name>] [--limit n]
                                     What changed lately: new pages, changes, comments`,
     options: { project: value, limit: value },
     input: ({ options: { project, limit } }) => ({ project, limit: numberOf(limit, "limit") }),

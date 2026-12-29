@@ -23,7 +23,7 @@ function removeOwn(targetDir: string, names: string[]): string[] {
 function bundledSkillsDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   for (const candidate of [join(here, "..", "skills"), join(here, "..", "..", "..", "..", "skills")])
-    if (existsSync(join(candidate, "rolltop-design", "SKILL.md"))) return candidate;
+    if (existsSync(join(candidate, "roll-design", "SKILL.md"))) return candidate;
   throw new Error("The bundled skills are missing from this installation.");
 }
 
@@ -49,7 +49,7 @@ export function installSkills(targetDir: string): SkillInstall {
     cpSync(join(source, skill), dest, { recursive: true });
     writeFileSync(
       join(dest, MARKER),
-      "Installed by `rolltop install-skills`. Reinstalled on update; removed by `rolltop uninstall`.\n",
+      "Installed by `roll install-skills`. Reinstalled on update; removed by `roll uninstall`.\n",
     );
     result.installed.push(skill);
   }
@@ -74,7 +74,7 @@ export function uninstallSkills(targetDir: string): string[] {
 
 export const skills = command({
   name: "install-skills",
-  help: "  rolltop install-skills            (Re)install the skills",
+  help: "  roll install-skills               (Re)install the skills",
   options: { agent: value },
   run: async ({ options: { agent } }) => installSkillsFor(agentsFrom(agent, AGENTS), (names) => names || "nothing"),
 });

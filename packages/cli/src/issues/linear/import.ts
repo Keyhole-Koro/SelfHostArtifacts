@@ -19,7 +19,7 @@ import { asker, type LinearTeam, linearKey, readTeam } from "./read.ts";
 import { filesOf } from "./text.ts";
 
 /**
- * Issues brought over from Linear (`rolltop issue import linear`): with their numbers, times, authors, comments,
+ * Issues brought over from Linear (`roll issue import linear`): with their numbers, times, authors, comments,
  * links and pictures. It only reads there. It can be run again until one stops using Linear: what is here already is
  * brought up to date, but for issues that somebody has changed here since, and for the state of those that a pull request
  * has moved.
@@ -209,7 +209,7 @@ function elsewhere(r: LinearReport): string[] {
 
 export const importIssues = command({
   name: "issue import",
-  help: `  rolltop issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
+  help: `  roll issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
                                     Bring a team's issues over from Linear with numbers, comments, links and pictures; it only reads there
                                     (LINEAR_API_KEY, or the linear command's key). Run it again to bring them up to date.
                                     --waiting-label: the label that says there that you have to decide something`,

@@ -170,7 +170,7 @@ describe("the recovery key", () => {
     expect((await vaultCollections()).collections[0]).toEqual({ name: HARBOR, readable: true });
     const told =
       `This device's grant for "${HARBOR}" could not be opened: it was made for another key than the one that is here. ` +
-      `A new one comes from \`rolltop vault recover\` with the recovery key, or from \`rolltop vault grant ${HARBOR} member-of-desktop\` on a device that can open it.`;
+      `A new one comes from \`roll vault recover\` with the recovery key, or from \`roll vault grant ${HARBOR} member-of-desktop\` on a device that can open it.`;
     await expect(read(HARBOR, "DOOR")).rejects.toThrow(told);
     await expect(vaultGrant(HARBOR, "laptop")).rejects.toThrow(told);
 
@@ -201,7 +201,7 @@ describe("the recovery key", () => {
   });
 
   it("must be there before there is a collection, which nobody could open once this computer is lost", async () => {
-    await expect(vaultCreate(HARBOR)).rejects.toThrow("Run `rolltop vault init` once (it prints the recovery key).");
+    await expect(vaultCreate(HARBOR)).rejects.toThrow("Run `roll vault init` once (it prints the recovery key).");
     await expect(vaultRecover("0000")).rejects.toThrow("The vault has no owner key yet.");
     expect(collections).toEqual({});
   });
@@ -246,7 +246,7 @@ describe("another computer", () => {
     at("desktop");
     expect((await vaultCollections()).collections).toEqual([{ name: HARBOR, readable: false }]);
     await expect(vaultGrant(HARBOR, "laptop")).rejects.toThrow(
-      `This device cannot open "${HARBOR}". A device that can must run \`rolltop vault grant ${HARBOR} member-of-desktop\`.`,
+      `This device cannot open "${HARBOR}". A device that can must run \`roll vault grant ${HARBOR} member-of-desktop\`.`,
     );
     const now = collections[HARBOR]!;
     now.grants["member-of-desktop"] = before.grants["member-of-desktop"]!;

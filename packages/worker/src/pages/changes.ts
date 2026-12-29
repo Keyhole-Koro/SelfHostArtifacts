@@ -119,7 +119,7 @@ export async function relabel(work: Work, page: PageRecord, change: LabelRequest
 
 /**
  * Records the text and links of a page's current version, as the command read them from its files: for pages published
- * before versions kept their text (rolltop reindex).
+ * before versions kept their text (roll reindex).
  */
 export async function recordText(
   work: Work,

@@ -5,7 +5,7 @@ import { operation } from "../operation.ts";
 export const labels = operation({
   name: "labels",
   command: {
-    help: `  rolltop labels <url> [add|remove <label>...]
+    help: `  roll labels <url> [add|remove <label>...]
                                     A page's labels, or add and remove some`,
     words: [1, Infinity],
     usage: "labels <url> [add|remove <label>...]",

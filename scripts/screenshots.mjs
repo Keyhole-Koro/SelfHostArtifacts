@@ -36,7 +36,7 @@ const SAMPLES = [
   {
     key: "sign-in",
     dir: "examples/sign-in-explained",
-    description: "Passkeys, invite links, QR codes and rolltop open, and what the server stores",
+    description: "Passkeys, invite links, QR codes and roll open, and what the server stores",
   },
   {
     key: "contrast",
@@ -51,7 +51,7 @@ const SAMPLES = [
   },
 ];
 
-/** Issues of a made-up project, in order: HAR-1 is the first. What each `rolltop issue new` is given. */
+/** Issues of a made-up project, in order: HAR-1 is the first. What each `roll issue new` is given. */
 const ISSUES = [
   [
     "Queue changes made without a network and send them later",
@@ -260,7 +260,7 @@ async function main() {
           ok(m[1]);
         }
       }, 100);
-      setTimeout(() => fail(new Error(`rolltop login printed no code:\n${output}`)), 20000);
+      setTimeout(() => fail(new Error(`roll login printed no code:\n${output}`)), 20000);
     });
     const approve = await fetch(`${origin}/pair/${code}`, {
       method: "POST",

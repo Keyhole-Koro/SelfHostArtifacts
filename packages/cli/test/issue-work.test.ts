@@ -1,5 +1,5 @@
 /**
- * `rolltop issue work` and `rolltop issue deck`: what a program that shows the conversations with agents on a computer
+ * `roll issue work` and `roll issue deck`: what a program that shows the conversations with agents on a computer
  * (Agent Deck) tells the site of them. The program runs the command as a person would, and reads what it prints.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -104,7 +104,7 @@ afterEach(() => {
   return f.close();
 });
 
-/** Runs `rolltop issue …` here, as the program does it in a process of its own, and gives what it prints. */
+/** Runs `roll issue …` here, as the program does it in a process of its own, and gives what it prints. */
 async function run(...args: string[]): Promise<string> {
   const lines: string[] = [];
   const log = mock.method(console, "log", (line: string) => void lines.push(line));
@@ -126,7 +126,7 @@ const refused = async (...args: string[]): Promise<string> => {
 };
 const told = () => sent.map(({ method, path, body }) => ({ to: `${method} ${path}`, ...(body as object) }));
 
-describe("rolltop issue work <key>", () => {
+describe("roll issue work <key>", () => {
   it("tells the site of a conversation with one request, and prints the answer as it came", async () => {
     const all = [
       "DEC-1",
@@ -218,12 +218,12 @@ describe("rolltop issue work <key>", () => {
     for (const args of tries) {
       const said = await refused("work", ...args);
       expect(said, args.join(" ")).toContain(
-        "Usage: rolltop issue work <key> --session <id> --state asking|waiting|working|idle|ended",
+        "Usage: roll issue work <key> --session <id> --state asking|waiting|working|idle|ended",
       );
-      expect(said).toContain("To take an issue up: rolltop issue start DEC-1");
+      expect(said).toContain("To take an issue up: roll issue start DEC-1");
     }
     expect(await refused("work", "--state", "working", "--session", "claude:1a2b")).toContain(
-      "Usage: rolltop issue work <key>",
+      "Usage: roll issue work <key>",
     );
     const one = ["work", "DEC-1", "--session", "s", "--state", "idle"];
     expect(await refused(...one, "--at", "now")).toBe("--at takes a number.");
@@ -241,7 +241,7 @@ describe("rolltop issue work <key>", () => {
   });
 });
 
-describe("rolltop issue work --all", () => {
+describe("roll issue work --all", () => {
   const all = {
     deck: DECK,
     sessions: [
@@ -273,7 +273,7 @@ describe("rolltop issue work --all", () => {
   });
 
   it("needs both words, and JSON; what is wrong with it is said before the site is asked", async () => {
-    const usage = "Usage: rolltop issue work --all --file <path>|-";
+    const usage = "Usage: roll issue work --all --file <path>|-";
     expect(await refused("work", "--all")).toContain(usage);
     expect(await refused("work", "--file", "-")).toContain(usage);
     expect(await refused("work", "DEC-1", "--all", "--file", "-")).toContain(usage);
@@ -287,7 +287,7 @@ describe("rolltop issue work --all", () => {
   });
 });
 
-describe("rolltop issue work", () => {
+describe("roll issue work", () => {
   it("alone reads all conversations that work on issues", async () => {
     expect(JSON.parse(await work("--json"))).toEqual(LIST);
     expect(await work()).toBe(
@@ -324,7 +324,7 @@ describe("rolltop issue work", () => {
   });
 });
 
-describe("rolltop issue deck", () => {
+describe("roll issue deck", () => {
   it("names the Deck of this computer by its origin, or takes it away", async () => {
     expect(JSON.parse(await run("deck", "https://Deck.example.com/", "--json"))).toEqual({
       computer: "laptop",
@@ -340,8 +340,8 @@ describe("rolltop issue deck", () => {
   });
 
   it("takes an address that other devices can open, and nothing else", async () => {
-    expect(await refused("deck")).toBe("Usage: rolltop issue deck <url>|none. Run `rolltop issue --help`.");
-    expect(await refused("deck", DECK, "more")).toContain("Usage: rolltop issue deck <url>|none");
+    expect(await refused("deck")).toBe("Usage: roll issue deck <url>|none. Run `roll issue --help`.");
+    expect(await refused("deck", DECK, "more")).toContain("Usage: roll issue deck <url>|none");
     expect(await refused("deck", `${DECK}/sessions`)).toContain("the address of a Deck is its origin and no more");
     expect(await refused("deck", "http://[::1]:7842")).toContain("only this computer can open");
     expect(sent).toEqual([]);
@@ -353,24 +353,24 @@ describe("what a program such as Agent Deck runs", () => {
     expect(ISSUE_TOOLS.map((tool) => tool.name).filter((name) => /work|deck/.test(name))).toEqual([]);
     expect(ISSUE_COMMANDS.slice(-2).map((command) => command.name)).toEqual(["issue work", "issue deck"]);
     const help = helpOn(["issue", "work"]);
-    expect(help).toContain("  rolltop issue work <key> --session <id> --state asking|waiting|working|idle|ended");
-    expect(help).toContain("  rolltop issue work --all --file <path>|-");
-    expect(help).toContain("To take an issue up: rolltop issue start <key>");
-    // Its --name and --agent are its own, and not those of `rolltop setup`.
+    expect(help).toContain("  roll issue work <key> --session <id> --state asking|waiting|working|idle|ended");
+    expect(help).toContain("  roll issue work --all --file <path>|-");
+    expect(help).toContain("To take an issue up: roll issue start <key>");
+    // Its --name and --agent are its own, and not those of `roll setup`.
     expect(help).not.toContain("What setup and login call this computer");
     expect(help).not.toContain("Limit setup/install-skills/uninstall");
     expect(help).toContain("  --json ");
     const whole = helpOn(["issue"]);
-    expect(whole.indexOf("rolltop issue work <key>")).toBeGreaterThan(whole.indexOf("rolltop issue import"));
-    expect(whole.indexOf("rolltop issue deck <url>|none")).toBeGreaterThan(whole.indexOf("rolltop issue work <key>"));
+    expect(whole.indexOf("roll issue work <key>")).toBeGreaterThan(whole.indexOf("roll issue import"));
+    expect(whole.indexOf("roll issue deck <url>|none")).toBeGreaterThan(whole.indexOf("roll issue work <key>"));
     expect(sent).toEqual([]);
   });
 
-  it("answers to both names of the program", () => {
+  it("answers to all names of the program", () => {
     const { bin } = JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")) as {
       bin: Record<string, string>;
     };
-    expect(bin).toEqual({ artifact: "dist/cli.js", rolltop: "dist/cli.js" });
+    expect(bin).toEqual({ artifact: "dist/cli.js", roll: "dist/cli.js", rolltop: "dist/cli.js" });
   });
 });
 

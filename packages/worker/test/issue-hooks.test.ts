@@ -43,7 +43,7 @@ const events = async (key: string): Promise<string[]> => {
     .all<{ kind: string }>();
   return results.map((e) => e.kind);
 };
-/** What `rolltop issue sync` tells. */
+/** What `roll issue sync` tells. */
 const tell = async (...pulls: object[]) => {
   const res = await signedJson(device, "POST", "/api/v1/issues/pulls", {
     pulls: pulls.map((p) => ({ title: "Work", body: null, branch: "work", state: "open", ...p })),

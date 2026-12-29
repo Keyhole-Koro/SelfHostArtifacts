@@ -1,7 +1,7 @@
 /**
- * What a program such as Agent Deck tells of the conversations on its computer that work on issues (`rolltop issue
+ * What a program such as Agent Deck tells of the conversations on its computer that work on issues (`roll issue
  * work`). A report is about the conversations of the computer that signed it and no others, and changes nothing of an
- * issue: taking one up is `rolltop issue start`. How the records are kept and read is in work.ts.
+ * issue: taking one up is `roll issue start`. How the records are kept and read is in work.ts.
  */
 import {
   type IssueWorkAll,
@@ -55,7 +55,7 @@ function stateOf(text: string, key: string): WorkState | typeof WORK_ENDED {
     throw new Refusal(
       400,
       "bad_state",
-      `${said} is a state of the issue. This is the state of a conversation that works on it, as a program such as Agent Deck tells it: ${STATES_ARE}. To take the issue up: \`rolltop issue start ${key}\`; to set its state: \`rolltop issue edit ${key} --state …\`.`,
+      `${said} is a state of the issue. This is the state of a conversation that works on it, as a program such as Agent Deck tells it: ${STATES_ARE}. To take the issue up: \`roll issue start ${key}\`; to set its state: \`roll issue edit ${key} --state …\`.`,
     );
   throw new Refusal(400, "bad_state", `There is no state ${said} of a conversation; it is ${STATES_ARE}.`);
 }
@@ -111,7 +111,7 @@ export async function tellWork(
     throw new Refusal(
       409,
       "too_many",
-      `This computer has ${MAX_WORK} conversations on issues, and that is the most. End one (--state ended), or tell those that are still there, all at once: \`rolltop issue work --all --file -\`.`,
+      `This computer has ${MAX_WORK} conversations on issues, and that is the most. End one (--state ended), or tell those that are still there, all at once: \`roll issue work --all --file -\`.`,
     );
   const others = new Set(there.filter((record) => !record.here && !record.stale).map((record) => record.computer));
   const notes =

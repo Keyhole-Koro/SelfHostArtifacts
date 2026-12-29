@@ -45,7 +45,7 @@ export async function findDevice(s: Session, who: string): Promise<VaultMember> 
     );
   if (!hits[0])
     throw new CommandError(
-      `No device with a vault key is named "${who}". \`rolltop vault devices\` lists them; the device itself runs \`rolltop vault key\` first.`,
+      `No device with a vault key is named "${who}". \`roll vault devices\` lists them; the device itself runs \`roll vault key\` first.`,
       "unknown_member",
     );
   return hits[0];
@@ -72,7 +72,7 @@ export async function requireOwner(s: Session): Promise<VaultOwner> {
   const owner = await findOwner(s);
   if (!owner)
     throw new CommandError(
-      "The vault has no owner key yet. Run `rolltop vault init` once (it prints the recovery key).",
+      "The vault has no owner key yet. Run `roll vault init` once (it prints the recovery key).",
       "no_owner",
     );
   return owner;

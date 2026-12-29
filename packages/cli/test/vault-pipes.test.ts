@@ -123,7 +123,7 @@ describe("checkCommand", () => {
       message = (e as Error).message;
     }
     for (const use of ALLOWED_USES) expect(message).toContain(use);
-    expect(message).toContain("rolltop vault use <collection> <name> --out <file>");
+    expect(message).toContain("roll vault use <collection> <name> --out <file>");
   });
 });
 

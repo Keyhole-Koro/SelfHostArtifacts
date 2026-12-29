@@ -1,5 +1,5 @@
 /**
- * Issues brought from another tracker (`rolltop issue import linear`), with their numbers, times, authors, comments and
+ * Issues brought from another tracker (`roll issue import linear`), with their numbers, times, authors, comments and
  * links. They come in portions and can be sent again: what is here already is brought up to date, and what is gone there
  * goes here too. Issues and milestones that somebody has changed here since are left alone, with all that hangs on them,
  * and named. So is one whose number another issue has here, or that is in another project here. Pull requests move an issue

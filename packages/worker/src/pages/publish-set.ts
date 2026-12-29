@@ -45,7 +45,7 @@ interface Build {
  * project and key, each page by its key in the set, so that the same build updates the same pages at the same URLs;
  * `adopt` makes pages that are there already into pages of the set. Every page's version holds all of the set's files,
  * so that a page's links to the others' files work wherever it is opened; in the viewer such a link opens that page
- * (nav.js). What the build no longer has is listed in `left` and stays: `rolltop publish --prune` moves it to the
+ * (nav.js). What the build no longer has is listed in `left` and stays: `roll publish --prune` moves it to the
  * trash. Each page in the answer says what its bar shows now, read back from the database, so that the publisher can
  * check that every page names the build it just sent.
  */

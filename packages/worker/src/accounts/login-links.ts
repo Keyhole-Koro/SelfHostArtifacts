@@ -19,7 +19,7 @@ import {
 import { makeOwner } from "./users.ts";
 
 /**
- * Links that sign a browser in, once and within two minutes: from a computer that is paired (`rolltop open`), and for a
+ * Links that sign a browser in, once and within two minutes: from a computer that is paired (`roll open`), and for a
  * phone, from a browser that is signed in. A passkey that was used at a former address of the site makes one too, for the
  * same browser: that is how it gets to the present one signed in.
  */

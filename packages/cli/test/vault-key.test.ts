@@ -121,7 +121,7 @@ describe("a vault key that is registered but cannot be read", () => {
         expect(said).toContain(why);
         expect(said).toMatch(/log in at the computer's own screen, or unlock the keyring/);
         expect(said).toMatch(
-          /`rolltop vault key --replace` makes a new one: this computer can then open no collection until .*`rolltop vault grant`.*`rolltop vault recover`/,
+          /`roll vault key --replace` makes a new one: this computer can then open no collection until .*`roll vault grant`.*`roll vault recover`/,
         );
       }
       expect(changes()).toEqual([]);

@@ -65,7 +65,7 @@ describe("the user's design instructions", () => {
     expect(asked).toEqual(["Deck"]);
     expect(text.split("\n\n")).toEqual([
       expect.stringMatching(
-        /^The user's own design instructions\. Where the rolltop-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/,
+        /^The user's own design instructions\. Where the roll-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/,
       ),
       `=== For every page: All pages (version 3, https://site/a/${"a".repeat(16)}) ===\n# All`,
       "In Japanese.",
@@ -79,11 +79,11 @@ describe("the user's design instructions", () => {
 
   it("are none on a site that has none, or is older than them", async () => {
     expect(formatInstructions(await instructionsFor())).toBe(
-      "The user has written no design instructions for every page or for Deck: follow the rolltop-design skill.",
+      "The user has written no design instructions for every page or for Deck: follow the roll-design skill.",
     );
     answer = undefined;
     expect(formatInstructions(await instructionsFor(null))).toBe(
-      "The user has written no design instructions: follow the rolltop-design skill.",
+      "The user has written no design instructions: follow the roll-design skill.",
     );
   });
 

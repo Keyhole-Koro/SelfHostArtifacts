@@ -119,7 +119,7 @@ accountSettings.post("/users/:id/remove", onlyOwner, fromForm, async (c) => {
 
 // --- Computers ---
 
-const LOGIN = "rolltop login";
+const LOGIN = "roll login";
 
 accountSettings.get("/devices", onlyOwner, (c) =>
   settings(c, "devices", async (screen) => {

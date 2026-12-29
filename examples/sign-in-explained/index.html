@@ -86,7 +86,7 @@ table.data tr:last-child td { border-bottom: 0; }
   <h2>From a fresh deploy to your phone</h2>
   <ol class="steps">
     <li><div><strong>Open the owner link</strong><p>The deploy script prints a link that works once. Opening it asks for your name and creates a passkey: you now own the site.</p></div></li>
-    <li><div><strong>Pair your computer</strong><p><code>rolltop setup</code> makes an Ed25519 key on the computer and shows a code; you approve it in the browser. Agents on that computer can now publish.</p></div></li>
+    <li><div><strong>Pair your computer</strong><p><code>roll setup</code> makes an Ed25519 key on the computer and shows a code; you approve it in the browser. Agents on that computer can now publish.</p></div></li>
     <li><div><strong>Add your phone</strong><p>Account → Show QR code. Scanning it signs the phone in for two minutes; add a passkey there and the phone signs in on its own from then on.</p></div></li>
     <li><div><strong>Invite people</strong><p>Settings → Create invite link. Whoever opens it first picks a name and creates a passkey. They can read what is open to everybody who is signed in, nothing more.</p></div></li>
   </ol>
@@ -99,17 +99,17 @@ table.data tr:last-child td { border-bottom: 0; }
         <tr><td>Passkey</td><td>Everyone, every day</td><td>Until removed</td></tr>
         <tr><td>Invite link</td><td>New viewers (and the first owner)</td><td>Once, 7 days (owner link: 1 day)</td></tr>
         <tr><td>QR code from Account</td><td>Your own phone or tablet</td><td>Once, 2 minutes</td></tr>
-        <tr><td><code>rolltop open</code></td><td>A computer you paired</td><td>Once, 2 minutes</td></tr>
+        <tr><td><code>roll open</code></td><td>A computer you paired</td><td>Once, 2 minutes</td></tr>
       </tbody>
     </table>
   </div>
 
-  <div class="callout"><strong>Lost every passkey?</strong>Run <code>pnpm run deploy --owner-link</code> for a new owner link. <code>rolltop open</code> on a paired computer signs you in as well, but only to look.</div>
+  <div class="callout"><strong>Lost every passkey?</strong>Run <code>pnpm run deploy --owner-link</code> for a new owner link. <code>roll open</code> on a paired computer signs you in as well, but only to look.</div>
 
   <h2>What the server stores</h2>
   <p>Public keys only. Passkeys keep their private keys on your devices, and paired computers keep theirs in <code>~/.config/rolltop</code>. Invite and sign-in links are stored as SHA-256 hashes, so a database leak does not hand out working links.</p>
 
-  <footer>Source: docs/design.md in Rolltop. Built from the rolltop-design starter (examples/sign-in-explained).</footer>
+  <footer>Source: docs/design.md in Rolltop. Built from the roll-design starter (examples/sign-in-explained).</footer>
 </main>
 </body>
 </html>

@@ -185,7 +185,7 @@ describe("a conversation that works on an issue", () => {
       const no = await tell(key, { session: "claude:sand", state });
       expect(no, state).toMatchObject({ status: 400, body: { error: { code: "bad_state" } } });
       expect(no.body.error.message).toContain("the state of a conversation");
-      expect(no.body.error.message).toContain(`\`rolltop issue start ${key}\``);
+      expect(no.body.error.message).toContain(`\`roll issue start ${key}\``);
     }
     const unknown = await tell(key, { session: "claude:sand", state: "sleeping" });
     expect(unknown).toMatchObject({ status: 400, body: { error: { code: "bad_state" } } });

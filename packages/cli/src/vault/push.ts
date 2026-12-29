@@ -20,7 +20,7 @@ import { vaultStatus } from "./status.ts";
 import { recordDelivery } from "./targets.ts";
 
 /**
- * Delivery (`rolltop vault push`): each secret's targets say where its value must go; this computer opens the value,
+ * Delivery (`roll vault push`): each secret's targets say where its value must go; this computer opens the value,
  * hands it to each destination that is behind, and records on the site what it delivered. Design: docs/design.md,
  * "vault push".
  */

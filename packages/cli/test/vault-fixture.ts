@@ -31,7 +31,7 @@ export interface Fixture extends CliFixture {
   fake(name: string, script: string): void;
 }
 
-/** Gives the computer a key to the vault that the site knows as this member, as `rolltop vault key` does. */
+/** Gives the computer a key to the vault that the site knows as this member, as `roll vault key` does. */
 export function giveVaultKey(
   { profile }: CliFixture,
   memberId: string,

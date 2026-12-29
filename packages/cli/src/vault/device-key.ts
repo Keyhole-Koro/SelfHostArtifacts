@@ -43,8 +43,8 @@ function keyNotAtHand(unread: string | undefined): CommandError {
       : `It is neither in this computer's keyring nor in ${vaultKeyFile()}. If there is a backup of it, put it back.`;
   return new CommandError(
     `This computer has a vault key, but it cannot be read now. Nothing was changed. ${how} ` +
-      "Only if the user says that it is lost for good, `rolltop vault key --replace` makes a new one: this computer can then open no collection " +
-      "until another one runs `rolltop vault grant` for each of them, or the user runs `rolltop vault recover` with the recovery key.",
+      "Only if the user says that it is lost for good, `roll vault key --replace` makes a new one: this computer can then open no collection " +
+      "until another one runs `roll vault grant` for each of them, or the user runs `roll vault recover` with the recovery key.",
     "key_not_readable",
   );
 }
@@ -100,8 +100,7 @@ async function findKey(s: Session, create: boolean): Promise<DeviceKey> {
   const mine = member ? stored.find((k) => k.publicKey === member.public_key) : stored[0];
   if (mine) return use(mine, await registerKey(s, mine.publicKey));
   if (member) throw keyNotAtHand(unread);
-  if (!create)
-    throw new CommandError("This device has no vault key yet. Run `rolltop vault key` to make one.", "no_key");
+  if (!create) throw new CommandError("This device has no vault key yet. Run `roll vault key` to make one.", "no_key");
   return newDeviceKey(s);
 }
 

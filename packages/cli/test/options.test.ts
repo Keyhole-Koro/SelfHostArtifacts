@@ -32,7 +32,7 @@ const commands = SECTIONS.slice(0, -1)
 
 describe("the options in the help", () => {
   for (const { name, words, options } of commands)
-    it(`are all taken by rolltop ${name}`, () => {
+    it(`are all taken by roll ${name}`, () => {
       for (const option of [...options, "--profile", "--json"])
         expect(() => accepts(words, option), option).not.toThrow();
     });
@@ -116,7 +116,7 @@ describe("a command line with a mistake", () => {
     const wrong: [args: string[], told: string][] = [
       [
         ["vault", "import", "demo", "API_KEY", "gcp://demo-project/api-key", "--dry-run"],
-        "`rolltop vault import` does not take --dry-run: it takes --description, --used-by.",
+        "`roll vault import` does not take --dry-run: it takes --description, --used-by.",
       ],
       [
         ["vault", "push", "demo", "--only", "gpc"],
@@ -125,13 +125,10 @@ describe("a command line with a mistake", () => {
       [["vault", "destroy", "demo", "API_KEY", "--version", ""], "--version needs a value."],
       [
         ["vault", "destroy", "demo", "API_KEY", "3"],
-        "`rolltop vault destroy` takes 2 words after it, not 3. `rolltop vault destroy --help` shows which.",
+        "`roll vault destroy` takes 2 words after it, not 3. `roll vault destroy --help` shows which.",
       ],
       [["list", "--limit", "x"], "--limit takes a number."],
-      [
-        ["issue", "done", "APP-1", "--dry-run"],
-        "`rolltop issue done` does not take --dry-run: it takes --title, --body,",
-      ],
+      [["issue", "done", "APP-1", "--dry-run"], "`roll issue done` does not take --dry-run: it takes --title, --body,"],
     ];
     const ran = await Promise.all(wrong.map(([args]) => f.run(args)));
     expect(f.requests).toEqual([]);
@@ -144,13 +141,11 @@ describe("a command line with a mistake", () => {
 
   it("names the option or what is wrong with it", () => {
     const url = "https://rolltop.example.com/a/x7k2m9q4p1r8t3v6";
-    expect(told(["delete", url, "--dry-run"])).toBe("`rolltop delete` does not take --dry-run: it takes none.");
+    expect(told(["delete", url, "--dry-run"])).toBe("`roll delete` does not take --dry-run: it takes none.");
     expect(told(["delete", url, url])).toBe(
-      "`rolltop delete` takes one word after it, not 2. `rolltop delete --help` shows which.",
+      "`roll delete` takes one word after it, not 2. `roll delete --help` shows which.",
     );
-    expect(told(["list", "Deck"])).toBe(
-      "`rolltop list` takes no word after it, not 1. `rolltop list --help` shows which.",
-    );
+    expect(told(["list", "Deck"])).toBe("`roll list` takes no word after it, not 1. `roll list --help` shows which.");
     expect(told(["--profile", "", "delete", url])).toBe("--profile needs a value.");
     expect(told(["delete", url, "--profile", "default", "--profile", "work"])).toBe(
       "--profile is there twice; give it once.",
@@ -166,24 +161,24 @@ describe("a command line with a mistake", () => {
     expect(told(["issue", "edit", "APP-1", "--title", ""])).toBe("--title needs a value.");
     // The text may be a value that belongs in a file, so it is not repeated.
     expect(told(["vault", "put", "demo", "API_KEY", "s3cret"])).toBe(
-      "`rolltop vault put` takes 2 words after it, not 3. `rolltop vault put --help` shows which.",
+      "`roll vault put` takes 2 words after it, not 3. `roll vault put --help` shows which.",
     );
   });
 
   it("that ends before the command is named says what may come next", () => {
-    const secret = "Usage: rolltop secret share|request|status|send|delete. Run `rolltop help`.";
-    const target = "Usage: rolltop vault target add|remove|list <collection> <name> …";
+    const secret = "Usage: roll secret share|request|status|send|delete. Run `roll help`.";
+    const target = "Usage: roll vault target add|remove|list <collection> <name> …";
     const lines: [args: string[], told: string][] = [
       [["secret"], secret],
       [["--json", "secret"], secret],
       [["secret", "steal"], secret],
       [
         ["vault"],
-        "Usage: rolltop vault init|key|devices|create|list|show|put|use|ledger|grant|revoke|rotate|destroy|recover|target|status|push|import. Run `rolltop help`.",
+        "Usage: roll vault init|key|devices|create|list|show|put|use|ledger|grant|revoke|rotate|destroy|recover|target|status|push|import. Run `roll help`.",
       ],
       [["vault", "target"], target],
       [["vault", "target", "move", "demo"], target],
-      [["vault create", "demo"], 'Unknown command "vault create". Run `rolltop help`.'],
+      [["vault create", "demo"], 'Unknown command "vault create". Run `roll help`.'],
     ];
     for (const [args, says] of lines) expect(told(args), args.join(" ")).toBe(says);
   });

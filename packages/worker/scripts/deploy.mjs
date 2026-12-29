@@ -226,7 +226,7 @@ on at the old address.`);
 Next, on each computer whose agents should publish:
 
   npm i -g @keyhole-koro/rolltop
-  rolltop setup --host ${host}`);
+  roll setup --host ${host}`);
   if (old || GIVE_UP !== undefined)
     console.log(`
 If you deploy from GitHub too, set these variables of the repository before the next push to \`publish\`, which puts the

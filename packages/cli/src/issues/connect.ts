@@ -14,7 +14,7 @@ import { usage } from "./line.ts";
 import { noIssuesIn, same, trackers } from "./projects.ts";
 
 /**
- * `rolltop issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
+ * `roll issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
  * the owner says yes to that in the browser, and gh gives GitHub the webhook.
  */
 
@@ -174,9 +174,7 @@ async function makeHook(
     notes.push(
       `GitHub has the webhook, but nothing it sent has arrived yet. What it tried: https://github.com/${repo}/settings/hooks`,
     );
-  notes.push(
-    `Pull requests from before today: \`rolltop issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`,
-  );
+  notes.push(`Pull requests from before today: \`roll issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`);
   return hook;
 }
 
@@ -227,7 +225,7 @@ export function formatConnected(r: Connected): string {
 
 export const connect = command({
   name: "issue connect",
-  help: `  rolltop issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
+  help: `  roll issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
                                     issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub`,
   words: [0, Infinity],

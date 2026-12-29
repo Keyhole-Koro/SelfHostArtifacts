@@ -68,7 +68,7 @@ export async function vaultTargetRemove(
   const target = targets.find((t) => t.id === wanted || t.address === wanted);
   if (!target)
     throw new CommandError(
-      `"${addressOrId}" is not a target of ${collection}/${name}. \`rolltop vault target list ${collection} ${name}\` shows them.`,
+      `"${addressOrId}" is not a target of ${collection}/${name}. \`roll vault target list ${collection} ${name}\` shows them.`,
       "not_found",
     );
   const path = `${targetsPath(collection, name)}/${target.id}`;

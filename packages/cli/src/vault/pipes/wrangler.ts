@@ -26,7 +26,7 @@ export const wrangler: Pipe = {
   checkValue(value) {
     if (cutByWrangler(valueAsText(value, "wrangler")))
       throw new CommandError(
-        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `rolltop vault put <collection> <name>`.",
+        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `roll vault put <collection> <name>`.",
         "bad_value",
       );
   },

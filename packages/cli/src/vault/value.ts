@@ -51,7 +51,7 @@ export function valueAsText(value: Uint8Array, taker: string): string {
   const text = textOf(value);
   if (text === undefined)
     throw new CommandError(
-      `This value is not UTF-8 text, and ${taker} takes only text. \`rolltop vault use <collection> <name> --out <file>\` writes it as it is.`,
+      `This value is not UTF-8 text, and ${taker} takes only text. \`roll vault use <collection> <name> --out <file>\` writes it as it is.`,
       "not_text",
     );
   return text;

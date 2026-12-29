@@ -42,7 +42,7 @@ export async function githubSection(work: Work, screen: Screen, project: string)
       { value: "all", says: t.everyProject },
     ],
   })}<button class="btn">${t.connect}</button></div>`;
-  return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("rolltop issue connect", t.githubBy)}</p>${items(
+  return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("roll issue connect", t.githubBy)}</p>${items(
     await Promise.all(lines),
   )}${form(screen, `${settingsAddress(project)}/hooks`, {}, connect)}</section>`;
 }

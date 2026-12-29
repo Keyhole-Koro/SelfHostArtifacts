@@ -6,8 +6,8 @@ import { flag, numberOf, value } from "../options.ts";
 export const move = operation({
   name: "move",
   command: {
-    help: `  rolltop move <url> <project>      Move a page, with the pages under it, to another project (--none: out of any project)
-  rolltop move <url> --parent <url|top> [--position n]
+    help: `  roll move <url> <project>         Move a page, with the pages under it, to another project (--none: out of any project)
+  roll move <url> --parent <url|top> [--position n]
                                     Put a page under another page of its project, or at the top, at place n`,
     words: [0, 2],
     usage: "move <url> <project> | --none | --parent <url|top> [--position n]",

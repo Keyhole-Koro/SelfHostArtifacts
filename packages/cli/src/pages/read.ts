@@ -66,7 +66,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
 export const read = operation({
   name: "read",
   command: {
-    help: "  rolltop read <url> [path] [--version n]",
+    help: "  roll read <url> [path] [--version n]",
     words: [1, 2],
     usage: "read <url> [path]",
     options: { version: value },

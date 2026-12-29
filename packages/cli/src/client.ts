@@ -25,7 +25,7 @@ export function session(): Session {
   const config = loadConfig();
   if (!config?.device_id || !existsSync(paths.key())) {
     throw new CommandError(
-      "Not logged in. Ask the user to run `rolltop login` (or `rolltop setup`) in a terminal.",
+      "Not logged in. Ask the user to run `roll login` (or `roll setup`) in a terminal.",
       "not_logged_in",
     );
   }
@@ -35,7 +35,7 @@ export function session(): Session {
     key = createPrivateKey(pem);
   } catch {
     throw new CommandError(
-      `${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`rolltop login\`, which pairs this computer again, as a new device.`,
+      `${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`roll login\`, which pairs this computer again, as a new device.`,
       "damaged_key",
     );
   }

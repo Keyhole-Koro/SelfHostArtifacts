@@ -8,7 +8,7 @@ import { hours, label } from "./input.ts";
 export const request = operation({
   name: "secret request",
   command: {
-    help: "  rolltop secret request --label <l> [--hours n]    Make a link for the recipient (72 h by default, at most 168)",
+    help: "  roll secret request --label <l> [--hours n]       Make a link for the recipient (72 h by default, at most 168)",
     usage: "secret request --label <what it is> [--hours n]",
     options: { label: value, hours: value },
     input: ({ options: o, usage }) => {

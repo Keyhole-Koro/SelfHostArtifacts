@@ -113,7 +113,7 @@ export async function readVersion(
     throw new Refusal(
       409,
       "key_rotated",
-      `Version ${version} is still wrapped for key version ${row.key_version}; finish the rotation (\`rolltop vault rotate ${collection.name}\`).`,
+      `Version ${version} is still wrapped for key version ${row.key_version}; finish the rotation (\`roll vault rotate ${collection.name}\`).`,
     );
   await auditSecret(work, "vault.read", collection, secret, { version });
   return {

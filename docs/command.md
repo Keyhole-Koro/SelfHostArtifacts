@@ -1,31 +1,31 @@
 # The command and the tools
 
-`rolltop` is the command on your computer. It also is the MCP server through which agents use the site.
+`roll` is the command on your computer. It also is the MCP server through which agents use the site.
 
 ```bash
 npm i -g @keyhole-koro/rolltop
-rolltop setup --host rolltop.example.com
+roll setup --host rolltop.example.com
 ```
 
-`setup` pairs the computer (approve it in the browser as the owner), registers the MCP server `rolltop` with Codex,
-Gemini CLI and Claude Code where it finds them, and installs two skills, `rolltop-design` (how to make a good page) and
-`rolltop-publish` (when and how to publish), into `~/.agents/skills` and `~/.claude/skills`. Start the agents again
-afterwards. `rolltop uninstall` takes both away.
+`setup` pairs the computer (approve it in the browser as the owner), registers the MCP server `roll` with Codex,
+Gemini CLI and Claude Code where it finds them, and installs two skills, `roll-design` (how to make a good page) and
+`roll-publish` (when and how to publish), into `~/.agents/skills` and `~/.claude/skills`. Start the agents again
+afterwards. `roll uninstall` takes both away.
 
 ## Commands
 
-`rolltop help` has all of them, `rolltop help issue` those on issues.
+`roll help` has all of them, `roll help issue` those on issues.
 
 | | |
 |---|---|
-| `rolltop publish <file or folder>` | Publish; the same one again updates the same address ([pages.md](pages.md)) |
-| `rolltop list`, `search`, `read`, `activity`, `projects` | Find pages, read them, see what changed |
-| `rolltop comments`, `comment`, `labels`, `move`, `delete` | Work with a page |
-| `rolltop issue …` | Issues ([issues.md](issues.md)) |
-| `rolltop front read`, `front change` | What a project shows first ([projects.md](projects.md)) |
-| `rolltop design` | Your design instructions, as agents get them |
-| `rolltop vault …`, `rolltop secret …` | Secrets ([secrets.md](secrets.md)) |
-| `rolltop status`, `open`, `login`, `setup`, `uninstall` | This computer and the site. `open` opens the site in the browser, to look at only |
+| `roll publish <file or folder>` | Publish; the same one again updates the same address ([pages.md](pages.md)) |
+| `roll list`, `search`, `read`, `activity`, `projects` | Find pages, read them, see what changed |
+| `roll comments`, `comment`, `labels`, `move`, `delete` | Work with a page |
+| `roll issue …` | Issues ([issues.md](issues.md)) |
+| `roll front read`, `front change` | What a project shows first ([projects.md](projects.md)) |
+| `roll design` | Your design instructions, as agents get them |
+| `roll vault …`, `roll secret …` | Secrets ([secrets.md](secrets.md)) |
+| `roll status`, `open`, `login`, `setup`, `uninstall` | This computer and the site. `open` opens the site in the browser, to look at only |
 
 `--json` answers for programs. `--project` names a project where the one of the git repository is not meant.
 
@@ -42,8 +42,8 @@ afterwards. `rolltop uninstall` takes both away.
 | | `CIRCLECI_API_BASE` | Another address of CircleCI's API, for a CircleCI server of your own |
 | | `LINEAR_API_KEY` | For `issue import linear`: the key for Linear, instead of the one that the `linear` command keeps |
 
-Keys and notes are in `~/.config/rolltop/<profile>` (`XDG_CONFIG_HOME` puts them elsewhere). Up to 0.10 the command was
-called `artifact`: that name still runs it, `ARTIFACT_…` is read where `ROLLTOP_…` is not set, and a computer that has
+Keys and notes are in `~/.config/rolltop/<profile>` (`XDG_CONFIG_HOME` puts them elsewhere). The command
+is `rolltop` in full, for a computer where another program is called `roll`. Up to 0.10 it was called `artifact`: that name still runs it, `ARTIFACT_…` is read where `ROLLTOP_…` is not set, and a computer that has
 `~/.config/artifact` goes on using it.
 
 ## When the site has moved
@@ -57,12 +57,12 @@ The site has moved to https://rolltop.example.com. This computer goes on there w
 ```
 
 It stays the same device, so it opens the same secrets. Addresses of pages work with the old host and with the new one.
-`rolltop setup --host <new host>` does the same at once. When the old address is gone, nothing but you can say that the new one
+`roll setup --host <new host>` does the same at once. When the old address is gone, nothing but you can say that the new one
 is the same site: it asks in the terminal, and sends nothing there before your "yes", as it would be signed with the key of this
-computer. Do not use `rolltop login` for it: that pairs the computer as a new device, which can open nothing in the vault until
+computer. Do not use `roll login` for it: that pairs the computer as a new device, which can open nothing in the vault until
 another one lets it in.
 
-`rolltop issue connect` leaves a webhook and a link that name the old address as they are, and says where on GitHub they can
+`roll issue connect` leaves a webhook and a link that name the old address as they are, and says where on GitHub they can
 be changed. When the site has given that address up, it makes a new webhook, and tells you to delete the old one.
 
 Versions up to 0.10 do not notice a move. They go on at the old address as long as it leads to the new one, but refuse pages by

@@ -142,7 +142,7 @@ describe("publishing a folder with rolltop-set.json", () => {
     expect(text).toContain(`  film/old-d  ${f.origin}/a/${"d".repeat(16)}`);
   });
 
-  it("rolltop status <url> says what the page's bar says it was made from", async () => {
+  it("roll status <url> says what the page's bar says it was made from", async () => {
     const url = `${f.origin}/a/${"a".repeat(16)}`;
     const page = {
       id: "a".repeat(16),

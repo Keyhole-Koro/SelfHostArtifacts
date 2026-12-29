@@ -339,7 +339,7 @@ describe("a computer that asks to be connected", () => {
     expect(screen.sheet).toContain(
       `確かめてください。 ${code} パソコン studio &lt;mac&gt; 申し込み元 203.0.113.7 期限 `,
     );
-    expect(screen.under).toBe("いま rolltop login を実行した覚えがなければ、断ってください。");
+    expect(screen.under).toBe("いま roll login を実行した覚えがなければ、断ってください。");
 
     const answer = await decide(code, "approve");
     expect([answer.status, answer.headers.get("location")]).toEqual([303, `/pair/${code}`]);
@@ -356,7 +356,7 @@ describe("a computer that asks to be connected", () => {
     await decide(code, "deny");
     await decide(code, "approve");
     expect((await look(`/pair/${code}`, owner.cookie, {})).sheet).toBe(
-      "Refused studio can do nothing here. If that was a mistake, run rolltop login again. Home",
+      "Refused studio can do nothing here. If that was a mistake, run roll login again. Home",
     );
   });
 
@@ -364,7 +364,7 @@ describe("a computer that asks to be connected", () => {
     const code = await asks("studio");
     await env.DB.prepare("update pairings set expires_at = '2020-01-01' where code = ?").bind(code).run();
     const says =
-      "この申し込みは、もう使えません 申し込みの期限は10分です。もう一度 rolltop login を実行してください。 ホーム";
+      "この申し込みは、もう使えません 申し込みの期限は10分です。もう一度 roll login を実行してください。 ホーム";
     expect(await look(`/pair/${code}`, owner.cookie)).toMatchObject({ status: 200, sheet: says });
     expect(await look("/pair/NONE-NONE", owner.cookie)).toMatchObject({ status: 404, sheet: says });
   });

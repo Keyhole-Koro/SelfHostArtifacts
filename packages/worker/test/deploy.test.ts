@@ -127,7 +127,7 @@ describe("a site that stays where it is", () => {
       expect(code, said).toBe(0);
       expect(said).not.toMatch(/moves|leads|FORMER_HOSTS/);
       expect(said).toContain(`Deployed: https://${OLD}\n`);
-      expect(said).toContain(`rolltop setup --host ${OLD}`);
+      expect(said).toContain(`roll setup --host ${OLD}`);
     }
     expect(deployed()).toEqual([AT_OLD, AT_OLD]);
     expect(lines("fetched")).toEqual([]);
@@ -150,7 +150,7 @@ describe("a site that moves", () => {
     expect(lines("fetched")).toEqual([NEW]);
     expect(said).toContain(`Deployed: https://${NEW}\nhttps://${OLD} leads there.\n`);
     expect(said).toContain("Computers that are paired already need nothing");
-    expect(said).not.toContain("rolltop setup --host");
+    expect(said).not.toContain("roll setup --host");
     expect(said).toMatch(new RegExp(`APP_HOST +${NEW}\\n +FORMER_HOSTS +${OLD}\\n`));
     expect(lines("asked").filter((line) => line.includes("migrations apply"))).toHaveLength(2);
   });
@@ -233,7 +233,7 @@ describe("a site that moves", () => {
     );
     expect(deployed().slice(1)).toEqual([PREPARED, { at: NEW, former: undefined, routes: [NEW] }]);
     expect(said).not.toContain("leads there");
-    expect(said).toContain(`rolltop setup --host ${NEW}`);
+    expect(said).toContain(`roll setup --host ${NEW}`);
   });
 
   it("counts everybody with a passkey where it is not noted yet for which address each was made", async () => {

@@ -6,7 +6,7 @@ import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
 
 const NOTE =
-  "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (rolltop front read in a shell).";
+  "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (roll front read in a shell).";
 
 /** A site with one page and one issue, which has something to say about their project. Both say the same in their text. */
 let site: CliFixture;

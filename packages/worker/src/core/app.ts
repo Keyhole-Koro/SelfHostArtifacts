@@ -23,7 +23,7 @@ export interface Viewer {
 export interface Device {
   id: string;
   name: string;
-  /** The user who approved this device; `rolltop open` creates a view-only session as them. */
+  /** The user who approved this device; `roll open` creates a view-only session as them. */
   userId: string | null;
 }
 

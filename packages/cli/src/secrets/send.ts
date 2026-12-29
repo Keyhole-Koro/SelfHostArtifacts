@@ -20,7 +20,7 @@ const NOT_READY: Record<string, string> = {
 export const send = operation({
   name: "secret send",
   command: {
-    help: `  rolltop secret send <id> <file> [--key NAME[=Shown name]]...
+    help: `  roll secret send <id> <file> [--key NAME[=Shown name]]...
                                     Encrypt values from a .env, JSON or text file and send them`,
     words: [2, 2],
     usage: "secret send <id> <file> [--key NAME[=Shown name]]...",

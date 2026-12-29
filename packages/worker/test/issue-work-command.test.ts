@@ -1,6 +1,6 @@
 /**
  * The command and the site together, as a program that shows conversations with agents (Agent Deck) uses them: it runs
- * `rolltop issue work … --json` on every change of a conversation, and reads what is printed.
+ * `roll issue work … --json` on every change of a conversation, and reads what is printed.
  */
 import type { IssueDetail, IssueListResponse, IssueWorkAllResponse, IssueWorkResponse } from "@rolltop/shared";
 import { afterAll, beforeAll, describe, expect, it } from "@rolltop/testing";
@@ -27,7 +27,7 @@ async function json<T>(on: Computer, args: string[], input?: string): Promise<{ 
   try {
     return { code, said: JSON.parse(stdout) as T };
   } catch {
-    throw new Error(`rolltop ${args.join(" ")} printed no JSON: ${stdout}\n${stderr}`);
+    throw new Error(`roll ${args.join(" ")} printed no JSON: ${stdout}\n${stderr}`);
   }
 }
 
@@ -84,7 +84,7 @@ describe("a program that tells of its conversations with the command", () => {
     expect(issue.code).toBe(1);
     const { error } = JSON.parse(issue.stdout) as { error: { code: string; message: string } };
     expect(error.code).toBe("bad_state");
-    expect(error.message).toContain(`\`rolltop issue start ${key}\``);
+    expect(error.message).toContain(`\`roll issue start ${key}\``);
     expect(issue.stderr).toBe(`${error.message}\n`);
     const other = await json(laptop, ["issue", "work", key, "--session", "s", "--state", "idle", "--project", "Quay"]);
     expect(other).toMatchObject({ code: 1, said: { error: { code: "other_project" } } });

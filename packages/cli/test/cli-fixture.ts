@@ -22,7 +22,7 @@ export interface Ran {
   bytes: Buffer;
 }
 
-/** What stands before and behind the command, as in `a | rolltop … | b`. */
+/** What stands before and behind the command, as in `a | roll … | b`. */
 export interface Around {
   input?: string | Uint8Array;
   /** Whoever reads what it prints leaves after so many bytes, as `head` does. */

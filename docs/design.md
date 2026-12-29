@@ -43,9 +43,9 @@ Claude の Artifact ツールが `file_path` を受け取るのは、ツール�
 
 そこで、ローカルで動く `rolltop` パッケージを1つ作り、次の入口を持たせる:
 
-- `rolltop mcp` — stdio の MCP サーバー。Codex・Gemini・Claude Code のどれにも同じ形で登録できる
-- `rolltop publish ./report.html` など — シェルから直接使う CLI。MCP を使わないエージェントや手作業用
-- `rolltop setup` — 初期設定（ログイン、MCP の登録、skills の配置）。「インストール」の節を参照
+- `roll mcp` — stdio の MCP サーバー。Codex・Gemini・Claude Code のどれにも同じ形で登録できる
+- `roll publish ./report.html` など — シェルから直接使う CLI。MCP を使わないエージェントや手作業用
+- `roll setup` — 初期設定（ログイン、MCP の登録、skills の配置）。「インストール」の節を参照
 
 ## 設定
 
@@ -123,7 +123,7 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 | `/account` | 名前、パスキー、ログイン中の端末（`/settings` も同じ画面。スマホでは設定の一覧） | root・viewer |
 | `/settings/people`, `…/devices`, `…/external`, `…/trash`, `…/log`, `…/secrets`, `…/design`, `…/search` | 招待、端末、外部通信を許可したページ、ゴミ箱、記録、秘密の受け渡し、エージェントへの指示、意味で探す索引 | root |
 | `/projects/:name` | プロジェクトの設定（説明、見せる相手、メンバー、マイルストーン、GitHub） | root |
-| `/pair/:code` | `rolltop login` の承認画面 | root |
+| `/pair/:code` | `roll login` の承認画面 | root |
 | `/auth/login`, `/auth/passkey/*`, `/auth/link/:token`, `/auth/logout`, `/auth/from-public` | パスキーとログインリンク。最後は、公開ページのリンクがサイトの中へ出るときの通り道 | — |
 | `/auth/former` | 前のホストだけ。そこで作ったパスキーを聞き、今のホストのログインリンクへ進む | — |
 | `/auth/passkey-here` | 前のアドレスのパスキーで入った人に、今のアドレスのパスキーを 1 度だけ勧める | パスキーのセッション |
@@ -236,7 +236,7 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 |---|---|
 | 持ち主の招待リンク | 最初の持ち主。デプロイスクリプトが owner がいないとき（または `--owner-link`）に D1 へ直接作り、URL を表示する。1日・1回限り |
 | 閲覧者の招待リンク | 持ち主が `/settings/people` で作る。7日・1回限り。開いた人が名前を入れてパスキーを作る |
-| `rolltop open` | 登録済みの PC から、端末の鍵で署名した使い捨てのログインリンク（2分・1回）を開く。承認した人として成果物を閲覧できるが、アカウント・設定・ペアリング操作はできない |
+| `roll open` | 登録済みの PC から、端末の鍵で署名した使い捨てのログインリンク（2分・1回）を開く。承認した人として成果物を閲覧できるが、アカウント・設定・ペアリング操作はできない |
 | QR コード | `/account` で使い捨てのログインリンクを QR にして表示し、スマホで読み取ってログインする。そのスマホでパスキーを足す |
 
 招待リンクとログインリンクは、トークンそのものではなく sha256 だけを D1 に保存する。作った人に見せる画面は、作ったセッションだけが開ける封をした住所を持ち、リンクが使える間はもう一度見られる（「設定と共有」）。招待の受け付けは「招待を使用済みにする → ユーザーを作る（その招待を自分が使った場合だけ）→ パスキーを登録する」を1トランザクションで行い、同時に開かれても1人しか作られない。
@@ -246,7 +246,7 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 - 別の人がサインインしている
 - ほかのサイトから来た（`Sec-Fetch-Site` で見分ける）。このときブラウザは cookie を送らないので、だれがサインインしているのか分からない
 
-同じ人がパスキーでサインインしていれば、そのセッションを残す。`rolltop open` の閲覧専用に落とすことはない。
+同じ人がパスキーでサインインしていれば、そのセッションを残す。`roll open` の閲覧専用に落とすことはない。
 
 ### 役割
 
@@ -261,18 +261,18 @@ example.com なら `APP_HOST = "rolltop.example.com"`。
 - セッションは D1 に保存し、`APP_HOST` 限定の cookie（`HttpOnly; Secure; SameSite=Strict; __Host-` プレフィックス）を発行する。有効期限は30日
   - `Strict` にするのは、sandbox のページからのリクエストに確実に付かないようにするため。CLI や QR コードで開いたリンクから来た直後はクロスサイト扱いで cookie が付かないので、ログイン直後は同じサイト内のページへ一度移ってから表示する
   - ほかのサイト（チャット、GitHub など）のリンクから来たときも同じで、「開いています…」の画面を一度はさむ。この画面と、パスキーでログインしたあとは、スクリプトが次の住所へ進む（`ui/going-on.browser.ts`、`accounts/passkey.browser.ts`）。アドレスの `#` から後ろはサーバーに届かないので、ブラウザが持っている分をスクリプトが次の住所に付ける。だから `/a/<id>#見出し` や `/issues/KEY#c-<id>` のリンクは、途中でログインをはさんでも、その見出しやコメントの所で開く。スクリプトの無いブラウザは `<meta http-equiv="refresh">` で進み、画面の上端で開く
-  - ログインの画面は、戻る先にしない。パスキーでログインしたあとや招待でアカウントを作ったあとは、その画面を次の画面で置き換える（`location.replace`）ので、「戻る」はログインの前にいた所へ戻る。パスキーでログインしている人が `/auth/login` を開いたとき（開いたままだったタブ、ブックマーク）は、`next` の先（なければホーム）へそのまま進む。`rolltop open` の閲覧専用のセッションには、今までどおりパスキーを聞く
+  - ログインの画面は、戻る先にしない。パスキーでログインしたあとや招待でアカウントを作ったあとは、その画面を次の画面で置き換える（`location.replace`）ので、「戻る」はログインの前にいた所へ戻る。パスキーでログインしている人が `/auth/login` を開いたとき（開いたままだったタブ、ブックマーク）は、`next` の先（なければホーム）へそのまま進む。`roll open` の閲覧専用のセッションには、今までどおりパスキーを聞く
   - ログアウトのあとの画面（`/auth/logout`）は、読み直しても、タブを復元しても、同じ「ログアウトしました」を出す。ログアウトするのはフォーム（POST、CSRF と Origin を確かめる）だけで、住所を開いただけではだれもログアウトしない。ログインしている人がこの住所を開くと、ホームへ進む。ほかのサイトから来たとき（cookie が付かないので、ログインしているかどうか分からない）は「ログアウトしました」とは言わず、ほかの画面と同じ道でホームへ進む
   - サイトに入る前の画面は、することが 1 つなので、開いたときからそこにキーがある（`autofocus`）。ログインは Enter でパスキーを聞き、招待は名前をそのまま打てて、秘密のリンクは Enter で表示する。ログアウトのあとと、使えなくなったリンクの画面は、ログインへのボタンにある。確かめるための画面（ログインリンクの「〜としてログインしますか？」、パソコンをつなぐ）には付けない。前の画面で押したキーが、そのまま答えになってはいけない
-- `rolltop open` で作るセッションは閲覧専用。アカウント、管理画面、端末承認はパスキーで作った通常セッションだけに許可する
-- サインアウト（ほかのブラウザのものも）、パスキーの削除、端末の失効は、その前に頼まれていた途中のもの（パスキーの追加、使われていないログインリンク）も一緒に終わらせる。端末を失効すると、その人が `rolltop open` で開いたセッションはすべて終わる（どの端末が開いたかは、セッションには残らない）
+- `roll open` で作るセッションは閲覧専用。アカウント、管理画面、端末承認はパスキーで作った通常セッションだけに許可する
+- サインアウト（ほかのブラウザのものも）、パスキーの削除、端末の失効は、その前に頼まれていた途中のもの（パスキーの追加、使われていないログインリンク）も一緒に終わらせる。端末を失効すると、その人が `roll open` で開いたセッションはすべて終わる（どの端末が開いたかは、セッションには残らない）
 - ログイン、パスキー・ユーザー・端末の変更、成果物の公開・削除は追記専用の `audit_events` に記録し、`/settings/log` に表示する。トークン・コード・Cookie・本文は記録せず、180日を過ぎた行は日次処理で削除する
 
 ### エージェント（CLI / MCP）: 端末ごとの公開鍵
 
 API トークンをコピーして貼る方式はやめる。`gh auth login` のように、ブラウザで承認したら端末の公開鍵が登録される方式にする。
 
-1. `rolltop login --host rolltop.example.com` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/rolltop/key`（パーミッション 600）に保存する
+1. `roll login --host rolltop.example.com` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/rolltop/key`（パーミッション 600）に保存する
 2. CLI は公開鍵と端末名（`codex-laptop` など）を送り、短いコード（`ABCD-1234`）と承認 URL を受け取る
 3. ブラウザで承認 URL を開き、root でログインして、同じコードが表示されていることを確かめて承認する（viewer は端末を登録できない）
 4. サーバーは公開鍵を D1 に登録する。CLI はポーリングで承認を受け取る
@@ -288,7 +288,7 @@ Authorization: Artifact-Sig key=<keyId>, ts=<unix秒>, nonce=<ランダム>, sig
 - サーバーには秘密がない（漏れても公開鍵だけ）。端末ごとに管理画面から失効できる
 - どの端末が作った版かを `versions.created_by` に残す
 
-Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。分けたければ `rolltop login --profile gemini` のようにプロファイルを分ける。
+Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。分けたければ `roll login --profile gemini` のようにプロファイルを分ける。
 
 ## API
 
@@ -306,14 +306,14 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 | `GET` | `/api/v1/design` | 持ち主のデザイン指示の本文。全ページ向けと、`?project=<名前>` のプロジェクト向け。下の「デザイン指示」 |
 | `GET` | `/api/v1/artifacts/:id/comments` | ページのコメント。スレッドの最初のコメントの後に、その返信が続く |
 | `POST` | `/api/v1/artifacts/:id/comments` | `{body, reply_to?, quote?, resolve?}` でコメントか返信（端末の名前で）。`resolve` は返信したスレッドを解決にする |
-| `PUT` | `/api/v1/artifacts/:id/text` | `{version, text, links}` で今の版の本文とリンクを入れ直す。版は作らない（`rolltop reindex` が、0009 より前のページに使う） |
+| `PUT` | `/api/v1/artifacts/:id/text` | `{version, text, links}` で今の版の本文とリンクを入れ直す。版は作らない（`roll reindex` が、0009 より前のページに使う） |
 | `GET` | `/api/v1/search?q=` | タイトル・説明・本文に、言葉を全部含むページ（スペース区切り）。抜粋では見つかった所を `[[` と `]]` で囲む |
-| `GET` | `/api/v1/artifacts/:id` | メタデータと版の一覧（版ごとに、ページの上に出る `source` も。`rolltop status <URL>` が使う） |
+| `GET` | `/api/v1/artifacts/:id` | メタデータと版の一覧（版ごとに、ページの上に出る `source` も。`roll status <URL>` が使う） |
 | `GET` | `/api/v1/artifacts/:id/files/*path` | ファイルを読む（`?version=` で過去の版） |
 | `DELETE` | `/api/v1/artifacts/:id` | ゴミ箱へ移す（`TRASH_DAYS` 日後に本当に消える） |
 | `POST` | `/api/v1/sets` | 束（ページの組）を公開する。下の「束」 |
 | | `/api/v1/issues/*` | 課題。下の「課題（Issues）」の表 |
-| `POST` | `/api/v1/devices/pair` | `rolltop login` の開始（これだけ署名なし。公開鍵を受け取りコードを返す） |
+| `POST` | `/api/v1/devices/pair` | `roll login` の開始（これだけ署名なし。公開鍵を受け取りコードを返す） |
 | `GET` | `/api/v1/devices/pair/:code` | 承認待ちのポーリング |
 
 `manifest` の形:
@@ -338,7 +338,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 
 - ビルドはページのフォルダに `rolltop-set.json` を書く。束の名前（`set`）と、ページごとの名前（`key`）・題・入口・親（束の中の別の
   ページの名前）・本文（script が描くページの検索用）、それに元のコミット（`source`）。
-- `rolltop publish <フォルダ>` はそれを見て `POST /api/v1/sets` に送る。束はプロジェクトと名前で、ページは束の中の名前で見つかるので、
+- `roll publish <フォルダ>` はそれを見て `POST /api/v1/sets` に送る。束はプロジェクトと名前で、ページは束の中の名前で見つかるので、
   同じビルドをもう一度公開すると同じページ（同じ URL）が更新される。`--url` を付けると、その URL のページが束の一番上のページになる
   （`adopt`。今までの URL のまま束に入る）。
 - どのページの版も、束のファイルを全部持つ。だから別のタブや公開リンクで開いても、ページからほかのページのファイルへの相対リンクが効く。
@@ -348,8 +348,8 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
   版が増えなかったページも、そのビルドの `source` に書き換える。同じファイルを、今度はそのコミットから作ったので。
 - 応答の各ページには、公開のあとでデータベースから読み直した今の版の `source`（ページの上に出るもの）を付ける。CLI はそれを
   「Each page's bar says: from …」と出し、今送ったビルドと違うことを言うページがあれば並べる。公開した側が、ブラウザで開かずに
-  確かめられるように。1 枚ずつなら `rolltop status <URL>`（MCP では `read` の見出し）。
-- ビルドがもう作らなくなったページは消さず、応答の `left` で知らせる。`rolltop publish --prune` を付けると、CLI がそれらを
+  確かめられるように。1 枚ずつなら `roll status <URL>`（MCP では `read` の見出し）。
+- ビルドがもう作らなくなったページは消さず、応答の `left` で知らせる。`roll publish --prune` を付けると、CLI がそれらを
   ゴミ箱に移す（30 日は戻せる）。
 - ゴミ箱にあるページも、束の中の名前を持ったままでいる。ビルドがその名前のページをまた作ると、そのページがゴミ箱から戻り、
   同じ URL のまま更新される（応答では `restored`）。その名前に別のページを `adopt` したときは、そちらが名前を持ち、ゴミ箱の
@@ -470,7 +470,7 @@ create table devices (
   revoked_at text
 );
 
-create table pairings (         -- rolltop login の承認待ち。10分で期限切れ
+create table pairings (         -- roll login の承認待ち。10分で期限切れ
   code text primary key,
   name text not null,
   public_key text not null,
@@ -508,7 +508,7 @@ create table invites (          -- 招待リンク（sha256 のみ保存）
   used_by text
 );
 
-create table login_links (      -- rolltop open の使い捨てリンク（2分）
+create table login_links (      -- roll open の使い捨てリンク（2分）
   token_hash text primary key,
   user_id text not null references users(id),
   next text not null,
@@ -572,7 +572,7 @@ create table audit_events (     -- セキュリティ操作の追記専用ログ
 
 2026-11-18 に足した。パスワードや API キーを、ページにも会話にも平文で出さずに人へ渡す。受け取る人のブラウザが鍵の組を作り、送る側（エージェント）はその公開鍵へ手元で暗号化する。Worker は公開鍵と暗号文を中継するだけで、平文を見ない。
 
-1. エージェントが `secret_request`（CLI は `rolltop secret request`）でリクエストを作る。受け取り用の URL `/secret/<token>` が返る。token は 256 ビットの乱数で、D1 には sha256 だけを置く
+1. エージェントが `secret_request`（CLI は `roll secret request`）でリクエストを作る。受け取り用の URL `/secret/<token>` が返る。token は 256 ビットの乱数で、D1 には sha256 だけを置く
 2. ユーザーが URL を相手へ送る。チャットやメールでよい
 3. 相手がリンクを開くと、ブラウザが ECDH P-256 の鍵の組を作る。秘密鍵は取り出せない形（`extractable: false`）で IndexedDB に置き、公開鍵だけを送る。登録できるのは最初に開いたブラウザだけで、ほかのブラウザには「別のブラウザで開かれている」と出る
 4. エージェントは `secret_status` で、開いた時刻・IP・ブラウザと、公開鍵の指紋（12 桁）を見る。指紋は CLI が公開鍵から自分で計算する。サーバーが鍵をすり替えても、相手の画面の数字と合わなくなる
@@ -589,7 +589,7 @@ create table audit_events (     -- セキュリティ操作の追記専用ログ
 
 2026-11-19 に足した。上の流れは、相手が開くのを待ってから送るので、やり取りが 2 往復になる。share は、送る側が先に暗号文を置き、相手はリンクを開いて「表示する」を押すだけで読める。1Password の共有や Bitwarden Send と同じく、鍵はリンクの `#` の後ろに入れる（ブラウザは `#` の後ろをサーバーに送らない）。さらに、最初に開いたブラウザだけが読めるようにする。
 
-1. エージェントが `secret_share`（CLI は `rolltop secret share`）を呼ぶ。CLI が 32 バイトのリンクの秘密を作り、HKDF-SHA256（salt なし、info `artifact-secret share v1`）で AES-256-GCM の鍵にして、値を暗号化する（内側の封筒）。Worker には内側の封筒だけを送り、リンク `/secret/<token>#<リンクの秘密>` を受け取る
+1. エージェントが `secret_share`（CLI は `roll secret share`）を呼ぶ。CLI が 32 バイトのリンクの秘密を作り、HKDF-SHA256（salt なし、info `artifact-secret share v1`）で AES-256-GCM の鍵にして、値を暗号化する（内側の封筒）。Worker には内側の封筒だけを送り、リンク `/secret/<token>#<リンクの秘密>` を受け取る
 2. ユーザーがリンクを相手へ送る
 3. 相手がリンクを開くと、画面は「表示する」ボタンを出すだけで、何も登録しない。チャットやメールの下見（プレビュー、ウイルス検査）もリンクを開くため
 4. ボタンを押すと、ブラウザが `#` からリンクの鍵を作り、ECDH P-256 の鍵の組を作って、どちらも取り出せない形で IndexedDB に置く。公開鍵を送る
@@ -644,7 +644,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 | 鍵 | 何を包むか | 秘密鍵の置き場所 | Worker に置くもの |
 |---|---|---|---|
-| 非常用の鍵（recovery key） | 持ち主の鍵 | 1Password か紙。`rolltop vault init` が 1 回だけ表示する | なし |
+| 非常用の鍵（recovery key） | 持ち主の鍵 | 1Password か紙。`roll vault init` が 1 回だけ表示する | なし |
 | 持ち主の鍵（owner key、P-256） | コレクションの鍵 | どこにも平文で置かない。復旧のときだけメモリーに置く | 公開鍵と、非常用の鍵で包んだ秘密鍵（`vault_owner_key_wraps`） |
 | 端末の鍵（P-256。署名の Ed25519 鍵とは別） | コレクションの鍵 | OS のキーリング（libsecret / Keychain / Credential Manager、`@napi-rs/keyring`）。使えなければプロファイルの `vault-key.json`（600）。`ROLLTOP_KEYRING=file` で強制 | 公開鍵（`vault_members`） |
 | コレクションの鍵（P-256） | 秘密ごとのデータ鍵 | 使うときだけメモリーに置く | メンバーごとに包んだ秘密鍵（`vault_grants`）と公開鍵 |
@@ -653,17 +653,17 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 公開鍵へ包むのは受け渡しと同じ封筒 v1（使い捨ての P-256 で ECDH → HKDF-SHA256 → AES-256-GCM）。HKDF の info と追加認証データは `artifact-vault v1\0<用途>\0<コレクション>\0<版や相手>` で、別の場所へ暗号文を付け替えると開かない（`vaultContext`、`@rolltop/shared` の vault.ts）
 - 値は AES-256-GCM。追加認証データにコレクション・秘密の名前・版を入れる
 - 非常用の鍵は 32 バイトの乱数を Crockford base32（I・L・O・U なし）13 組で表示する。HKDF-SHA256 で AES の鍵にして持ち主の秘密鍵（JWK）を包む
-- 登録した端末の鍵が読めないとき（SSH 越しでキーリングが閉じている、など）は、新しい鍵を作らずに止まり、読めるようにする方法を伝える。別の鍵を登録するとその端末の grant が全部消えるため、作り直すのは人が `rolltop vault key --replace` と書いたときだけ。Linux のキーリングは Secret Service と指定して開く。指定しないと `@napi-rs/keyring` は、Secret Service に届かないとき黙ってカーネルのキーリングを使い、そこの鍵は再起動で消える
+- 登録した端末の鍵が読めないとき（SSH 越しでキーリングが閉じている、など）は、新しい鍵を作らずに止まり、読めるようにする方法を伝える。別の鍵を登録するとその端末の grant が全部消えるため、作り直すのは人が `roll vault key --replace` と書いたときだけ。Linux のキーリングは Secret Service と指定して開く。指定しないと `@napi-rs/keyring` は、Secret Service に届かないとき黙ってカーネルのキーリングを使い、そこの鍵は再起動で消える
 - 最初の鍵は、同時に動くコマンドのうち 1 つだけが作る。プロファイルの `vault-key.lock` を取れたものが作って登録し、ほかは待ってその鍵を使う（それぞれが作ると、サイトに残る鍵と端末に残る鍵が別になりうる）
 - 読める相手を足すときは、コレクションの秘密鍵を相手の公開鍵へ包み直すだけ（秘密を 1 つずつ包み直さない）。端末を外したときは、コレクションの鍵を作り直し、残るメンバーに包み直し、生きている版のデータ鍵も新しい鍵で包み直す（`rotate`）
 
 ### 流れ
 
-1. `rolltop vault init`（持ち主が 1 回）: 端末の鍵を作ってキーリングへ、公開鍵を登録。持ち主の鍵を作り、非常用の鍵で包んで置き、非常用の鍵を表示する
-2. `rolltop vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`harbor-prod`、`harbor-stg`）
+1. `roll vault init`（持ち主が 1 回）: 端末の鍵を作ってキーリングへ、公開鍵を登録。持ち主の鍵を作り、非常用の鍵で包んで置き、非常用の鍵を表示する
+2. `roll vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`harbor-prod`、`harbor-stg`）
 3. `vault put`: 値をファイルから読むか生成し、新しいデータ鍵で暗号化、データ鍵をコレクションの公開鍵へ包んで、次の版として置く。読む権限は要らない（公開鍵だけで入れられる）
 4. `vault use`: 端末の鍵で自分の grant を開き、コレクションの鍵でデータ鍵を開き、値を開く。流し先はファイル（600）か、下の「流せるコマンド」の標準入力。人が端末で `--reveal` を付けたときだけ表示する。MCP の `vault_use` はコマンドだけで、ファイルは書かない。読み出しは `audit_events`（`vault.read`）に残る
-5. `vault grant <collection> <device>`: 相手の端末が `rolltop vault key` で作った鍵の指紋（公開鍵の SHA-256 の 12 桁）を、`vault devices` の表示と見比べてから包む
+5. `vault grant <collection> <device>`: 相手の端末が `roll vault key` で作った鍵の指紋（公開鍵の SHA-256 の 12 桁）を、`vault devices` の表示と見比べてから包む
 6. `vault revoke`: grant を消して `rotate`。外した端末が読めた値は変えるよう促す。`list`・`rotate`・`revoke` は、読める相手を名前で出す（後の 2 つは指紋も）。知らない端末が混ざっていれば気づける
 7. `vault recover --recovery-key`: 持ち主の鍵を開き、すべてのコレクションの持ち主向けの grant を開いて、この端末が開けないものを包み直す。grant があっても、今の鍵で開けなければ包み直す（前の鍵に宛てたものが残っていることがあり、サイトには見分けがつかない）。自分への grant は、コレクションの秘密鍵で付けた署名（`proof`）を見せた端末だけが置ける。1.0 までは誰でも置けた。開けない grant しか作れないので害はないと考えていたが、grant があるだけで一覧が読め、次の `rotate` でその端末にも新しい鍵が包まれるので、外した端末が自分で戻れた。外した端末も、鍵が替わるまでは前の鍵で署名できる。だから `revoke` の `rotate` は、外す相手を名指しする（`without`）
 
@@ -718,7 +718,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 実行するのは、確かめた部品から組み立て直したもの。シェルは通さない。例外は Windows の `.cmd`（gcloud と wrangler がそう）で、`cmd.exe` でしか起動できないので、どの語も引用符で囲んで渡し、それでも `cmd.exe` が読み替える字（`"`・`%`・`!`・改行）のある語は断る。Windows で探すのは PATH のフォルダだけ（作業中のフォルダにある `gcloud.cmd` を起動しないため）。`ROLLTOP_GCLOUD` の wrapper は使わない（それ自体が別のプログラムで、エージェントが書き換えうる場所に置かれがちなため。vault push は従来どおり使う）。メッセージに出すコマンドは、端末に貼っても何も実行されないようにシェル用に引用する
 - 作業ディレクトリは毎回作る空の一時ディレクトリ。エージェントが作業する場所のファイルで行き先を変えられないようにするため。wrangler 4 は作業ディレクトリの `.env` を自分の環境変数に読み、そこの `CLOUDFLARE_API_BASE_URL` に値とログインを送る。gh は git の remote からリポジトリを選ぶ（なので `--repo` などが必須）
 - 出力（標準出力・標準エラー）に値が入っていれば、その出力は丸ごと返さない。探す形は、そのままの値、空白を抜いたもの、1 行だけ（8 文字以上の行）、JSON・URL のエスケープ、16 進、base64（3 通りのずれ、URL 用も）で、どれも続いた 16 文字があれば当たりにする（途中で切れた一部も見つける）。短い値（3 桁の数字など）も探す。空白を抜いた出力（途中で折り返した値）と、二つの出力をつないだものも探す。64 KiB を超える出力も返さない。返すのは終了コードと、ツールの短いメッセージ（2000 文字まで）
-- MCP の `vault_use` はファイルを書かない。0600 でも、同じユーザーで動くエージェントは読める。ファイルが要るときは、人が端末で `rolltop vault use … --out` を使う（エージェントはそれを頼む）
+- MCP の `vault_use` はファイルを書かない。0600 でも、同じユーザーで動くエージェントは読める。ファイルが要るときは、人が端末で `roll vault use … --out` を使う（エージェントはそれを頼む）
 - 残るもの: どのプロジェクト・リポジトリ・Worker に置くかはエージェントが選べる。その端末のログインで書ける所に限られるが、GCP は他人が自分のプロジェクトの IAM にこちらのアカウントを足せる（承諾が要らない）ので、そこへは置けてしまう
 
 ### まだないもの
@@ -730,7 +730,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 配達（vault push）
 
-2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`rolltop vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
+2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`roll vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
 
 | 種類 | 書き方 | 流し方 | 確かめ方・記録 |
 |---|---|---|---|
@@ -738,13 +738,13 @@ alter table secrets add column mode text not null default 'request';  -- request
 | CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`）。どの秘密でも名指しできるので、CircleCI の token の形でないものは送らない | 読み戻せない。一覧の `updated_at` を記録 |
 | GitHub Actions の secret | `github://<owner>/<repo>/<NAME>[?environment=…]` | `gh secret set NAME`（標準入力） | 読み戻せない。`gh secret list` の `updatedAt` を記録 |
 | Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る。届け先は必ず住所の Worker で、いつも `--name` で渡す。`config` が別の Worker の設定なら、足すときも配るときも断る。`--env-file` に空のファイルを渡し、作業ディレクトリの `.env` を読ませない（`CLOUDFLARE_API_BASE_URL` で行き先を変えられるため） | `wrangler secret list` に名前があるか |
-| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの、そのキーの最後の行を `KEY=値` に置き換える（無ければ終わりに足す）。引用符は付けない（Docker の `--env-file` は引用符もエスケープも読まない）ので、改行・`#`・前後の空白のある値と、引用符で始まる値は断る | `util.parseEnv` で読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `rolltop vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える。0.10.0 までに足したものは控えが無いので、その端末でももう一度足す）。シンボリックリンクは足すときに断り、あとでリンクに替わっても書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
+| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの、そのキーの最後の行を `KEY=値` に置き換える（無ければ終わりに足す）。引用符は付けない（Docker の `--env-file` は引用符もエスケープも読まない）ので、改行・`#`・前後の空白のある値と、引用符で始まる値は断る | `util.parseEnv` で読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `roll vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える。0.10.0 までに足したものは控えが無いので、その端末でももう一度足す）。シンボリックリンクは足すときに断り、あとでリンクに替わっても書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
 
 - 値が端末の外へ出るのは配達先への入力（標準入力か TLS の本文）だけ。引数・ログ・MCP の結果には出ない。ツールのメッセージに値（の続いた 16 文字）が入っていれば、結果にも配達の記録にも載せない。メッセージを短くする前に確かめる。配達先の認証情報は Worker に置かず、gcloud・gh・wrangler はその端末のログインを使う
 - `gh` は値の終わりの改行を、`wrangler` は終わりの空白を落とす。そのときは届いたと記録するが、確かめたとはせず、落ちたことを書く。`vault use --run` は、終わりに空白のある値を wrangler に渡さずに断る
 - 配達先と配達の記録は D1（`vault_targets`・`vault_deliveries`、0017）に置き、どの端末からも同じ台帳が見える。配達先の住所は秘密ではないが、どこに何があるかは分かるので、grant のある端末にだけ返す
 - push は配達先ごとに「記録の版」と「今の版」を比べ、遅れているものだけ配る（`--force` で全部）。`--dry-run` は値を開かずに予定だけ出す。失敗は結果に残して次へ進み、`failed` として記録する。値は届いたのに記録だけ残せなかったときは、`failed` とは記録せずにそう伝える（次の push がもう一度配る）。MCP の `vault_push` は既定で dry-run で、`apply: true` のときだけ配る
-- `rolltop vault import <collection> <name> gcp://…` は Secret Manager の最新の版を読んで金庫の版にし、配達先を登録して「届いた」と記録する。CircleCI と GitHub は値を読み戻せないので取り込めない
+- `roll vault import <collection> <name> gcp://…` は Secret Manager の最新の版を読んで金庫の版にし、配達先を登録して「届いた」と記録する。CircleCI と GitHub は値を読み戻せないので取り込めない
 - push は Cloud Run を再デプロイしない。Secret Manager の新しい版は次のリビジョンから効く
 - API: `GET /collections/:name/status`、`GET|POST /…/secrets/:secret/targets`、`DELETE /…/targets/:id`、`POST /…/targets/:id/deliveries`。監査は `vault.target_add`・`vault.target_remove`・`vault.push`（配達先と版と結果。値は含まない）
 
@@ -765,12 +765,12 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 - 質問はコメントの 1 種で（`asks`、選択肢つき。その 1 つを勧められる）、1 つずつ別々に決着する。課題の `decision_at` は「決着していない質問のうち一番古いものの時刻」で、質問から計算し直すので、ラベルのように付けっぱなしにならない。閉じた課題は待たない。開き直すとまた待つ
 - 返事は、どの質問への返事か（`reply_to`）と、いつの文を読んだか（`as_of`）を持つ。質問が複数あるのに指していない、質問が書き換わっていた、もう決着していた、のどれも 409 にする。「はい」が別の質問への「はい」にならないため
-- 決められるのは持ち主だけ。エージェントは、持ち主が会話の中で決めたことを `settles` で記録できる（持ち主の名前では書かない）。`rolltop issue answer` は、持ち主が自分の端末から自分の名前で答えるためのもの
+- 決められるのは持ち主だけ。エージェントは、持ち主が会話の中で決めたことを `settles` で記録できる（持ち主の名前では書かない）。`roll issue answer` は、持ち主が自分の端末から自分の名前で答えるためのもの
 
 ### GitHub
 
 - リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
-- 受け口は外からの入口なので、開けるのは持ち主だけ。`rolltop issue connect` は、端末が頼み（`POST /hooks`）、持ち主がブラウザで承認し（プロジェクトの設定）、頼んだ端末だけが秘密を受け取って、`gh` で GitHub に webhook を足す。承認までは何が届いても 404、1 日承認されなければ消える。秘密は `gh` に標準入力で渡し、画面にも引数にも出さない。手で作るときは、設定の画面で作って、番地と秘密を GitHub に貼る
+- 受け口は外からの入口なので、開けるのは持ち主だけ。`roll issue connect` は、端末が頼み（`POST /hooks`）、持ち主がブラウザで承認し（プロジェクトの設定）、頼んだ端末だけが秘密を受け取って、`gh` で GitHub に webhook を足す。承認までは何が届いても 404、1 日承認されなければ消える。秘密は `gh` に標準入力で渡し、画面にも引数にも出さない。手で作るときは、設定の画面で作って、番地と秘密を GitHub に貼る
 - `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `HAR-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
 - どの課題のものかは、ブランチの名前・題・説明から読む。Linear の書き方に合わせた:
 
@@ -783,7 +783,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 - 状態は、その課題の pull request とコミットの全部から計算する（`standing`）。開いていれば In Review、下書きなら In Progress、終わらせるものが全部既定のブランチに入ったら Done。全部マージされずに閉じたら In Review から In Progress へ戻す
 - 動かすのは、計算の結果が**変わったとき**だけ。だから人が手で決めた状態は、次に何かが起きるまで残る。順番が前後して届いた古い知らせは、人が決めた後のものなら、つなぐだけで動かさない
-- webhook の無いときは `rolltop issue sync`（手元の `gh` に聞いて同じ API に送る）
+- webhook の無いときは `roll issue sync`（手元の `gh` に聞いて同じ API に送る）
 
 ### 画面
 
@@ -809,12 +809,12 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 2026-12-27 に足した。エージェントとの会話を並べて見せるプログラム（Agent Deck など）が、どの会話がどの課題に取り組んでいて、いまどういう様子かをサイトに伝える。課題を開いた人は、どの PC のどのエージェントがどのブランチで進めているかが分かり、その PC の Deck が外から開けるなら、会話へ進める。
 
-- **課題は変えない。** 伝えても、課題の状態もブランチも履歴も `updated_at` も動かない。課題に取りかかるのは今までどおり `rolltop issue start`。課題の状態（`in_progress` など）を `--state` に書くと、400 `bad_state` で `rolltop issue start <キー>` を案内する
-- **エージェントの道具ではない。** MCP のツールにも skill にも無い。コマンドは `rolltop issue --help` の最後に並べ、「Agent Deck のようなプログラムのためのもの」と書く。会話の中のエージェントが自分で名乗る話ではなく、会話を外から見ているプログラムが伝える話なので
+- **課題は変えない。** 伝えても、課題の状態もブランチも履歴も `updated_at` も動かない。課題に取りかかるのは今までどおり `roll issue start`。課題の状態（`in_progress` など）を `--state` に書くと、400 `bad_state` で `roll issue start <キー>` を案内する
+- **エージェントの道具ではない。** MCP のツールにも skill にも無い。コマンドは `roll issue --help` の最後に並べ、「Agent Deck のようなプログラムのためのもの」と書く。会話の中のエージェントが自分で名乗る話ではなく、会話を外から見ているプログラムが伝える話なので
 - **記録は、伝えた端末のもの。** 鍵は（課題、端末、`session`）。`session` は、そのプログラムが会話に付けた名前（`[A-Za-z0-9:._-]`、200 文字まで）。`agent` は 1 語（`[a-z0-9._-]`、40 文字まで。`gpt-5.1` や `claude_code` が通るように `.` と `_` も採り、大文字は小文字に直す。招待された人にも見える欄なので、文は採らない）。ほかの端末の記録には触れられない。端末を取り消すと、その端末の記録と Deck の番地も同じ `batch` で消える
 - **様子は 4 つ**: `asking`（持ち主に聞いている）、`waiting`（持ち主の番）、`working`、`idle`。`ended` は記録をその場で消す。並べる順もこの順で、同じなら長く続いているほうが先
 - **言わなかったものは、前のまま。** `name`・`agent`・`branch`・`deck` は、省けば残り、`null`（コマンドでは `none`、名前は空の `--name`）で消える。名前は空白をまとめて 120 文字に切る
-- **Deck の番地は origin だけ**（`deckOrigin`、`packages/shared/src/issues/work.ts`。コマンドもサーバーも同じ関数で確かめる）。パス・鍵（`#t=…`）・ユーザー名の付いたもの、その PC からしか開けないもの（`localhost`、`127.0.0.1` など）は断る。会話へのリンクは `<deck>/#s=<session>`、新しく始めるリンクは `<deck>/#s=new&issue=<キー>`（`rolltop issue deck <番地>` で端末ごとに持つ、`devices.deck`）
+- **Deck の番地は origin だけ**（`deckOrigin`、`packages/shared/src/issues/work.ts`。コマンドもサーバーも同じ関数で確かめる）。パス・鍵（`#t=…`）・ユーザー名の付いたもの、その PC からしか開けないもの（`localhost`、`127.0.0.1` など）は断る。会話へのリンクは `<deck>/#s=<session>`、新しく始めるリンクは `<deck>/#s=new&issue=<キー>`（`roll issue deck <番地>` で端末ごとに持つ、`devices.deck`）
 - **前後して届いても、新しいほうが残る。** プログラムは会話が変わるたびにコマンドを別々に走らせるので、順番は保証されない。`at`（プログラムが見た時刻、ミリ秒）の付いた知らせは、すでにある記録の `told_at` より古ければ捨てる。サイトの時計より 5 分を超えて先の `at` は、サイトの時計に直す。秒で送られた `at`（10¹² より小さい数）は断る（1970 年の記録になるのを、作る側がすぐ気づけるように）。`at` の無い知らせは、いつも採る
 - **1 台 40 件まで。** 41 件目は 409 `too_many`。1 つの文（`insert … select … where … on conflict do update`）で、数えるのと書くのを同時にする。先に数えてから書くと、同時に来た 2 つがどちらも通る
 - **まとめて伝える**（`--all`）: その Deck の会話の全部。同じ Deck が前に伝えて今回は無いものは、終わったものとして消す。同じ PC の別の Deck のものは残す。課題が無い・別のプロジェクトのもの、欄の形が合わないもの（`bad_request`。様子の値が違えば `bad_state`。どちらも `message` に理由）は `skipped` に入れて、残りは採る。1 件の書きまちがいで全部を断ると、その PC の会話がどれも 13 時間後に音沙汰なしになり、7 日で消えるので。全体を断るのは、ファイルの形が違うときと、どの会話か（`key` と `session`）が書かれていないものがあるときだけ。プログラムは起動のときと 6 時間ごとにこれを送り、取りこぼしを直す
@@ -839,7 +839,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 画像
 
-`rolltop issue … --picture shot.png` か、ブラウザで貼り付ける。R2 にはページのファイルと同じ `blobs/<sha256>` で置き、`/issues/files/<sha256>.<拡張子>` で見せる。種類は中身の先頭のバイトで確かめ、1 枚 15MB・人ごとに 1 日 200 枚まで。どの課題がどの画像を使うか（`issue_file_uses`）を持ち、履歴の文が見せているものも含めて、どこからも使われなくなったら Cron が消す
+`roll issue … --picture shot.png` か、ブラウザで貼り付ける。R2 にはページのファイルと同じ `blobs/<sha256>` で置き、`/issues/files/<sha256>.<拡張子>` で見せる。種類は中身の先頭のバイトで確かめ、1 枚 15MB・人ごとに 1 日 200 枚まで。どの課題がどの画像を使うか（`issue_file_uses`）を持ち、履歴の文が見せているものも含めて、どこからも使われなくなったら Cron が消す
 
 ブラウザは、大きすぎる画像（15MB を超えるもの）を送る前に断り、名前を言う（「“quay-photo.png”は大きすぎます。画像は1枚15MBまでです。」。ページの編集画面と同じ言い方）。前は、全部送ってから断られた。遅い回線では 1 分ほど待って、名前の無い 1 行が出るだけだった。上限は `packages/shared/src/issues/limits.ts` の 1 か所（`@rolltop/shared/issue-limits`）。
 
@@ -863,7 +863,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### Linear から
 
-`rolltop issue import linear --team HAR` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
+`roll issue import linear --team HAR` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
 
 - 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
 - pull request がこちらで進めた課題は、状態（とブランチ、始めた時と終えた時）だけを残し、ほかは更新して、どれかを知らせる。向こうの状態が前の取り込みのときと違えば、それは新しい知らせなので、向こうに合わせる。ただし、前の取り込みより後に pull request が進めたものは残す
@@ -970,43 +970,43 @@ npm で配る。パッケージは `@keyhole-koro/rolltop`、コマンドは `ro
 
 ```bash
 npm i -g @keyhole-koro/rolltop
-rolltop setup --host rolltop.example.com
+roll setup --host rolltop.example.com
 ```
 
 - MCP の設定に `npx -y …` は書かない。起動のたびに最新版を取りに行って遅く、乗っ取られた版がそのまま動く。グローバルに入れた固定の版を使い、新しい版があれば `rolltop` が知らせる。`npx … setup` は、何もする前に断って、先に入れるよう案内する（npx が PATH に置く `rolltop` は、npx が終わると無くなる）
-- `rolltop setup` がやること:
-  1. `rolltop login`（ブラウザで承認して、端末の鍵を登録）。同じ配備先ともう組になっていて、その鍵が使えるときは、そのまま使う（組み直すと別の端末になり、金庫を開けなくなるため）
+- `roll setup` がやること:
+  1. `roll login`（ブラウザで承認して、端末の鍵を登録）。同じ配備先ともう組になっていて、その鍵が使えるときは、そのまま使う（組み直すと別の端末になり、金庫を開けなくなるため）
   2. インストールされているエージェントを探し、それぞれの公式コマンドで MCP を登録する（下記）。設定ファイルを直接は編集しない。形式が変わっても公式コマンドが吸収するため。まず足してみて、同じ名前があると断られたときだけ、古い登録を消してから足す。登録できなかったものがあれば、理由を出して終了コードを 1 にする
   3. skills をそれぞれのフォルダにコピーする
-  4. 何をしたかを表示する。`rolltop uninstall` で MCP の登録と skills を取り除ける
-- 余裕があれば、同じリポジトリを Gemini の extension と Claude Code の plugin としても使えるようにする（定義ファイルをルートに置き、`rolltop mcp` と同じ skills を指す）
+  4. 何をしたかを表示する。`roll uninstall` で MCP の登録と skills を取り除ける
+- 余裕があれば、同じリポジトリを Gemini の extension と Claude Code の plugin としても使えるようにする（定義ファイルをルートに置き、`roll mcp` と同じ skills を指す）
 
 ### MCP の登録
 
-`rolltop mcp` は stdio で話す MCP サーバーで、エージェントが子プロセスとして起動する。
+`roll mcp` は stdio で話す MCP サーバーで、エージェントが子プロセスとして起動する。
 
 ```bash
 # Codex       → ~/.codex/config.toml
-codex mcp add rolltop -- rolltop mcp
+codex mcp add roll -- rolltop mcp
 
 # Gemini      → ~/.gemini/settings.json（--scope user で全プロジェクト共通）
-gemini mcp add --scope user rolltop rolltop mcp
+gemini mcp add --scope user roll rolltop mcp
 
 # Claude Code → ~/.claude.json
-claude mcp add --scope user rolltop -- rolltop mcp
+claude mcp add --scope user roll -- rolltop mcp
 ```
 
 書かれる中身は、たとえば Codex なら:
 
 ```toml
-[mcp_servers.rolltop]
+[mcp_servers.roll]
 command = "rolltop"
 args = ["mcp"]
 ```
 
 ## AI から見た使い方
 
-AI にとって Rolltop は、**MCP のツール**（下の表）と **skill 2つ**（`rolltop-design`、`rolltop-publish`）。
+AI にとって Rolltop は、**MCP のツール**（下の表）と **skill 2つ**（`roll-design`、`roll-publish`）。
 
 ### ツール
 
@@ -1039,7 +1039,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 ```jsonc
 {
   "name": "publish",
-  "description": "ローカルの HTML を非公開ページとして公開し、URL を返す。url を渡すと同じ URL のまま更新する。同じ file_path を再び公開すると自動で更新になる。書く前に rolltop-design skill を読むこと。",
+  "description": "ローカルの HTML を非公開ページとして公開し、URL を返す。url を渡すと同じ URL のまま更新する。同じ file_path を再び公開すると自動で更新になる。書く前に roll-design skill を読むこと。",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -1070,7 +1070,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 「この CSV をグラフのページにして」と頼まれたら:
 
-1. AI は skill の説明文から作業に合うと判断し、`rolltop-design` を読む
+1. AI は skill の説明文から作業に合うと判断し、`roll-design` を読む
 2. `./out/sales.html` を書く
 3. `publish({ file_path: "/home/…/out/sales.html", title: "売上の推移" })` を呼ぶ
 4. 結果が返る:
@@ -1097,7 +1097,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 | 状況 | 返す文 |
 |---|---|
-| 未ログイン | 「ログインしていません。ユーザーに `rolltop login` の実行を頼んでください」 |
+| 未ログイン | 「ログインしていません。ユーザーに `roll login` の実行を頼んでください」 |
 | 別の端末が先に更新した（409） | 「版 3 が最新です。`read` で最新を確かめ、変更を合わせて公開し直してください」 |
 | 大きすぎる | 「1ファイル 25MB までです。sales.mp4 が 80MB あります」 |
 | 許可していない種類のファイル | 「.exe は公開できません。公開できる種類: html, css, js, …」 |
@@ -1105,11 +1105,11 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 ### MCP を使わない場合
 
-同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。課題のコマンド（`rolltop issue …`）は、`--json` で失敗すると、標準出力にも `{"error":{"code","message"}}` を 1 行で出す（「作業中の会話」の節）。
+同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。課題のコマンド（`roll issue …`）は、`--json` で失敗すると、標準出力にも `{"error":{"code","message"}}` を 1 行で出す（「作業中の会話」の節）。
 
 ```bash
-rolltop publish ./out/sales.html --title "売上の推移" --json
-rolltop list --json
+roll publish ./out/sales.html --title "売上の推移" --json
+roll list --json
 ```
 
 ## skills
@@ -1118,18 +1118,18 @@ rolltop list --json
 
 ```
 skills/
-  rolltop-design/
+  roll-design/
     SKILL.md            # 書く前の手順と守ること（短く）
     references/
       layout.md         # スマホ幅、余白、表やグラフの置き方
       theming.md        # 色のトークン、ダークモード
       libraries.md      # 使ってよい CDN とバージョンの固定（CSP の許可リストと一致させる）
       diagrams.md       # いつ図にするか、Mermaid の設定（トークンの色・ダークモード・スマホ）と構文の落とし穴
-  rolltop-publish/
+  roll-publish/
     SKILL.md            # いつ公開するか、更新のしかた、秘密情報を載せない、delete はユーザーが頼んだときだけ
 ```
 
-`rolltop-design/SKILL.md` に書くこと:
+`roll-design/SKILL.md` に書くこと:
 
 - `<title>` は2〜4語の名前
 - 色は `:root` のトークンで定義し、`prefers-color-scheme: dark` で切り替える。`body` の背景を明示する
@@ -1139,7 +1139,7 @@ skills/
 - localStorage は try/catch で囲み、なくても動くようにする
 - 秘密情報・認証情報・個人データをページに書かない
 
-`rolltop setup` が `~/.agents/skills/`（Codex と Gemini CLI の両方が読む）と `~/.claude/skills/`（Claude Code）にコピーする。コピーした skill のフォルダには印のファイルを置き、同じ名前の他人の skill は上書きしない。skills だけ入れ直すときは `rolltop install-skills`（`--agent codex` のように対象を絞れる）。npm で `rolltop` を更新したら、skills も新しい版に入れ直す。
+`roll setup` が `~/.agents/skills/`（Codex と Gemini CLI の両方が読む）と `~/.claude/skills/`（Claude Code）にコピーする。コピーした skill のフォルダには印のファイルを置き、同じ名前の他人の skill は上書きしない。skills だけ入れ直すときは `roll install-skills`（`--agent codex` のように対象を絞れる）。npm で `rolltop` を更新したら、skills も新しい版に入れ直す。
 
 ## 画面
 
@@ -1409,7 +1409,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
   - 検索はスペース区切りの言葉を全部含むページ。2 文字以下の言葉が混ざると trigram が使えないので、`instr` で全部を見る（個人の規模なら十分速い。`like` は使わない。D1 ではパターンが 50 バイトまでで、日本語だと 16 文字しか入らない）
   - 並びは bm25 で、タイトル、説明、本文の順に重くする。ゴミ箱のページは出さず、本当に消すときに索引からも消す
   - 見つけたページは、探した言葉の所で開く（2026-12-27。前はいつも先頭で開き、言葉は何画面も下にあった）。言葉で見つけた行のアドレスは `/a/<id>?find=<言葉>`（ラベルは入れない。意味だけで見つけた行には付けない）。サーバーは言葉をページの場所（`.stage` の `data-find`）に書き、画面のスクリプトが枠に伝える（`artifact:find`、`pages/script/found.browser.ts`）。枠の中では、コメントの印と同じ読み方（`marks.browser.ts` の `read`）で、見える言葉を探す。言葉がいくつもあれば、200 字のうちにいちばん多くの種類が集まる最初の所（検索の抜粋と同じ考え）。そこを窓の上から 3 割の高さへ動かし、言葉に色を重ねる（CSS Custom Highlight。ページの DOM は変えない）。色は、押すかキーを打つまで、長くて 8 秒。**見せるのは 1 回だけ**：`find` は `did` と同じく、ブラウザのアドレスにも、その画面のほかのリンクにも残さない（`ui/frame/turn.browser.ts`、`ui/screen.ts` の `addressWith`）。だから戻ったときと読み込み直したときは、読んでいた所に戻り、色は付かない。PDF はまだ 1 ページ目で開く
-  - 画面: `/search?q=`。課題も一緒に探す。抜粋は見つかった所に印を付け、残りは全部エスケープする。索引の本文は書いたままの文（Markdown）なので、言葉がリンクのアドレスの中で先に見つかると、抜粋はそこで切られ、読める文には探した言葉が 1 つも無かった。そういう抜粋（1 画面に 20 件まで）は、本文をもう一度読んで、言葉が読める所で切り直す（2026-12-27。`pages/screens/search.ts` の `cutWhereRead`。エージェントへの答えは書いたままの文なので変えない）。その本文は、索引（`page_text`）からではなく、版（`versions.text`。本文つきで来た一番新しい版のもの = 索引が持っているもの）からページの id で読む: 索引は言葉でしか引けず（`id unindexed`）、id で 1 件を読むと、サイトの全ページの本文をたどる（600 ページのサイトで、検索 1 回に 600 行余分に読んでいた。`test/front-limits.test.ts` の `/search?q=tideway` が行数を押さえる）。読める所かどうかは 1 か所ずつ描いて確かめるので、確かめる数も 1 画面で 200 か所まで（前は本文ごとに 200 か所で、リンクの並んだページが 20 件当たると 4,000 回描いた）。Members only のプロジェクトのものは、見られる人にしか出ない。エージェント（`GET /api/v1/search`、MCP の `search`、`rolltop search`）は全部を探せる
+  - 画面: `/search?q=`。課題も一緒に探す。抜粋は見つかった所に印を付け、残りは全部エスケープする。索引の本文は書いたままの文（Markdown）なので、言葉がリンクのアドレスの中で先に見つかると、抜粋はそこで切られ、読める文には探した言葉が 1 つも無かった。そういう抜粋（1 画面に 20 件まで）は、本文をもう一度読んで、言葉が読める所で切り直す（2026-12-27。`pages/screens/search.ts` の `cutWhereRead`。エージェントへの答えは書いたままの文なので変えない）。その本文は、索引（`page_text`）からではなく、版（`versions.text`。本文つきで来た一番新しい版のもの = 索引が持っているもの）からページの id で読む: 索引は言葉でしか引けず（`id unindexed`）、id で 1 件を読むと、サイトの全ページの本文をたどる（600 ページのサイトで、検索 1 回に 600 行余分に読んでいた。`test/front-limits.test.ts` の `/search?q=tideway` が行数を押さえる）。読める所かどうかは 1 か所ずつ描いて確かめるので、確かめる数も 1 画面で 200 か所まで（前は本文ごとに 200 か所で、リンクの並んだページが 20 件当たると 4,000 回描いた）。Members only のプロジェクトのものは、見られる人にしか出ない。エージェント（`GET /api/v1/search`、MCP の `search`、`roll search`）は全部を探せる
 - リンクは `links`（from_id、to_id）に今の版の分だけ置く。ページの「詳細」に、このページを指すページと課題、このページが指すページを出す。見られないページは出さない
 - ページの中のリンクで別のページへ移れるようにする。sandbox はページから外枠を動かさせないので、`/c/*` が HTML の最後のバイトの後ろに `<script src="/c/<token>/!artifact/nav.js">` を足す（解析しないので CPU は使わない。`</html>` の後ろでも body として動く）。この script は、同じホストの `/a/<id>` へのリンクのクリックを受けて、外枠に `postMessage` で頼む。外枠は、送り主が自分の iframe であることとパスの形を確かめてから移る
   - `!` は公開できるファイル名に使えないので、ページのファイルと重ならない
@@ -1531,7 +1531,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 
 ### デザイン指示
 
-2026-12-23 に足した。CLI と一緒に配る skill（`rolltop-design`）は、更新のたびに上書きされる。持ち主が自分の好みを残す場所を、サイトの中に作った。
+2026-12-23 に足した。CLI と一緒に配る skill（`roll-design`）は、更新のたびに上書きされる。持ち主が自分の好みを残す場所を、サイトの中に作った。
 
 - 指示は、「design-instructions」ラベルの付いた Markdown のページ。プロジェクトの無いページは全ページ向け、プロジェクトにあるページはそのプロジェクトのページ向け（`src/pages/design.ts`）。新しい表や画面は作らず、エディタも版の履歴もいまのものを使う。ラベルを「design」にしなかったのは、設計のページにもう使われているため
 - 書き始めるのは、`/settings/design` か、プロジェクトの設定から（`POST /new` の `template=design`）。設定には、どのページがどこに効いているかを並べる
@@ -1589,7 +1589,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 - ページのタイトルと本文を 800 字ほどの段落に分け（1 ページ 16 段落まで）、Workers AI の `@cf/baai/bge-m3`（多言語、1,024 次元）でベクトルにして、Vectorize の索引 `artifacts-pages`（cosine）に `<id>:<n>` で入れる。どの版のベクトルを持っているかは D1 の `page_vectors`、段落の文字は `page_chunks` に置く
 - 公開・保存のたびに、応答を返した後（`waitUntil`）で埋め込む。版の変わっていないページはやり直さない。短くなったページの余った段落は消す。ゴミ箱を本当に空にするときに、ベクトルも消す
 - 前からあるページは、`/settings/search` のボタンで 10 件ずつ埋め込む（ボタンは残りが無くなるまで繰り返す）。毎日の後片付けでも 10 件ずつ進める。1 回のリクエストで呼べる数に収めるため
-  - 0009 より前のページは本文が D1 に無いので、先に `rolltop reindex` で、CLI が今の版のファイルから本文とリンクを読み直して送る（`PUT /api/v1/artifacts/:id/text`。版は作らない）
+  - 0009 より前のページは本文が D1 に無いので、先に `roll reindex` で、CLI が今の版のファイルから本文とリンクを読み直して送る（`PUT /api/v1/artifacts/:id/text`。版は作らない）
 - 検索は、言葉の検索（FTS5）と、言葉をベクトルにして近い段落を 100 個（中身を付けずに引ける上限。長いページは近い段落をいくつも持ち、少ないとほかのページの席が無くなる）引いたもの（cosine 0.5 未満は捨てる）を、順位の逆数（RRF、k = 60）で 1 つに並べる。意味だけで見つかったページには「by meaning」を付け、合った段落を抜粋にする。Members only の扱いとゴミ箱は言葉の検索と同じ。ただし 100 個には、その人に見えないページの段落も入る。見えないページに近い段落がとても多いと、見えるページが漏れることがある（索引には続きを引く方法がなく、だれが見られるかも入っていない）。言葉の検索では漏れない
 - Workers AI と Vectorize の binding はデプロイの設定（`scripts/config.mjs` が書く `wrangler.local.toml`）にだけある。テストと `wrangler dev` は言葉だけで探し、意味の部分は偽物の AI と索引を渡して確かめる。binding が無いとき、Workers AI が断ったとき（無料プランで 1 日分を使い切ったなど）は、言葉の検索だけで答える
 - 費用: 埋め込みは 100 万トークンで 1,075 Neurons。無料の 1 日 10,000 Neurons で、毎日 900 万トークンほど埋め込める。保存は 1 段落 1,024 次元なので、無料プランの 500 万次元で約 4,900 段落。検索は 1 回 1,024 次元で、月 約 29,000 回
@@ -1720,7 +1720,7 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 - 公開リンクから出した `/c/:token/` には nonce を入れ、配信のたびに今の nonce と期限を確かめる。止めたり期限が切れたりすると、表示中のページもその場で読めなくなる（通常のトークンのように10分待たない）
 - 期限切れのリンクを延長すると新しい URL になる。一度死んだ URL は生き返らない
 - ゴミ箱に入れると止まり、戻しても止まったまま
-- 切り替えられるのは root のパスキーのセッションだけ。`rolltop open` の閲覧専用セッション、viewer、エージェント（端末の署名）からは操作できない。エージェントが勝手に公開することを防ぐため
+- 切り替えられるのは root のパスキーのセッションだけ。`roll open` の閲覧専用セッション、viewer、エージェント（端末の署名）からは操作できない。エージェントが勝手に公開することを防ぐため
 - 公開リンクの応答には `X-Robots-Tag: noindex` を付ける。作成・延長・作り直し・停止は `audit_events` に記録する（鍵は記録しない）
 - セットで公開したページの公開リンクは、一緒に公開した画像やデータも開ける。作るときにそう言う
 - 公開ページの中の、サイトのほかのページ（`/a/<id>`）へのリンクは、新しいタブで開く。読んでいる人にはアカウントが無いことが多いので、ただのログイン画面ではなく、「このリンクの先は、公開されていません」と、どうすればよいか（ページを送ってくれた人に頼む）を出す。アカウントのある人のために、その下にパスキーのボタンがある。文は、リンクの先にページが有っても無くても同じで、有るかどうかは分からない。ログインしている人は、そのままページへ進む（閲覧専用のセッションも）
@@ -1787,17 +1787,17 @@ Cloudflare 側の設定（D1・R2 の binding、Custom Domain、Cron、Rate Limi
 
 使う技術: TypeScript、pnpm、Hono、zod、`@modelcontextprotocol/sdk`、wrangler、Web Crypto（Ed25519 の検証は Workers で使える）、esbuild、Playwright。
 
-npm に公開するのは `packages/cli` だけ（`@keyhole-koro/rolltop`）。skills はこのパッケージに同梱し、`rolltop setup` が配る。
+npm に公開するのは `packages/cli` だけ（`@keyhole-koro/rolltop`）。skills はこのパッケージに同梱し、`roll setup` が配る。
 
 ## 決定事項
 
-- 名前（1.0 から。2026-12-27 に決めた）: Rolltop。ロールトップデスクのこと: 書類の仕切り（ページ）、机の上の仕事（課題）、下ろして鍵をかける蛇腹のふた（鍵）。npm パッケージ `@keyhole-koro/rolltop`、コマンド `rolltop`、MCP サーバー `rolltop`、skill `rolltop-design`・`rolltop-publish`
+- 名前（1.0 から。2026-12-27 に決めた）: Rolltop。ロールトップデスクのこと: 書類の仕切り（ページ）、机の上の仕事（課題）、下ろして鍵をかける蛇腹のふた（鍵）。npm パッケージ `@keyhole-koro/rolltop`、コマンド `rolltop`、MCP サーバー `rolltop`、skill `roll-design`・`roll-publish`
   - 0.10 までは SelfHostArtifacts、`@keyhole-koro/artifacts`、`artifact` だった。使っている人が一度に全部を変えなくてよいように、前の名前も読む: コマンド `artifact`、環境変数 `ARTIFACT_*`、`artifact-set.json`。`~/.config/artifact` がある端末は、そこを使い続ける
   - 外と約束した名前と、データの名前は変えない: API のパス（`/api/v1/artifacts`）、ページの中の `!artifact/`、署名のヘッダー、Cookie、暗号に混ぜる文字列（`artifact-secret v1` など。変えると、前に暗号化したものが開かない）、D1 の表、Cloudflare の Worker・D1・R2・Vectorize の名前（変えると、次のデプロイで空のサイトがもう 1 つできる）
 - ライセンス: MIT（Keyhole-Koro）
 - ホスト: 1つ（example.com では `rolltop.example.com`）。パスで振り分ける。ページ本体は opaque origin で隔離する
 - 認証: 人はパスキー（招待リンクで登録）、エージェントは端末ごとの Ed25519 鍵
-- 配布: npm。`rolltop setup` が各エージェントの公式コマンドで MCP を登録し、skills を配る
+- 配布: npm。`roll setup` が各エージェントの公式コマンドで MCP を登録し、skills を配る
 - 言語: UI は日本語と英語（2026-12-25 に変えた）、README・skills・コードは英語
 - 外部通信: 既定で禁止、`allow_connect` でページごとに許可
 - 入口は HTML か Markdown（`.md`）。Markdown のページは、人がブラウザで書くページ（2026-11-19 に、HTML だけという決定を変えた。エージェントは今までどおり HTML のページを作る）

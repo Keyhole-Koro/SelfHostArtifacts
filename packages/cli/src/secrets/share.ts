@@ -12,7 +12,7 @@ import { readSecretItems } from "./items.ts";
 export const share = operation({
   name: "secret share",
   command: {
-    help: `  rolltop secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
+    help: `  roll secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
                                     Encrypt values now and print a link; the first browser that opens it reads them`,
     words: [1, 1],
     usage: "secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]",

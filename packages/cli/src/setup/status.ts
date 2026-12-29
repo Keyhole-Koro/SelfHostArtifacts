@@ -10,7 +10,7 @@ function deployment() {
 }
 
 function formatDeployment(d: ReturnType<typeof deployment>): string {
-  if (!d.configured) return "Not set up. Run `rolltop setup --host <host>`.";
+  if (!d.configured) return "Not set up. Run `roll setup --host <host>`.";
   const others = d.other_hosts?.map(originFor) ?? [];
   return [
     `Deployment: ${d.origin}`,
@@ -22,7 +22,7 @@ function formatDeployment(d: ReturnType<typeof deployment>): string {
 
 export const status = command({
   name: "status",
-  help: "  rolltop status                    Show the deployment and device of this profile",
+  help: "  roll status                       Show the deployment and device of this profile",
   words: [0, 1],
   run: async ({ words: [url] }) => (url ? pageStatus(url) : deployment()),
   text: (r) => ("configured" in r ? formatDeployment(r) : formatPageStatus(r)),
@@ -31,5 +31,5 @@ export const status = command({
 /** The same command, as the help tells of it among those on pages. */
 export const statusOfPage = {
   ...status,
-  help: "  rolltop status <url>              A page's version, and what its bar says it was made from",
+  help: "  roll status <url>                 A page's version, and what its bar says it was made from",
 };

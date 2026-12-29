@@ -31,7 +31,7 @@ export async function needMilestone(db: D1Database, project: string, name: strin
   throw new Refusal(
     400,
     "no_milestone",
-    `${project} has no milestone "${name}".${known.length ? ` There are: ${known.map((one) => `"${one.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: rolltop issue milestone "${name}").`,
+    `${project} has no milestone "${name}".${known.length ? ` There are: ${known.map((one) => `"${one.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: roll issue milestone "${name}").`,
   );
 }
 

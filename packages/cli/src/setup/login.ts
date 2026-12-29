@@ -52,7 +52,7 @@ const inTerminal =
   async (question) => {
     if (!process.stdin.isTTY || !process.stdout.isTTY)
       throw new CommandError(
-        `${question} Only a person can say that: run \`rolltop setup --host ${host}\` in a terminal.`,
+        `${question} Only a person can say that: run \`roll setup --host ${host}\` in a terminal.`,
         "ask_user",
       );
     const terminal = createInterface({ input: process.stdin, output: process.stdout });
@@ -100,7 +100,7 @@ async function moveBy(s: Session, host: string, agrees: Agrees): Promise<void> {
     ))
   )
     throw new CommandError(
-      `Nothing was changed: this computer is paired with ${s.origin}. To pair it with another site: \`rolltop login --host ${host}\`, where it is a new device and opens nothing in the vault.`,
+      `Nothing was changed: this computer is paired with ${s.origin}. To pair it with another site: \`roll login --host ${host}\`, where it is a new device and opens nothing in the vault.`,
       "not_moved",
     );
   const answer = await expectSite(await asksForItself(there), there.origin);
@@ -147,7 +147,7 @@ export const LOGIN_OPTIONS = { host: value, name: value, ...BROWSER_OPTIONS };
 export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> {
   const asked = options.host ?? loadConfig()?.host;
   const host = asked && hostOf(asked);
-  if (!host) throw new CommandError("Which deployment? Run `rolltop login --host rolltop.example.com`.", "no_host");
+  if (!host) throw new CommandError("Which deployment? Run `roll login --host rolltop.example.com`.", "no_host");
   const origin = originFor(host);
   const name = options.name ?? hostname();
 
@@ -179,12 +179,12 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
     if (poll?.status === "denied") throw new CommandError("The login request was denied.", "denied");
     if (poll?.status === "expired") break;
   }
-  throw new CommandError("The login request expired. Run `rolltop login` again.", "expired");
+  throw new CommandError("The login request expired. Run `roll login` again.", "expired");
 }
 
 export const login = command({
   name: "login",
-  help: "  rolltop login --host <host>       Pair this computer (opens the browser for approval)",
+  help: "  roll login --host <host>          Pair this computer (opens the browser for approval)",
   options: LOGIN_OPTIONS,
   run: ({ options }) => pair(options),
 });

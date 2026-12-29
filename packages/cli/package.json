@@ -24,6 +24,7 @@
   "type": "module",
   "bin": {
     "artifact": "dist/cli.js",
+    "roll": "dist/cli.js",
     "rolltop": "dist/cli.js"
   },
   "files": [

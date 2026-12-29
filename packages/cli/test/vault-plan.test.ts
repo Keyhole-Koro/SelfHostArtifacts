@@ -157,7 +157,7 @@ describe("vault target", () => {
     });
     expect(await vaultTargetRemove(COLLECTION, "DOOR", second!.id)).toEqual({ removed: true, address: THERE });
     await expect(vaultTargetRemove(COLLECTION, "DOOR", HERE)).rejects.toThrow(
-      `"${HERE}" is not a target of ${COLLECTION}/DOOR. \`rolltop vault target list ${COLLECTION} DOOR\` shows them.`,
+      `"${HERE}" is not a target of ${COLLECTION}/DOOR. \`roll vault target list ${COLLECTION} DOOR\` shows them.`,
     );
   });
 
