@@ -15,7 +15,7 @@ export type AuditAction =
   | `front.${"propose" | "accept" | "refuse" | "reopen" | "change"}`
   // `revoke_open` is in logs from before 1.0, when all invites that nobody had used were cancelled at once.
   | `invite.${"create" | "revoke" | "revoke_open"}`
-  | `issue.${"tracker_create" | "import" | "decide" | "trash" | "restore" | "hook_ask" | "hook_create" | "hook_delete"}`
+  | `issue.${"tracker_create" | "import" | "decide" | "trash" | "restore" | "hook_ask" | "hook_create" | "hook_delete" | "runs_ask" | "runs_create" | "runs_delete"}`
   | `passkey.${"add" | "remove"}`
   | `project.${"update" | "member" | "member.remove"}`
   | `secret.${"create" | "claim" | "seal" | "open" | "receive" | "delete"}`

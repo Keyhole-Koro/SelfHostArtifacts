@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER, type HookSummary } from "@codesk/shared";
+import { HOSTS_HEADER, type HookSummary, type RunRuleSummary } from "@codesk/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
@@ -8,6 +8,7 @@ import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 /** A stand-in for the site, and one for gh: what gh is given stays in the folder `bin`. */
 let f: CliFixture;
 let hooks: HookSummary[];
+let runs: RunRuleSummary[];
 /** The other hosts of the site, as its answers name them. */
 let others: string[];
 /** How often the site is asked about its hooks before the owner says yes; "no": the owner says no. */
@@ -54,6 +55,7 @@ esac
 
 beforeEach(async () => {
   hooks = [];
+  runs = [];
   others = [];
   yesAfter = 2;
   let looks = 0;
@@ -64,6 +66,14 @@ beforeEach(async () => {
           trackers: [{ project: "Deck", key: "DEC", url: "", open: 1, deciding: 0, milestones: [], labels: [] }],
         },
       };
+    if (url === "/api/v1/issues/runs") {
+      const approve_url = `${f.origin}/projects/Deck#runs`;
+      if (method === "POST")
+        runs = [{ id: "r1", approve_url, ...(JSON.parse(body) as Omit<RunRuleSummary, "id" | "approve_url">) }];
+      else if (yesAfter === "no") runs = [];
+      else for (const run of runs) run.approve_url = null;
+      return { json: method === "POST" ? runs[0] : { runs } };
+    }
     if (url !== "/api/v1/issues/hooks")
       return { status: 404, json: { error: { code: "not_found", message: `There is no ${url}` } } };
     const asked = hooks.find((h) => h.id === "h1");
@@ -219,6 +229,41 @@ describe("codesk issue connect", () => {
       "On GitHub DEC-12 leads to https://linear.app/x/issue/DEC-<num>",
     );
     expect(sentTo("autolink")).toBeUndefined();
+  });
+
+  it("has the runs of a workflow make issues, once the owner has said yes to that too", async () => {
+    const alerts = {
+      workflow: "alerts.yml",
+      run_name: "alert {env} {id} | {title}",
+      question: "What now?",
+      choices: ["Mend it", "Wait"],
+      labels: ["Alert"],
+    };
+    const r = await connect({ runs: alerts });
+    expect(said[0]).toContain("Runs of alerts.yml are to make issues of Deck. The owner says yes to that here:");
+    expect(runs).toEqual([{ id: "r1", approve_url: null, source: "o/deck", project: "Deck", ...alerts }]);
+    expect(sentTo("hook")).toMatchObject({ events: ["pull_request", "push", "workflow_run"] });
+    expect(formatConnected(r)).toContain("\nRuns of alerts.yml make issues of Deck.\n");
+
+    // A webhook that is there already is left as it is, and what it lacks is said.
+    rmSync(join(bin, "hook"));
+    const there = (events: string[]) =>
+      gh({ hooks: [{ id: 7, active: true, events, config: { url: `${f.origin}/hooks/github/h1` } }] });
+    there(["pull_request", "push"]);
+    expect((await connect({ runs: alerts })).notes).toEqual([
+      'GitHub does not tell of runs yet, so none makes an issue. Tick "Workflow runs" at https://github.com/o/deck/settings/hooks/7, or run: gh api repos/o/deck/hooks/7 --method PATCH -f "add_events[]=workflow_run"',
+    ]);
+    there(["pull_request", "push", "workflow_run"]);
+    expect((await connect({ runs: alerts })).notes).toEqual([]);
+    there(["pull_request", "push"]);
+    expect(await connect()).toMatchObject({ notes: [], runs: null });
+    expect(sentTo("hook")).toBeUndefined();
+
+    hooks = [];
+    gh();
+    yesAfter = "no";
+    await expect(connect({ runs: alerts })).rejects.toThrow("The owner said no.");
+    expect(sentTo("hook")).toBeUndefined();
   });
 
   it("leaves GitHub alone when the owner says no, when gh may not, and when the project keeps no issues", async () => {

@@ -269,6 +269,18 @@ describe("the settings of a project", () => {
       .getByRole("button", { name: "Connect" })
       .click();
     await expect(line(page, /^harbor\/anchor/)).toContainText("Nothing heard from GitHub yet");
+
+    const rule = { run_name: "alert {id} | {title}", question: "What now?", choices: ["Mend it", "Wait"] };
+    const wanted = { project: "Harbor", source: "harbor/anchor", workflow: "alerts.yml", ...rule };
+    await signedJson(await agent(), "POST", "/api/v1/issues/runs", wanted);
+    await page.reload();
+    const runs = line(page, /^\.github\/workflows\/alerts\.yml/);
+    await expect(runs).toContainText("“What now?” (Mend it / Wait)");
+    await runs.getByRole("button", { name: "Allow" }).click();
+    await expect(said(page)).toHaveText("Runs of .github/workflows/alerts.yml make issues now");
+    await sure(page, "Stop", ".github/workflows/alerts.yml");
+    await expect(said(page)).toHaveText("Its runs make no more issues");
+    await expect(runs).toHaveCount(0);
   });
 });
 

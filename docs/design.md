@@ -785,7 +785,20 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 - 状態は、その課題の pull request とコミットの全部から計算する（`standing`）。開いていれば In Review、下書きなら In Progress、終わらせるものが全部既定のブランチに入ったら Done。全部マージされずに閉じたら In Review から In Progress へ戻す
 - 動かすのは、計算の結果が**変わったとき**だけ。だから人が手で決めた状態は、次に何かが起きるまで残る。順番が前後して届いた古い知らせは、人が決めた後のものなら、つなぐだけで動かさない
+- workflow の実行（`workflow_run`）から課題を作れる。次の「実行から課題を作る」を参照
 - webhook の無いときは `codesk issue sync`（手元の `gh` に聞いて同じ API に送る）
+
+### 実行から課題を作る
+
+2026-12-30 に足した。アラートを調べる workflow のように、GitHub の上でひとりでに動くものの結果を、課題として残して持ち主に聞く。どの workflow かはプロジェクトごとの設定（`issue_run_rules`）で、リポジトリ、workflow のファイル、実行名の読み方（`alert-check {env} {id} | {title}`）、ラベル、質問と選択肢を持つ。
+
+- **効くのは持ち主が「はい」と言ってから**: `codesk issue connect --workflow …` で端末が頼み（`POST /runs`）、持ち主がプロジェクトの設定で全部を見て許す。答えの無い頼みは 1 日で消える。変えるときも同じ道を通り、新しいほうを許すまで前のものが効く。頼み直すと id が変わるので、読んだものと違うものを許すことはない
+- **入口は増えない**: 知らせは pull request と同じ受け口に、同じ署名で届く。受け口が 1 つのプロジェクトに絞られていれば、ほかのプロジェクトの設定は使わない
+- 始まり（`requested`）で課題を作り、終わり（`completed`）で質問を付ける。失敗でも聞く。取り消し（`cancelled`）では聞かない。同じ題の課題が開いていれば、番号とリンクをコメントで足し、同じ質問が決着していればもう一度聞く
+- **知らせは 2 回届くことも、前後することも、欠けることもある**: 先に届いたほうが、課題と `issue_runs` の行（リポジトリ・workflow・`{env}`・`{id}`）を 1 つの `batch` で書く。行がもうあれば作らない。聞いたことも同じ行に書く（`asked_at`）
+- **外の人の文を入れない**: この課題はエージェントが読んでコードを直す。だから、実行から取るのは GitHub が決める値（番号・時刻・アドレス・結果）と題だけ。題は実行名から来るので、既定のブランチで、手・プログラム・時計（`workflow_dispatch`・`repository_dispatch`・`schedule`）が始めた実行だけを見る。`issues` や `pull_request_target` は、外の人が題を書いて始められる。`push` は、実行名を書かなければコミットの文が題になる。フォークも見ない。題は見えない文字を除いて 200 字で切り、文字のまま出す
+- 書いた人は「GitHub」で、人でも端末でもない。エージェントには `by_agent` として伝え、持ち主や招いた人の言葉とは読ませない
+- 1 つのプロジェクトで 1 日 30 件まで。超えた分は作らず、設定の「最後の知らせ」に出る。質問は、もう入っている実行なら上限の後でも付く
 
 ### 画面
 
@@ -860,6 +873,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `POST` | `/milestones` | マイルストーンを作る・変える |
 | `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
 | `GET` / `POST` | `/hooks` | webhook の受け口の一覧、新しい受け口を持ち主に頼む（`connect` が使う） |
+| `GET` / `POST` | `/runs` | 課題を作る実行の設定の一覧、新しい設定を持ち主に頼む（`connect --workflow` が使う） |
 | `POST` / `GET` | `/files`、`/files/:name` | 画像を課題で使えるようにする（中身は `/api/v1/blobs`）、読む |
 | `POST` | `/import` | ほかの課題管理から取り込む |
 
@@ -892,6 +906,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 プロジェクトの最初の課題は、`issue_trackers` の行と同じ `batch` で書く。断られた課題が、キーだけを残していくことはない。
 
 `0030_issue_work.sql` は作業中の会話（`issue_work`。主キーは課題・端末・`session`、`without rowid`）と、端末の Deck の番地（`devices.deck`）。
+
+`0033_run_issues.sql` は、課題を作る実行の設定（`issue_run_rules`）と、取り込んだ実行（`issue_runs`。90 日で消える）。
 
 ### まだないもの
 

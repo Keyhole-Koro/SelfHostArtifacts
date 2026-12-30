@@ -60,6 +60,10 @@ const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comm
 export const question = (origins: readonly string[], stamp: Stamp, body: string, asks: Choosing): Sql[] =>
   newComment(origins, stamp, { id: randomId(), body, asks });
 
+/** Something said, as a part of a larger change. */
+export const remark = (origins: readonly string[], stamp: Stamp, body: string): Sql[] =>
+  newComment(origins, stamp, { id: randomId(), body });
+
 /** A reply to a reply stands with it under the comment that both are about. */
 const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;
 

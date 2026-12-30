@@ -24,6 +24,8 @@ import {
   OPEN_STATES,
   projectSchema,
   pullSchema,
+  type RunRuleSummary,
+  runRuleSchema,
   stateFrom,
   type TrackerSummary,
   trackerKeySchema,
@@ -48,6 +50,7 @@ import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { tellAllWork, tellWork } from "./reports.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
+import { askForRuns, listRunRules, type RunRuleRow } from "./run-rules.ts";
 import { pictureResponse } from "./screens/files.ts";
 import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
@@ -175,6 +178,10 @@ issuesApi.post("/pulls", async (c) => {
   return c.json({ pulls: pulls.map(({ url }, n) => ({ url, issues: issues[n]! })) });
 });
 
+/** Where the owner says yes to what a computer asks for. */
+const approveUrl = (c: C, project: string | null, section: "github" | "runs"): string =>
+  `${c.var.config.origin}/projects/${encodeURIComponent(project ?? "")}#${section}`;
+
 const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
   const { id, source, project, approved_at, device_id, last_at, last_result } = hook;
   const { origin } = c.var.config;
@@ -183,7 +190,7 @@ const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
     source,
     project,
     url: hookUrl(origin, id),
-    approve_url: approved_at ? null : `${origin}/projects/${encodeURIComponent(project ?? "")}#github`,
+    approve_url: approved_at ? null : approveUrl(c, project, "github"),
     ...(approved_at && device_id === c.var.device.id && { secret: await hookSecret(c.env.SESSION_SECRET, id) }),
     last_at,
     last_result,
@@ -200,6 +207,26 @@ issuesApi.post("/hooks", async (c) => {
   const { project } = await needTracker(c.var.work, input.project);
   const { hook, asked } = await askForHook(c.var.work, input.source, project);
   return c.json(await hookView(c, hook), asked ? 201 : 200);
+});
+
+const runRuleView = (c: C, rule: RunRuleRow): RunRuleSummary => {
+  const { id, project, source, workflow, run_name, question, approved_at } = rule;
+  const [labels, choices] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
+  const approve_url = approved_at ? null : approveUrl(c, project, "runs");
+  return { id, project, source, workflow, run_name, labels, question, choices, approve_url };
+};
+
+/** The runs of workflows that make issues. */
+issuesApi.get("/runs", async (c) => {
+  const rules = await listRunRules(c.var.work.db);
+  return c.json({ runs: rules.map((rule) => runRuleView(c, rule)) });
+});
+
+issuesApi.post("/runs", async (c) => {
+  const input = await jsonBody(c, runRuleSchema);
+  const { project } = await needTracker(c.var.work, input.project);
+  const { rule, asked } = await askForRuns(c.var.work, { ...input, project });
+  return c.json(runRuleView(c, rule), asked ? 201 : 200);
 });
 
 issuesApi.post("/files", async (c) => {

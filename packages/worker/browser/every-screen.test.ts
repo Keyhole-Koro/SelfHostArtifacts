@@ -84,6 +84,14 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await send("POST", "/issues/deck", { url: deck });
   for (const body of [`Red is ${long}.\n\n`.repeat(12), `Blue is ${long}.`])
     await send("POST", `/issues/${key}/comments`, { body });
+  // Runs of a workflow make issues, and those of another one are to.
+  const alerts = { project: "Harbor", source: "harbor/boat", run_name: "alert-check {env} {id} | {title}" };
+  const rule = { ...alerts, labels: ["Alert"], question: `What now, ${long}?`, choices: ["Look into it", "Wait"] };
+  const { id: allowed } = (await (
+    await send("POST", "/issues/runs", { ...rule, workflow: "alert-check.yml" })
+  ).json()) as { id: string };
+  await browserPost("/projects/Harbor/runs/approve", mika.cookie, { csrf: mika.csrf, id: allowed });
+  await send("POST", "/issues/runs", { ...rule, workflow: `nightly-check-of-the-${long}.yml` });
   await issue("Light the lamp", { project: "Lantern", key: "LAN" });
   const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
   await changed(empty, { body: "" });
@@ -179,6 +187,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The trash", "/settings/trash", "Bring back"],
     ["The log", "/settings/log", "Published a page"],
     ["Settings of a project", "/projects/Harbor", "Milestones"],
+    ["Runs that make issues", "/projects/Harbor#runs", "Runs that make issues"],
     ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
     ["A public page", link, "Leave on Tuesday"],
     ["Out of a public page", "/auth/login?next=%2Fa%2Fnothing&from=public", "This link is not public"],

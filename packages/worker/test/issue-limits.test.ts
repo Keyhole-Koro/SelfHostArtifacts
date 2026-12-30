@@ -219,6 +219,7 @@ describe("what a request asks of the database", () => {
       ["projects", "/trackers"],
       ["anything new?", "/pulse"],
       ["hooks", "/hooks"],
+      ["runs", "/runs"],
     ] as const)
       await cost(`api: ${name}`, await api("GET", path), 200);
 

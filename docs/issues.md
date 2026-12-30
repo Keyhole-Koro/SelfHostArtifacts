@@ -98,6 +98,32 @@ forks count for nothing, as anybody can open one.
 webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
 the settings of a project. Without a webhook, `codesk issue sync` asks `gh`.
 
+## Runs of a workflow make them
+
+A workflow on GitHub may look into something by itself: an alert, a nightly check. Its runs can make issues, so that what
+came of each is written down and waits for you:
+
+```bash
+codesk issue connect --workflow alert-check.yml --run-name "alert-check {env} {id} | {title}" \
+  --labels Alert --ask "What now?" --choice "Look into it" --choice "Wait" --choice "Leave it"
+```
+
+You say yes in the browser, where you see all of it. The same command with other values asks you again, and until you say
+yes the ones before stay. To end it, open the settings of the project.
+
+- `--run-name` is what the runs are called, which the workflow says itself (`run-name:`). `{title}` becomes the title of
+  the issue, `{id}` tells one incident from the next, and `{env}`, which can be left out, stands before the number of the
+  run: `stg-142`. A run whose name has another form makes no issue.
+- When a run begins, there is an issue with its number, its time and a link to it. When it has ended, also when it
+  failed, you are asked. A run that was cancelled asks nothing.
+- While an issue of the same title is open, the next run is noted there, and you are asked again if you had answered.
+- Only runs on the default branch count that were started by hand, by a program (`workflow_dispatch`,
+  `repository_dispatch`) or by the clock, and at most 30 a day in a project.
+- An issue has nothing from a run but its title, number, time and address: no logs, no commits, and nothing that an agent
+  wrote there. The title comes from the name of the run. Agents read it, so let no words of strangers into that name.
+- The webhook has to send "Workflow runs". The command makes one that does; one that is there already it leaves as it is,
+  and says what to change.
+
 ## Coming from Linear
 
 ```bash
