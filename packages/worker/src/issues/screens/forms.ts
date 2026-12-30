@@ -12,6 +12,7 @@ import { setBoxAt } from "../boxes.ts";
 import { updateIssue } from "../changes.ts";
 import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
 import { checkOwner, nothingToDecide } from "../questions.ts";
+import { accept, giveBack, nameReceiver, takeBack } from "../receiving.ts";
 import { review, unreview } from "../reviewed.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
@@ -107,6 +108,32 @@ issueForms.post(`${KEY}/reviewed`, onlyOwner, fromForm, async (c) => {
   const f = await formFields(c);
   if (f.one("take_back")) await unreview(c.var.work, issue);
   else await review(c.var.work, issue, Number(f.one("version")));
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+});
+
+/** Whoever receives it has looked at what was made: it is good, as they saw it (`version`); or they take that back. */
+issueForms.post(`${KEY}/accept`, passkeyed, fromForm, async (c) => {
+  const { work } = c.var;
+  const issue = await itsIssue(c);
+  const f = await formFields(c);
+  if (f.one("take_back")) await takeBack(work, issue);
+  else await accept(work, issue, Number(f.one("version")));
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+});
+
+/** Or something is to be different, which they write. */
+issueForms.post(`${KEY}/return`, passkeyed, fromForm, once, async (c) => {
+  const issue = await itsIssue(c);
+  const f = await formFields(c);
+  await giveBack(c.var.work, issue, written(f.one("body")));
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+});
+
+/** The owner says who that is; nobody: they do so themselves. */
+issueForms.post(`${KEY}/receiver`, onlyOwner, fromForm, async (c) => {
+  const issue = await itsIssue(c);
+  const f = await formFields(c);
+  await nameReceiver(c.var.work, issue, f.one("receiver") || null);
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 

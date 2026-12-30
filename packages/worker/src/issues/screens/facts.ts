@@ -33,10 +33,10 @@ export const OPTIONS = "issue-options";
 
 /**
  * What is known of an issue, and what it belongs together with. Everything is changed where it stands. The screen has it
- * twice, beside the centre and in it, so nothing in here has an id.
+ * twice, beside the centre and in it, so nothing in here has an id. `but`: what the centre has already.
  */
-export const facts = (shown: Shown): Html =>
-  html`<section class="block" data-block="facts" aria-label="${ISSUE_WORDS[shown.screen.lang].facts}">${values(shown)}${atWork(shown)}</section>${together(shown)}${last(shown)}`;
+export const facts = (shown: Shown, { but = [] }: { but?: readonly RefRow["kind"][] } = {}): Html =>
+  html`<section class="block" data-block="facts" aria-label="${ISSUE_WORDS[shown.screen.lang].facts}">${values(shown)}${atWork(shown)}</section>${together(shown, but)}${last(shown)}`;
 
 /** The conversations with agents that work on it just now, and for the owner the way to begin one. */
 const atWork = ({ key, row, issue, decks, screen }: Shown): Html =>
@@ -66,8 +66,32 @@ function values(shown: Shown): Piece {
     ],
     [t.labels, labels(shown)],
     [t.branch, issue.branch && branch(shown, issue.branch)],
+    [t.receiver, receiver(shown)],
     [t.updated, time(issue.updated_at, screen.clock)],
   ]);
+}
+
+/** Who receives what is made for it. As long as that can only be the owner, nothing is said of it. */
+function receiver(shown: Shown): Piece {
+  const { screen, key, row: issue, receivers, mayWrite } = shown;
+  const t = ISSUE_WORDS[screen.lang];
+  const others = receivers.filter(({ owns }) => !owns);
+  const isSettled = isClosed(issue.state) || !!issue.accepted_at;
+  if (!shown.isOwner || !mayWrite || isSettled || !(others.length || issue.receiver)) return shown.issue.receiver;
+  const name = shown.issue.receiver ?? t.owner;
+  const all = [{ value: "", says: t.owner }, ...others.map(({ id, name }) => ({ value: id, says: name }))];
+  return valueMenu(screen, {
+    name: "receiver",
+    label: t.receiver,
+    shows: html`<span>${title(name)}</span>`,
+    says: name,
+    action: `/issues/${key}/receiver`,
+    back: here(shown),
+    options: all.map(({ value, says }) => {
+      const isNow = value === (issue.receiver ?? "");
+      return { value, shows: html`<span class="t">${title(says)}</span>${isNow && icon("check", 18)}`, isNow };
+    }),
+  });
 }
 
 /** "None" beside its name says as much as "No priority", and leaves the word where it belongs. */
@@ -129,8 +153,9 @@ const branch = ({ screen: { lang } }: Shown, name: string): Html => {
 };
 
 /** Other issues, pull requests, pages and addresses. */
-function together(shown: Shown): Piece {
-  const { screen, issue, refs, mayChange } = shown;
+function together(shown: Shown, but: readonly RefRow["kind"][]): Piece {
+  const { screen, issue, mayChange } = shown;
+  const refs = shown.refs.filter(({ kind }) => !but.includes(kind));
   const t = ISSUE_WORDS[screen.lang];
   const others = (heading: string, kind: LinkKind | "duplicate", those: readonly IssueLinked[]) =>
     part(

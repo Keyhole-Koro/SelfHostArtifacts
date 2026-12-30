@@ -4,6 +4,7 @@ import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
 import { allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { type JustSaid, justSaidQuery } from "../issues/asked.ts";
+import { type InReview, inReviewQuery } from "../issues/receiving.ts";
 import { isSameName } from "../projects/projects.ts";
 import { railProjects, railQuery } from "../projects/rail.ts";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
@@ -45,6 +46,8 @@ export interface Around {
   there: HowMany;
   /** Issues can be filed in it. */
   keepsIssues: boolean;
+  /** How many of its issues are in review, and how many of those whoever looks has to receive. */
+  inReview: InReview;
   /** For the full list of a kind: how many rows it has. */
   counted: CountRow[];
   /** None while there is nothing in the project for whoever looks. */
@@ -81,12 +84,13 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
   const ifNamed = <Row>(n: number | undefined, query: (project: string, n: number) => Sql<Row>): Sql<Row> =>
     n === undefined ? NOTHING : forOwner(query(name, n));
 
-  const [[pulse], rail, [stored], [seen], counted, open, wishes, [change], [base], known, [moved], [said]] =
+  const [[pulse], rail, [stored], [inReview], [seen], counted, open, wishes, [change], [base], known, [moved], [said]] =
     await allOf(work.db, [
       // First: what changes from here on is noticed the next time.
       pulseQuery(work, name),
       railQuery(work),
       frontQuery(name),
+      inReviewQuery(work, name),
       // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
       owner
         ? NOTHING
@@ -119,6 +123,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     projects,
     there,
     keepsIssues: row.keepsIssues,
+    inReview: inReview!,
     counted,
     front,
     mayChange: owner && screen.viewer.sessionKind === "full",

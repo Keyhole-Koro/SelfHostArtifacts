@@ -21,6 +21,8 @@ export interface IssueFilter {
   deciding?: boolean;
   /** Only those that the owner has reviewed; false: only those that they still can, as nobody has begun them. */
   reviewed?: boolean;
+  /** Only those that somebody has received (receiving.ts). */
+  accepted?: boolean;
   /** Words in the title, the description or a comment, or an issue's key or number. */
   text?: string;
   /** Changed at this time or later. */
@@ -33,7 +35,7 @@ export const saysAll = (actor: Actor, text: string | undefined): Sql =>
 
 /** For issues `i` with their trackers `t`. It leaves out the states: a list also tells how many it has in the others. */
 export function fits(actor: Actor, filter: IssueFilter): Sql {
-  const { project, projects, labels = [], milestone, parent, deciding, reviewed, text, since } = filter;
+  const { project, projects, labels = [], milestone, parent, deciding, reviewed, accepted, text, since } = filter;
   const conditions = [sql`i.deleted_at is null`, projectVisibleTo(actor, sql`i.project`)];
   if (project !== undefined) conditions.push(sql`i.project = ${project}`);
   if (projects) conditions.push(sql`i.project in ${among(projects)}`);
@@ -48,6 +50,7 @@ export function fits(actor: Actor, filter: IssueFilter): Sql {
   if (deciding) conditions.push(sql`i.decision_at is not null`);
   if (reviewed) conditions.push(sql`i.reviewed_at is not null`);
   else if (reviewed === false) conditions.push(sql`i.reviewed_at is null and i.state in ${NOT_BEGUN}`);
+  if (accepted) conditions.push(sql`i.accepted_at is not null`);
   if (since) conditions.push(sql`i.updated_at >= ${since}`);
   if (text) conditions.push(saysAll(actor, text));
   return joined(conditions, " and ");

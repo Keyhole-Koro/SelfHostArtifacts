@@ -1,5 +1,5 @@
 /** Writing an issue down, and changing it. What cannot be done is refused as a whole, and then nothing is written. */
-import { type IssueCreate, type IssueState, type IssueUpdate, isClosed } from "@codesk/shared";
+import { type IssueCreate, type IssueState, type IssueUpdate, isClosed, STATE_NAMES } from "@codesk/shared";
 import { isOwnerInPerson } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
@@ -7,7 +7,7 @@ import { Refusal } from "../core/refusal.ts";
 import { batchIf, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { tick, withCount } from "./boxes.ts";
-import { question } from "./comments.ts";
+import { handOver, question } from "./comments.ts";
 import { authorOf, event, type Stamp } from "./history.ts";
 import { needIssues } from "./issues.ts";
 import { addLabel, changeLabels, spelled } from "./labels.ts";
@@ -114,6 +114,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   notes.push(...(await changeLinks(work, change, update)));
   notes.push(...(await changeRefs(work, change, update)));
   notes.push(...(await changeDecision(work, change, update, state)));
+  report(work, change, update, state);
 
   if (fields.title !== undefined || fields.body !== undefined) statements.push(...indexIssue(issue.id));
   if (fields.body !== undefined) statements.push(...followText(work.config.origins, change, issue.body, fields.body));
@@ -192,9 +193,11 @@ function changePriority(change: Change, { priority }: IssueUpdate): void {
 }
 
 /** Where it stands, and on which branch the work is. Returns the state that it has then. */
-function changeState(change: Change, { state, duplicate_of, branch, take }: IssueUpdate): IssueState {
+function changeState(change: Change, { state, duplicate_of, report, branch, take }: IssueUpdate): IssueState {
   const { issue, fields, by } = change;
-  const to = state ?? (duplicate_of && "canceled");
+  // Whoever hands over what they made has it looked at. An issue that is closed is not opened by that.
+  const looked = report !== undefined && !isClosed(issue.state) ? "in_review" : undefined;
+  const to = state ?? (duplicate_of ? "canceled" : looked);
   if (by.userId === null && !take) checkFree(issue, to, branch);
   if (to && to !== issue.state) moveTo(change, to);
   if (branch !== undefined && (branch || null) !== issue.branch) {
@@ -202,6 +205,18 @@ function changeState(change: Change, { state, duplicate_of, branch, take }: Issu
     if (branch) tell(change, "branch", { to: branch });
   }
   return to ?? issue.state;
+}
+
+/** What there is to look at, for whoever receives it. */
+function report({ config }: Work, change: Change, { report }: IssueUpdate, state: IssueState): void {
+  if (report === undefined) return;
+  if (state !== "in_review")
+    throw new Refusal(
+      400,
+      "not_in_review",
+      `A report is for an issue in review, and ${keyOf(change.issue)} is ${STATE_NAMES[state]}. Write a comment, or set it to in_review with the report.`,
+    );
+  change.statements.push(...handOver(config.origins, change, report));
 }
 
 /** What the owner has to decide: a question, nothing any more (null), or that they put it on top. */

@@ -24,13 +24,16 @@ const whoWas = (name: string, person: string | null, by: AgentOf, { viewer, lang
 
 /** A comment on an issue, and whose agent wrote it. */
 export interface Said
-  extends Pick<CommentRow, "id" | "author_name" | "author_user" | "created_at" | "body" | "asks" | "answers">,
+  extends Pick<
+      CommentRow,
+      "id" | "author_name" | "author_user" | "created_at" | "body" | "asks" | "answers" | "reports"
+    >,
     AgentOf {}
 
-/** Who said it and when, and in a word that it asks or decides something. */
+/** Who said it and when, and in a word that it asks something, decides it, or hands over what was made. */
 export function headOf(one: Said, screen: Screen): Pick<Comment, "id" | "who" | "at" | "tag"> {
   const t = ISSUE_WORDS[screen.lang];
-  const tag = one.asks === 1 ? t.question : one.answers === 1 && t.decided;
+  const tag = one.asks === 1 ? t.question : one.answers === 1 ? t.decided : one.reports === 1 && t.report;
   return { id: one.id, who: whoWrote(one, screen), at: one.created_at, tag };
 }
 

@@ -24,6 +24,8 @@ interface IssueQuery {
   deciding?: boolean;
   /** Only those that the owner has reviewed and nobody has begun. */
   reviewed?: boolean;
+  /** Only those that were received, and wait for their pull requests to be merged. */
+  accepted?: boolean;
   since?: string;
   limit?: number;
 }
@@ -40,6 +42,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
   set("q", q.text);
   set("deciding", q.deciding ? "1" : undefined);
   set("reviewed", q.reviewed ? "1" : undefined);
+  set("accepted", q.accepted ? "1" : undefined);
   set("since", q.since);
   set("limit", q.limit ? String(q.limit) : undefined);
   return { ...(await signedJson<IssueListResponse>(session(), "GET", `/api/v1/issues?${p}`)), project };
@@ -49,9 +52,11 @@ export const list = {
   command: command({
     name: "issue list",
     help: `  codesk issue list [words…] [--project <name> | --everywhere] [--state open|closed|all|<state,…>] [--label <l>]…
-                      [--milestone <m>|none] [--parent <key>] [--waiting] [--reviewed] [--since <time>] [--limit n]
+                      [--milestone <m>|none] [--parent <key>] [--waiting] [--reviewed] [--accepted]
+                      [--since <time>] [--limit n]
                                     The issues of this git repository's project; --waiting: those that wait for your decision;
-                                    --reviewed: those that you have reviewed, which an agent takes up by itself`,
+                                    --reviewed: those that you have reviewed, which an agent takes up by itself;
+                                    --accepted: those that were received, whose pull requests can be merged`,
     words: [0, Infinity],
     options: {
       project: value,
@@ -64,6 +69,7 @@ export const list = {
       parent: value,
       waiting: flag,
       reviewed: flag,
+      accepted: flag,
       since: value,
       limit: value,
     },
@@ -79,6 +85,7 @@ export const list = {
         text: words.join(" ").trim(),
         deciding: o.waiting,
         reviewed: o.reviewed,
+        accepted: o.accepted,
         since: o.since,
         limit: numberOf(o.limit, "limit"),
       });
@@ -118,6 +125,10 @@ export const list = {
         .boolean()
         .optional()
         .describe("Only those that the user has reviewed, which an agent may take up by itself"),
+      accepted: z
+        .boolean()
+        .optional()
+        .describe("Only those that were received, and wait for their pull requests to be merged"),
       limit: z.number().int().positive().max(500).optional().describe("50 unless given"),
     }),
     run: async ({ project, query, waiting, ...q }) => {

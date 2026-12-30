@@ -74,6 +74,11 @@ export interface IssueSummary {
    * have not, or somebody has begun it. An older site does not say.
    */
   reviewed_at: string | null;
+  /** Who looks at what was made, and receives it or gives it back; null: the owner. An older site does not say. */
+  receiver: string | null;
+  /** When they received it, and who did. In review, it only waits for its pull requests to be merged since then. */
+  accepted_at: string | null;
+  accepted_by: string | null;
   milestone: string | null;
   parent: string | null;
   branch: string | null;
@@ -119,6 +124,8 @@ export interface IssueCommentView {
   settled: boolean;
   /** The owner decided with it. */
   answers: boolean;
+  /** An agent handed over with it what it had made. An older site does not say. */
+  reports: boolean;
   created_at: string;
   edited_at: string | null;
 }

@@ -30,6 +30,13 @@ type Standing = IssueState | "dropped" | undefined;
 
 const isRunning = ({ state }: Pick<Ref, "state">): boolean => state === "open" || state === "draft";
 
+/** A pull request of the issue that has not reached the default branch: it is open, or was merged into another one. */
+export const isOnItsWay = (ref: Ref): boolean =>
+  ref.kind === "pull" &&
+  !ref.unlinked &&
+  ref.relation !== "relates" &&
+  (isRunning(ref) || (ref.state === "merged" && !ref.into_default));
+
 /**
  * Where an issue's pull requests and commits say that it stands. They say nothing when only a part of the work is merged.
  * One that merely relates to the issue does not count.
@@ -146,8 +153,12 @@ function hear(c: Case, news: News): void {
 /** Moves an issue when its pull requests and commits say something else than they did, unless that is older than what somebody set. */
 function move(c: Case): void {
   const { issue, news } = c;
-  const is = standing([...c.refs.values()]);
-  const to = news && !isPast(news, c.setAt) ? stateAfter(issue.state, c.was, is) : undefined;
+  const refs = [...c.refs.values()];
+  const is = standing(refs);
+  const moves = news && !isPast(news, c.setAt) ? stateAfter(issue.state, c.was, is) : undefined;
+  // Once somebody has received it, it only waits for all of them to be merged, also where they do not say that they end it.
+  const isMerged = moves === "done" || !refs.some(isOnItsWay);
+  const to = news && isReceived(c) && is !== "dropped" ? (isMerged ? "done" : undefined) : moves;
   if (news && to) {
     moveTo({ ...c, by: news.by }, to, news.url);
     if (isClosed(issue.state) && !isClosed(to)) c.statements.push(waitAgain(issue.id));
@@ -158,16 +169,29 @@ function move(c: Case): void {
     c.fields.branch = c.running ?? null;
 }
 
+/** Somebody has received it, and still has with this news (receiving.ts). */
+const isReceived = ({ issue, fields }: Case): boolean =>
+  issue.state === "in_review" && issue.accepted_at !== null && fields.accepted_at !== null;
+
+/** Something was pushed that whoever received the issue has not seen: they look at it again. */
+function lookAgain(c: Case, news: News): void {
+  if (!isReceived(c)) return;
+  c.fields.accepted_at = null;
+  c.fields.accepted_by = null;
+  tell({ ...c, by: news.by }, "unaccepted", { url: news.url });
+  hear(c, news);
+}
+
 /** Keeps what is known of a pull request or a commit now. */
 function save(c: Case, ref: RefRow): void {
   c.refs.set(ref.url, ref);
   c.statements.push(sql`insert into issue_refs (issue_id, url, kind, title, state, relation, into_default, named, imported,
-      unlinked, created_at, updated_at)
+      unlinked, head, created_at, updated_at)
     values (${ref.issue_id}, ${ref.url}, ${ref.kind}, ${ref.title}, ${ref.state}, ${ref.relation}, ${ref.into_default},
-      ${ref.named}, ${ref.imported}, ${ref.unlinked}, ${ref.created_at}, ${ref.updated_at})
+      ${ref.named}, ${ref.imported}, ${ref.unlinked}, ${ref.head}, ${ref.created_at}, ${ref.updated_at})
     on conflict (issue_id, url) do update set title = excluded.title, state = excluded.state,
       relation = excluded.relation, into_default = excluded.into_default, named = excluded.named,
-      imported = excluded.imported, updated_at = excluded.updated_at`);
+      imported = excluded.imported, head = excluded.head, updated_at = excluded.updated_at`);
 }
 
 const newRef = ({ issueId, at }: Case, url: string, kind: "pull" | "commit"): RefRow => ({
@@ -182,6 +206,7 @@ const newRef = ({ issueId, at }: Case, url: string, kind: "pull" | "commit"): Re
   imported: 0,
   unlinked: 0,
   page_id: null,
+  head: null,
   created_at: at,
   updated_at: at,
 });
@@ -238,6 +263,7 @@ function takePull(c: Case, pull: Pull, relation: PullRelation | undefined, by: A
     relation: relation ?? before?.relation ?? "contributes",
     // Once merged, it may have reached the default branch by way of another one: a commit told so (takeCommit).
     into_default: before?.state === "merged" ? Math.max(before.into_default, intoDefault) : intoDefault,
+    head: pull.head ?? before?.head ?? null,
     imported: 0,
     updated_at: pull.at ?? c.at,
   };
@@ -251,6 +277,7 @@ function takePull(c: Case, pull: Pull, relation: PullRelation | undefined, by: A
     hear(c, { url, at, by });
   }
   if (ref.relation === "relates") return;
+  if (before?.head && before.head !== ref.head) lookAgain(c, { url, at: pull.at, by });
   if (isRunning(pull)) c.running = pull.branch.slice(0, 250);
   else if (ref.state === "merged" && stateIsNew) c.landed.push(pull.branch);
 }

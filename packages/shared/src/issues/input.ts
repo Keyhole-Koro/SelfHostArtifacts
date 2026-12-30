@@ -94,6 +94,8 @@ export const issueUpdateSchema = z
     ...choosing,
     /** The owner puts it among what they have to decide, without a question. */
     waiting: z.literal(true).optional(),
+    /** Hands over what was made: the issue is in review, and whoever receives it reads this. It is kept as a comment. */
+    report: issueCommentBody.optional(),
   })
   .refine(
     (update) => Object.entries(update).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
@@ -246,6 +248,11 @@ export const pullSchema = z.object({
   since: z.string().max(40).optional(),
   /** False when it goes into a branch other than the repository's default one: merging it there ends nothing. */
   into_default: z.boolean().optional(),
+  /** Its newest commit: what is pushed to it after somebody has received the issue, they have not seen. */
+  head: z
+    .string()
+    .regex(/^[0-9a-f]{7,64}$/)
+    .optional(),
 });
 export type Pull = z.infer<typeof pullSchema>;
 

@@ -137,7 +137,9 @@ export interface Place {
   href: string;
   icon: Icon;
   label: string;
-  n?: number;
+  n?: number | undefined;
+  /** How many things there wait for the reader. */
+  waiting?: number;
   current?: boolean;
 }
 
@@ -259,8 +261,8 @@ ${
 const step = ({ href, label }: Step): Html =>
   href ? html`${icon("next", 14)}<a href="${href}">${label}</a>` : html`${icon("next", 14)}${heading(label)}`;
 
-const tab = ({ href, label, n, current }: Place): Html =>
-  html`<a class="tab" href="${href}"${attributes({ "aria-current": current && "page" })}>${label}${n === undefined ? null : html`<span class="m">${n}</span>`}</a>`;
+const tab = ({ href, label, n, waiting = 0, current }: Place): Html =>
+  html`<a class="tab" href="${href}"${attributes({ "aria-current": current && "page" })}>${label}${n === undefined ? null : html`<span class="m">${n}</span>`}${count(waiting)}</a>`;
 
-const placeRow = ({ href, icon: name, label, n, current }: Place): Html =>
-  html`<a class="row" href="${href}"${attributes({ "aria-current": current && "page" })}><span class="ic">${icon(name, 18)}</span><span class="t">${label}</span>${n === undefined ? null : html`<span class="m">${n}</span>`}</a>`;
+const placeRow = ({ href, icon: name, label, n, waiting = 0, current }: Place): Html =>
+  html`<a class="row" href="${href}"${attributes({ "aria-current": current && "page" })}><span class="ic">${icon(name, 18)}</span><span class="t">${label}</span>${n === undefined ? null : html`<span class="m">${n}</span>`}${count(waiting)}</a>`;

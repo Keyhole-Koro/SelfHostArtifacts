@@ -30,6 +30,7 @@ function about(i: IssueSummary, who: string): string[] {
   return [
     ...(i.decision_since ? [`waits for ${who === "you" ? "your" : `${who}'s`} decision`] : []),
     ...(i.reviewed_at ? ["reviewed"] : []),
+    ...(i.state === "in_review" ? (i.accepted_at ? ["received, can be merged"] : receivedBy(i)) : []),
     ...(i.priority ? [PRIORITY_NAMES[i.priority]!] : []),
     ...i.labels,
     ...(i.milestone ? [`in ${i.milestone}`] : []),
@@ -41,6 +42,9 @@ function about(i: IssueSummary, who: string): string[] {
     ...i.pulls.map((p) => `PR ${p.state ?? ""} ${p.url}`.replace("  ", " ")),
   ];
 }
+
+/** Who looks at what was made, if that is not the owner. */
+const receivedBy = ({ receiver }: IssueSummary): string[] => (receiver ? [`waits for ${receiver} to receive it`] : []);
 
 export function issueLine(i: IssueSummary, who = "you"): string {
   const more = about(i, who);
@@ -70,6 +74,7 @@ function commentText(c: IssueCommentView, who: string): string {
   const marks = [
     c.asks ? (c.settled ? `asked ${who} to decide; settled` : `asks ${who} to decide`) : "",
     c.answers ? "the decision" : "",
+    c.reports ? "the report" : "",
     c.reply_to ? `a reply to ${c.reply_to}` : "",
     c.edited_at ? "edited" : "",
   ].filter(Boolean);
@@ -117,6 +122,12 @@ export function formatIssue(
     ...(d.reviewed_at
       ? [`Reviewed by ${who} ${localMinute(d.reviewed_at)}: an agent may take it up without being told to`]
       : []),
+    ...(d.accepted_at
+      ? [
+          `Received${d.accepted_by ? ` by ${d.accepted_by}` : ""} ${localMinute(d.accepted_at)}${d.state === "in_review" ? ": its pull requests can be merged as they are now, and it is done with that" : ""}`,
+        ]
+      : []),
+    ...list("Receiver", d.receiver ? [d.receiver] : []),
     ...list("Labels", d.labels.length ? [d.labels.join(", ")] : []),
     ...list("Milestone", d.milestone ? [d.milestone] : []),
     ...list("Branch", d.branch ? [d.branch] : []),

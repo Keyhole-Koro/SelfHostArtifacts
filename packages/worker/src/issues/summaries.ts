@@ -28,7 +28,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   const those = (of: (issue: IssueRow) => string | null) => among([...new Set(issues.flatMap((i) => of(i) ?? []))]);
   const ids = those((issue) => issue.id);
   const now = new Date();
-  const [labels, blockers, pulls, parts, comments, parents, milestones, questions, work] = await allOf(db, [
+  const [labels, blockers, pulls, parts, comments, parents, milestones, people, questions, work] = await allOf(db, [
     sql<Of<{ label: string }>>`select issue_id, label from issue_labels where issue_id in ${ids} order by label`,
     sql<Of<{ key: string }>>`select l.to_id as issue_id, t.key || '-' || i.number as key
       from issue_links l join issues i on i.id = l.from_id join issue_trackers t on t.project = i.project
@@ -47,6 +47,8 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
       where i.id in ${those((issue) => issue.parent)} and i.deleted_at is null`,
     sql<{ id: string; name: string }>`select id, name from issue_milestones
       where id in ${those((issue) => issue.milestone)}`,
+    sql<{ id: string; name: string }>`select id, name from users
+      where id in ${among([...new Set(issues.flatMap((i) => [i.receiver, i.accepted_by].filter((id) => id !== null)))])}`,
     sql<CommentRow>`select c.* from issue_comments c where ${OPEN_QUESTION}
       and c.issue_id in ${those((issue) => issue.decision_at && issue.id)} order by c.created_at, c.n`,
     workOn(
@@ -65,6 +67,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   const commentsOf = new Map(comments.map(({ issue_id, n }) => [issue_id, n]));
   const keys = new Map(parents.map(({ id, key }) => [id, key]));
   const names = new Map(milestones.map(({ id, name }) => [id, name]));
+  const person = new Map(people.map(({ id, name }) => [id, name]));
   const workOf = workBy(work, now);
   return issues.map((issue) => ({
     key: keyOf(issue),
@@ -77,6 +80,9 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
     decision_since: issue.decision_at,
     questions: questionsOf(issue).map(questionView),
     reviewed_at: issue.reviewed_at,
+    receiver: (issue.receiver && person.get(issue.receiver)) ?? null,
+    accepted_at: issue.accepted_at,
+    accepted_by: (issue.accepted_by && person.get(issue.accepted_by)) ?? null,
     milestone: (issue.milestone && names.get(issue.milestone)) ?? null,
     parent: (issue.parent && keys.get(issue.parent)) ?? null,
     branch: issue.branch,

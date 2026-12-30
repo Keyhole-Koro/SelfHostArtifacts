@@ -66,6 +66,8 @@ export function issueCommandOf(words: string[]): {
     if (verb === "show" && option in CHANGES)
       return `\`codesk issue edit ${rest[0] ?? "<key>"} --${option} …\` changes it`;
     if (option === "reviewed") return "only the owner says so, on the page of the issue";
+    if (option === "accepted") return "whoever receives the issue says so, on the site";
+    if (option === "receiver") return "only the owner names one, on the page of the issue";
     if (option === "label") return "--add-label adds one, --labels a,b sets them all";
     if (verb === "comment" && option === "ask")
       return "`codesk issue ask <key> <question…> [--choice <c>]…` asks the owner";

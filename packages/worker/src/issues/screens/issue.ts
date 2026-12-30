@@ -1,41 +1,35 @@
 import { isClosed } from "@codesk/shared";
 import { Hono } from "hono";
-import { mayChangeQuery } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import type { SomeAnswers } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
-import { renderMarkdown } from "../../render/markdown.ts";
 import { onlyLooks } from "../../ui/comment.ts";
 import { projectAddress } from "../../ui/frame.ts";
-import { attributes, type Html, html, type Piece, raw } from "../../ui/html.ts";
+import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { bar, form, more, row, stateSign, time, title, toast } from "../../ui/parts.ts";
 import { addressAfter, justDone } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { answers } from "../asked.ts";
-import { type WholeIssue, wholeIssue } from "../detail.ts";
-import { labelsInUse, type UsedLabel } from "../labels.ts";
-import { type MilestoneName, milestonesToChoose } from "../milestones.ts";
+import { wholeIssue } from "../detail.ts";
 import { stands, whoWrote } from "../pieces.ts";
+import { receivePart } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { reviewPart } from "../review-part.ts";
-import { type Taker, takersQuery } from "../reviewed.ts";
 import { keyOf } from "../rows.ts";
-import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../titles.ts";
-import { type DeckRow, decksQuery } from "../work.ts";
 import { facts, isLinkKind, OPTIONS } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { KEY, theIssue } from "./request.ts";
-import type { Shown } from "./shown.ts";
+import { type Shown, type ShownRows, shownFrom, shownQueries } from "./shown.ts";
 import { talk } from "./talk.ts";
 import { ISSUE_SCRIPT, writer } from "./writer.ts";
 
 export const issueScreen = new Hono<AppEnv>();
 
 issueScreen.get(KEY, signedIn, async (c) => {
-  const { work, viewer } = c.var;
+  const { work } = c.var;
   const issue = await theIssue(c);
   if (!issue) return c.notFound();
   const key = keyOf(issue);
@@ -45,28 +39,9 @@ issueScreen.get(KEY, signedIn, async (c) => {
 
   const { screen } = it;
   const { lang } = screen;
-  const { origins } = work.config;
-  const mayWrite = viewer.sessionKind === "full";
-  const isOwner = viewer.role === "root";
   const editing = c.req.query("edit");
-  const draw = ([may, milestones = [], labels = [], decks = [], takers = [], issues, pages]: SomeAnswers<Rows>) => {
-    const titles = titlesFrom(issues, pages);
-    const shown: Shown = {
-      ...whole,
-      screen,
-      row: issue,
-      key,
-      titles,
-      render: (markdown, boxes = false) => raw(renderMarkdown(markdown, { origins, ...titles, boxes })),
-      milestones: milestones.map(({ name }) => name),
-      labels: labels.map(({ label }) => label),
-      decks,
-      takers,
-      isOwner,
-      mayWrite,
-      mayChange: mayWrite && !!may?.[0]?.may,
-      editing,
-    };
+  const draw = (answers: SomeAnswers<ShownRows>) => {
+    const shown = shownFrom(answers, { screen, row: issue, whole, editing });
     const isEditing = editing === "1" && shown.mayChange;
     const others = shown.mayChange && html`<datalist id="${OPTIONS}"></datalist>`;
     return {
@@ -78,33 +53,17 @@ issueScreen.get(KEY, signedIn, async (c) => {
     };
   };
   return c.html(
-    await inside<Rows>(it, {
+    await inside<ShownRows>(it, {
       at: "issues",
       place: editing === "1" ? "edit" : undefined,
       title: `${key} ${issue.title}`,
       trail: [{ label: KIND_WORDS[lang].issues, href: `${projectAddress(issue.project)}/issues` }, { label: key }],
-      queries: [
-        mayChangeQuery(work.actor, issue.project),
-        milestonesToChoose(issue.project, issue.milestone),
-        labelsInUse(issue.project),
-        decksQuery(work),
-        takersQuery(work, issue.project),
-        ...titleQueries(work, textsOf(whole), origins),
-      ],
+      queries: shownQueries(work, issue, whole),
       draw,
       scripts: [ISSUE_SCRIPT],
     }),
   );
 });
-
-type Rows = [may: { may: number }, MilestoneName, UsedLabel, DeckRow, Taker, NamedIssue, NamedPage];
-
-/** All that can name another issue or a page. */
-const textsOf = ({ issue, comments, history }: WholeIssue): string[] => [
-  issue.body,
-  ...comments.map(({ body }) => body),
-  ...history.map(({ detail }) => detail ?? ""),
-];
 
 /** The next issue of the same project begins here too, with the key that begins one on the lists. */
 const newButton = ({ screen: { lang }, row: { project } }: Shown): Html => {
@@ -145,7 +104,7 @@ function centre(shown: Shown, below: Piece): Piece {
     `/issues/new?${new URLSearchParams({ project: issue.project, parent: key })}`;
   const all = parts(shown, add);
   const said = talk(shown);
-  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${says}${reviewPart({ ...issue, ...shown.issue, takers: shown.takers }, screen)}${
+  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${receivePart({ ...issue, key, receiver_name: shown.issue.receiver }, screen, { first: !asks })}${says}${reviewPart({ ...issue, ...shown.issue, takers: shown.takers }, screen)}${
     !all && add && html`<a class="more" href="${add}">${icon("plus", 16)}${t.addPart}</a>`
   }</section>${all}${below}${said && html`<section class="block" data-block="talk"><h2>${t.talk}</h2>${said}</section>`}${say(shown, !editing)}`;
 }

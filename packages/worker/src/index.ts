@@ -17,6 +17,7 @@ import { frontScreens } from "./fronts/screens.ts";
 import { homeScreens } from "./home/screens.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
+import { receiveScreen } from "./issues/screens/receive.ts";
 import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.ts";
@@ -117,6 +118,7 @@ app.route("/invite", invites);
 app.route("/secret", secretScreen);
 app.route("/projects", projectPages);
 app.route("/issues", issuePages);
+app.route("/", receiveScreen);
 for (const screens of [
   newPageScreens,
   pageScreen,
