@@ -1756,8 +1756,8 @@ UI は日本語と英語。ブラウザの言語で決まる。README と skills
 他の人が自分の Cloudflare に立てるときは:
 
 ```bash
-git clone https://github.com/Keyhole-Koro/SelfHostArtifacts.git
-cd SelfHostArtifacts && pnpm install
+git clone https://github.com/Keyhole-Koro/codesk.git
+cd codesk && pnpm install
 cd packages/worker && npx wrangler login && pnpm run deploy
 ```
 
@@ -1793,6 +1793,7 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/codesk`）。sk
 
 - 名前（1.0 から。2026-12-30 に決めた）: CoDesk。co（一緒に）と desk（机）で、人とエージェントが一緒に使う机のこと。機能ではなく関係を言うので、役割が増えても外れない。npm パッケージ `@keyhole-koro/codesk`、コマンド `codesk`、MCP サーバー `codesk`、skill `codesk-design`・`codesk-publish`
   - 12-27 から 12-30 までの main では Rolltop だった。サイトだけがその名前で動き、npm には出していないので、コマンドはその名前を読まない
+  - GitHub のリポジトリも 2026-12-30 に `SelfHostArtifacts` から `codesk` に改名した。前の URL は GitHub が転送する
   - 0.10 までは SelfHostArtifacts、`@keyhole-koro/artifacts`、`artifact` だった。使っている人が一度に全部を変えなくてよいように、前の名前も読む: コマンド `artifact`、環境変数 `ARTIFACT_*`、`artifact-set.json`。`~/.config/artifact` がある端末は、そこを使い続ける
   - 外と約束した名前と、データの名前は変えない: API のパス（`/api/v1/artifacts`）、ページの中の `!artifact/`、署名のヘッダー、Cookie、暗号に混ぜる文字列（`artifact-secret v1` など。変えると、前に暗号化したものが開かない）、D1 の表、Cloudflare の Worker・D1・R2・Vectorize の名前（変えると、次のデプロイで空のサイトがもう 1 つできる）
 - ライセンス: MIT（Keyhole-Koro）

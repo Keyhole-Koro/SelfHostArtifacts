@@ -1,6 +1,6 @@
 # CoDesk
 
-The command for [CoDesk](https://github.com/Keyhole-Koro/SelfHostArtifacts), a place of your own for what you and your
+The command for [CoDesk](https://github.com/Keyhole-Koro/codesk), a place of your own for what you and your
 coding agents make together: private pages, issues and secrets, on your Cloudflare account. It also is the MCP server for
 Claude Code, Codex CLI and Gemini CLI.
 
@@ -19,8 +19,8 @@ codesk vault push harbor-prod   # bring new values to where they belong
 codesk help                     # all commands
 ```
 
-You need a site first: [how to deploy one](https://github.com/Keyhole-Koro/SelfHostArtifacts/blob/main/docs/deploy.md).
-More on [the command and the tools](https://github.com/Keyhole-Koro/SelfHostArtifacts/blob/main/docs/command.md).
+You need a site first: [how to deploy one](https://github.com/Keyhole-Koro/codesk/blob/main/docs/deploy.md).
+More on [the command and the tools](https://github.com/Keyhole-Koro/codesk/blob/main/docs/command.md).
 
 This was `@keyhole-koro/artifacts` up to 0.10. Take that away first (`npm rm -g @keyhole-koro/artifacts`), then run
 `codesk setup --skip-login`: the pairing stays, and so does the command `artifact`.

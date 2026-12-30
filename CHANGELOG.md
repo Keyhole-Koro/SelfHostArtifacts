@@ -357,4 +357,4 @@ Pages load their own files in Safari 27 again. Many corrections to merging, publ
 
 Issues, with pull requests from GitHub and an import from Linear.
 
-Older versions: see the [tags](https://github.com/Keyhole-Koro/SelfHostArtifacts/tags).
+Older versions: see the [tags](https://github.com/Keyhole-Koro/codesk/tags).

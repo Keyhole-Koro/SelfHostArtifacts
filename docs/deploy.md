@@ -3,8 +3,8 @@
 You need a Cloudflare account that has the domain, Node 22.20 or newer, and pnpm.
 
 ```bash
-git clone https://github.com/Keyhole-Koro/SelfHostArtifacts.git
-cd SelfHostArtifacts && pnpm install
+git clone https://github.com/Keyhole-Koro/codesk.git
+cd codesk && pnpm install
 cd packages/worker
 npx wrangler login
 pnpm run deploy
