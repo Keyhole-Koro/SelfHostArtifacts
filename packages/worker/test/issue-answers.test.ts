@@ -80,6 +80,10 @@ describe("a question", () => {
     expect(await drawn(await issue("Harbor", "Link", { decision: link })), "addresses take no room").not.toContain(
       "Read on",
     );
+    const code = (language: string) => `Like this?\n\n\`\`\`${language}\n${lines(9)}\n\`\`\`\n`;
+    expect(await drawn(await issue("Harbor", "Code", { decision: code("ts") }))).toContain("Read on");
+    const diagram = await issue("Harbor", "Diagram", { decision: code("mermaid") });
+    expect(await drawn(diagram), "a diagram is seen as a whole").not.toContain("Read on");
   });
 
   it("reads like any comment while its issue is closed, since nobody asks it then", async () => {

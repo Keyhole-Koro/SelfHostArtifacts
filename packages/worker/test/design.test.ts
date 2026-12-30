@@ -60,7 +60,7 @@ async function withEditor(project: string) {
 describe("design instructions", () => {
   it("are the labeled Markdown pages without a project, then those of the page's project", async () => {
     const device = await createDevice();
-    expect(await design(device, "Deck")).toEqual({ pages: [], left_out: [] });
+    expect(await design(device, "Deck")).toMatchObject({ pages: [], left_out: [] });
     const deck = await publish(
       device,
       { "index.md": "# Deck\n\nDense, no figures." },

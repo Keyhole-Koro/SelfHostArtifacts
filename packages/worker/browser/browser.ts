@@ -77,7 +77,8 @@ export async function open(path: string, who?: Person, screen: BrowserContextOpt
     if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
   });
   window.on("weberror", (error) => errors.push(String(error.error())));
-  await window.route((url) => url.origin !== ORIGIN, answerLikeCdn);
+  // What a page has made itself (blob:) is there. WebKit asks for that, too.
+  await window.route(({ origin, protocol }) => origin !== ORIGIN && protocol !== "blob:", answerLikeCdn);
   if (who) await signIn(window, who);
   const page = await window.newPage();
   await page.goto(path);

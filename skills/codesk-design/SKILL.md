@@ -47,7 +47,13 @@ extra:
 | Requests passing between 3 or more systems or people | Sequence diagram | `references/diagrams.md` |
 | Something that changes state (an order, a contract, a ticket) | State diagram | `references/diagrams.md` |
 | Parts and how they connect (architecture, data flow, who owns what) | Block diagram | `references/diagrams.md` |
+| A screen that is to be built | Draft of the screen | `references/diagrams.md`, "Sketches" |
+| A screen as it is, what is wrong on it, before and after | Screenshot with marks | `references/diagrams.md`, "Screenshots, with marks on them" |
+| What none of these has, and will be needed again | A kind of its own | `references/diagrams.md`, "A kind that is missing" |
 | Numbers over time or across categories | Chart | `references/charts.md` |
+
+In a Markdown page, an issue or a comment each of these is a block of code: see "In Markdown" in both
+files.
 
 Each figure sits next to the prose it explains and has a caption that says what it shows. The
 prose still makes the point; the figure lets the reader check it at a glance.

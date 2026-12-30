@@ -47,16 +47,23 @@ export async function uploadPictures(project: string, files: string[]): Promise<
   return kept;
 }
 
-/** Puts pictures where a text shows them: ![what it shows](shot.png), by name or path. One that it does not show goes to the end. */
+/**
+ * Puts pictures where a text shows them, by name or path: ![what it shows](shot.png), or href="shot.png" in a drawing. One
+ * that it does not show goes to the end.
+ */
 export function withPictures(text: string, pictures: Picture[]): string {
   let out = text;
   for (const { file, path } of pictures) {
     const local = resolve(file);
     const name = basename(local);
-    const written = [file, local, name]
-      .flatMap((as) => [`](${as})`, `](<${as}>)`, `](${encodeURI(as)})`])
-      .filter((link) => out.includes(link));
-    for (const link of written) out = out.replaceAll(link, `](${path})`);
+    const links = [file, local, name].flatMap((as) => [
+      [`](${as})`, `](${path})`],
+      [`](<${as}>)`, `](${path})`],
+      [`](${encodeURI(as)})`, `](${path})`],
+      [`href="${as}"`, `href="${path}"`],
+    ]);
+    const written = links.filter(([link]) => out.includes(link!));
+    for (const [link, kept] of written) out = out.replaceAll(link!, kept!);
     if (!written.length) out = `${out.trimEnd()}${out.trim() ? "\n\n" : ""}![${name.replace(/[[\]\\]/g, "")}](${path})`;
   }
   return out;

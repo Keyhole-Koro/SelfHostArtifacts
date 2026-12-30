@@ -5,7 +5,8 @@ import { Refusal } from "../core/refusal.ts";
 import { formFields } from "../core/request.ts";
 import { githubSection, issueSettings, issuesSection } from "../issues/screens/settings.ts";
 import { ISSUE_SETTINGS_REFUSED, ISSUE_SETTINGS_WORDS } from "../issues/screens/settings-words.ts";
-import { type DesignPage, designPages } from "../pages/design.ts";
+import { designPages } from "../pages/design.ts";
+import type { OwnersPage } from "../pages/owners.ts";
 import { designPagesOf, writeDesign } from "../pages/screens/design.ts";
 import { backTo, settings } from "../settings/frame.ts";
 import { card, item, items, longText, radios, select } from "../ui/forms.ts";
@@ -153,7 +154,7 @@ projectPages.post("/:name/members/remove", onlyOwner, fromForm, async (c) => {
 
 // --- How its pages look ---
 
-function designSection(screen: Screen, name: string, pages: readonly DesignPage[]): Html {
+function designSection(screen: Screen, name: string, pages: readonly OwnersPage[]): Html {
   const t = PROJECT_WORDS[screen.lang];
   const has = pages.some(({ project }) => project === name);
   return html`<section id="design"><h3>${t.design}</h3><p>${title(t.designCounts)}</p>${designPagesOf(screen, pages)}${writeDesign(screen, has ? [] : [name])}</section>`;

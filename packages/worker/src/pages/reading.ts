@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@codesk/shared";
+import { DESIGN_LABEL, DIAGRAM_LABEL, OWNERS_LABELS } from "@codesk/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
 import { all, allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
@@ -14,8 +14,10 @@ import {
   type Thread,
   threadsOf,
 } from "./comments.ts";
-import { type DesignPage, designPages } from "./design.ts";
+import { designPages } from "./design.ts";
+import { type KindsPage, kindsPages } from "./diagram-kinds.ts";
 import { HOME_LABEL, homeQuery, labelsQuery } from "./lists.ts";
+import type { OwnersPage } from "./owners.ts";
 import { noSuchPage, noSuchVersion } from "./pages.ts";
 import { editingQuery } from "./presence.ts";
 import { type LinkedPage, linkedFromQuery, linksToQuery } from "./search.ts";
@@ -114,7 +116,9 @@ export interface PageDetails {
   /** The pages of its project. */
   tree: TreeRow[];
   /** For the owner, when the page has instructions for agents: whether these get them. */
-  design: DesignPage | undefined;
+  design: OwnersPage | undefined;
+  /** For the owner, when the page brings kinds of diagram: which, or why it does not. */
+  kinds: KindsPage | undefined;
   /**
    * For the owner: how many of the pages that it links to stay closed to whoever reads it by its public link. Those that
    * were published together with it are none of them: the link opens their files too.
@@ -132,7 +136,8 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
   const targets = [pageTarget(id), ...(project === null ? [] : [projectTarget(project)])];
   const forWhoChanges = <Row>(query: Sql<Row>): Sql<Row> => (may.change ? query : NOTHING);
   const secret = work.env.CONTENT_TOKEN_SECRET;
-  const [answers, design, key] = await Promise.all([
+  const isOwners = (label: string) => isOwner(actor) && labels.includes(label);
+  const [answers, design, kinds, key] = await Promise.all([
     allOf(db, [
       issuesOfPageQuery(work, id),
       linkedFromQuery(work, id),
@@ -148,12 +153,13 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
             where l.from_id = ${id} and a.deleted_at is null and (a.set_id is null or a.set_id is not ${page.set_id})`
         : NOTHING,
     ]),
-    isOwner(actor) && labels.includes(DESIGN_LABEL) ? designPages(db, { project }) : [],
+    isOwners(DESIGN_LABEL) ? designPages(db, { project }) : [],
+    isOwners(DIAGRAM_LABEL) ? kindsPages(db) : [],
     may.own && shareActive(page) ? shareKey(secret, id, page.share_nonce) : undefined,
   ]);
   const [issues, linkedFrom, linksTo, watched, letIn, people, inUse, tree, [space], [closed]] = answers;
   const watches = new Set(watched.map(({ target }) => target));
-  const taken = [...labels, HOME_LABEL, DESIGN_LABEL];
+  const taken = [...labels, HOME_LABEL, ...OWNERS_LABELS];
   return {
     issues,
     linkedFrom,
@@ -164,6 +170,7 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
     labels: inUse.map(({ label }) => label).filter((label) => !taken.includes(label)),
     tree,
     design: design.find((page) => page.id === id),
+    kinds: kinds.find((page) => page.id === id),
     closedToLink: closed?.n ?? 0,
     link: key && work.config.origin + sharePath(id, key),
     isKept: space?.access === "members" || path.some(({ restriction }) => restriction === "view"),
