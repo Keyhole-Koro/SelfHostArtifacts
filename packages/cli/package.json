@@ -12,13 +12,13 @@
     "secrets",
     "self-hosted"
   ],
-  "homepage": "https://github.com/Keyhole-Koro/SelfHostArtifacts#readme",
-  "bugs": "https://github.com/Keyhole-Koro/SelfHostArtifacts/issues",
+  "homepage": "https://github.com/Keyhole-Koro/codesk#readme",
+  "bugs": "https://github.com/Keyhole-Koro/codesk/issues",
   "license": "MIT",
   "author": "Keyhole-Koro",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Keyhole-Koro/SelfHostArtifacts.git",
+    "url": "git+https://github.com/Keyhole-Koro/codesk.git",
     "directory": "packages/cli"
   },
   "type": "module",
