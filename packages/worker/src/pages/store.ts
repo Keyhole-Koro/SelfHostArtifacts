@@ -1,4 +1,4 @@
-import type { Manifest, Source, VersionFile } from "@rolltop/shared";
+import type { Manifest, Source, VersionFile } from "@codesk/shared";
 import { takeOver } from "../access/restrictions.ts";
 import { all, allOf, among, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";

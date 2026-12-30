@@ -1,6 +1,6 @@
 /** A project that is there to be read: its pages in their order, how far somebody has come, and where they go on. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { signedFetch } from "./support/helpers.ts";
 import {
   agent,

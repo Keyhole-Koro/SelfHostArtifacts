@@ -12,7 +12,7 @@ export default async function help(open, version) {
   const { out } = await at.run("help");
   for (const command of commandsIn(out)) {
     version.notes.there.add(command);
-    await at.run(`${command.replace("rolltop ", "")} --help`);
+    await at.run(`${command.replace("codesk ", "")} --help`);
   }
   await site.noteTables("at the end");
 }

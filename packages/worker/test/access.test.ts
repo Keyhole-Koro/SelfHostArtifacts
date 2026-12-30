@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { changeableBy, visibleTo } from "../src/access/access.ts";
 import { first, sql } from "../src/core/sql.ts";
 import type { Actor } from "../src/core/work.ts";

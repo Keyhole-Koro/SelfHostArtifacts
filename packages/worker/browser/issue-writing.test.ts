@@ -1,5 +1,5 @@
 /** Writing in an issue: what is kept until it is sent, a look beforehand, pictures, and two people at the same text. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { answered, comeBack, expect, hold, mayLog, open, signIn } from "./browser.ts";
 import { centre, follow, press, right, said } from "./project.ts";

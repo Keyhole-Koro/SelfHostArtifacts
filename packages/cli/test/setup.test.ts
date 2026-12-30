@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@codesk/testing";
 import { runCommand } from "../src/commands.ts";
 import { type Answer, type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("rolltop login", () => {
+describe("codesk login", () => {
   it("waits on when the site cannot be asked for a moment", async () => {
     stumbles = 1;
     const r = await f.run(["login"]);
@@ -63,7 +63,7 @@ describe("rolltop login", () => {
   });
 });
 
-describe("rolltop setup on a computer that is paired already", () => {
+describe("codesk setup on a computer that is paired already", () => {
   it("keeps the pairing while the site accepts its key, and does the rest", async () => {
     const before = files();
     for (const args of [[], ["--host", `${f.origin}/`], ["--name", "desk"]]) {
@@ -71,12 +71,12 @@ describe("rolltop setup on a computer that is paired already", () => {
       expect(r).toMatchObject({ code: 0, stderr: "" });
       expect(r.stdout).toContain(`✓ already paired with ${f.origin} as "laptop"\n`);
       expect(r.stdout.includes("It keeps that name.")).toBe(args[0] === "--name");
-      expect(r.stdout).toContain('✓ claude: MCP server "rolltop" registered');
+      expect(r.stdout).toContain('✓ claude: MCP server "codesk" registered');
     }
     expect(files()).toEqual(before);
     expect(pairings()).toEqual([]);
     expect(registered().match(/^mcp add /gm)).toHaveLength(3);
-    expect(existsSync(join(f.work, ".claude", "skills", "rolltop-publish", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(f.work, ".claude", "skills", "codesk-publish", "SKILL.md"))).toBe(true);
   });
 
   it("changes nothing when the site cannot say whether the key works", async () => {
@@ -97,7 +97,7 @@ describe("rolltop setup on a computer that is paired already", () => {
   });
 
   it("pairs again when the site does not know the key any more, when the key is damaged, or for another site", async () => {
-    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `rolltop login` again.");
+    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `codesk login` again.");
     expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(JSON.parse(files()[0]!)).toMatchObject({ device_id: "dev2" });
     const other = f.origin.replace("http://127.0.0.1", "localhost");
@@ -124,7 +124,7 @@ describe("telling the agents of the MCP server", () => {
     expect(r).toMatchObject({ code: 1, stderr: "" });
     expect(r.stdout).toMatch(/✗ codex: could not register the MCP server\n {2}Could not run codex: .*ENOENT/);
     expect(r.stdout).toContain("✗ gemini: could not register the MCP server\n  The settings cannot be written.\n");
-    expect(r.stdout).toContain('✓ claude: MCP server "rolltop" registered');
+    expect(r.stdout).toContain('✓ claude: MCP server "codesk" registered');
     // Whether codex has it still is not known. Gemini CLI said that it does not.
     expect(await f.run(["uninstall", "--agent", "gemini"], { env })).toMatchObject({ code: 0 });
     const left = await f.run(["uninstall"], { env });
@@ -142,8 +142,8 @@ describe("telling the agents of the MCP server", () => {
           remove) rm "$HOME/registered-$5" || exit 1;;
         esac`,
       );
-    const isThere = () => existsSync(join(f.work, "registered-rolltop"));
-    writeFileSync(join(f.work, "registered-rolltop"), "");
+    const isThere = () => existsSync(join(f.work, "registered-codesk"));
+    writeFileSync(join(f.work, "registered-codesk"), "");
     claude('[ -e "$HOME/registered-$5" ] && { echo "It exists already"; exit 1; }; touch "$HOME/registered-$5"');
     expect(await setup("--agent", "claude")).toMatchObject({ code: 0 });
     expect(registered(), "and the one of the old name goes").toBe("add\nremove\nadd\nremove\n");
@@ -159,37 +159,67 @@ describe("telling the agents of the MCP server", () => {
   it("says that permissions go by the name, when the older one had another", async () => {
     program(
       "bin/claude",
-      `case "$2 $5" in "remove artifact") rm "$HOME/old" 2>/dev/null || exit 1;; "remove rolltop") exit 1;; esac`,
+      `case "$2 $5" in "remove artifact") rm "$HOME/old" 2>/dev/null || exit 1;; "remove codesk") exit 1;; esac`,
     );
     writeFileSync(join(f.work, "old"), "");
     const says = async () => (await f.run(["setup", "--skip-login", "--agent", "claude"], { env })).stdout;
     expect(await says()).toContain(
-      '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__rolltop__…\n',
+      '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__codesk__…\n',
     );
     expect(await says()).not.toContain("allowed");
+  });
+
+  it("has the agents start this command, also where another program is called codesk", async () => {
+    const script = process.argv[1]!;
+    const { PATH: path, HOME: home } = process.env;
+    program("lib/cli.js", "");
+    program("bin/codesk", "");
+    symlinkSync(join(f.work, "lib/cli.js"), join(f.work, "bin/artifact"));
+    useProfile(f);
+    const log = mock.method(console, "log", () => undefined);
+    const starts = async () => {
+      await runCommand(["setup", "--agent", "claude", "--skip-login"]);
+      return /-- (.*)/.exec(
+        registered()
+          .split("\n")
+          .findLast((line) => line.startsWith("mcp add")) ?? "",
+      )?.[1];
+    };
+    try {
+      process.argv[1] = join(f.work, "bin/artifact");
+      Object.assign(process.env, { PATH: env["PATH"], HOME: f.work });
+      expect(await starts(), "that is not ours").toBe("artifact mcp");
+      rmSync(join(f.work, "bin/codesk"));
+      symlinkSync(join(f.work, "lib/cli.js"), join(f.work, "bin/codesk"));
+      expect(await starts()).toBe("codesk mcp");
+    } finally {
+      log.mock.restore();
+      process.argv[1] = script;
+      Object.assign(process.env, { PATH: path, HOME: home });
+    }
   });
 
   it("asks to install the command when npx runs it, before anything else happens", async () => {
     const script = process.argv[1]!;
     const { PATH: path, HOME: home } = process.env;
     const fetched = "npm/_npx/1f/node_modules";
-    program(`${fetched}/.bin/rolltop`, "");
-    program(`${fetched}/@keyhole-koro/rolltop/dist/cli.js`, "");
+    program(`${fetched}/.bin/codesk`, "");
+    program(`${fetched}/@keyhole-koro/codesk/dist/cli.js`, "");
     useProfile(f);
     const log = mock.method(console, "log", () => undefined);
     try {
-      process.argv[1] = join(f.work, fetched, "@keyhole-koro/rolltop/dist/cli.js");
+      process.argv[1] = join(f.work, fetched, "@keyhole-koro/codesk/dist/cli.js");
       process.env["PATH"] = `${join(f.work, fetched, ".bin")}:${env["PATH"]!}`;
       process.env["HOME"] = f.work;
       await expect(runCommand(["setup", "--agent", "claude"])).rejects.toThrow(
-        "run `npm i -g @keyhole-koro/rolltop`, then `rolltop setup` again.",
+        "run `npm i -g @keyhole-koro/codesk`, then `codesk setup` again.",
       );
       expect(f.requests).toEqual([]);
       expect(registered()).toBe("");
       // One that is installed as well is there to stay.
-      program("bin/rolltop", "");
+      program("bin/codesk", "");
       await runCommand(["setup", "--agent", "claude", "--skip-login"]);
-      expect(registered()).toBe("mcp add --scope user rolltop -- rolltop mcp\nmcp remove --scope user artifact\n");
+      expect(registered()).toBe("mcp add --scope user codesk -- codesk mcp\nmcp remove --scope user artifact\n");
     } finally {
       log.mock.restore();
       process.argv[1] = script;

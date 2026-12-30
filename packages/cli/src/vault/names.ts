@@ -1,4 +1,4 @@
-import { VAULT_NAME } from "@rolltop/shared";
+import { VAULT_NAME } from "@codesk/shared";
 import { CommandError } from "../error.ts";
 
 /** The names of collections and secrets, and where the site has what is called so. */

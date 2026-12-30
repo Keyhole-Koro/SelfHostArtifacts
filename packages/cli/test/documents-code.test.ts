@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "@rolltop/testing";
+import { expect, it } from "@codesk/testing";
 
 const ROOT = join(import.meta.dirname, "../../..");
 

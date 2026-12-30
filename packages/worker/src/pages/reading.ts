@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@rolltop/shared";
+import { DESIGN_LABEL } from "@codesk/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
 import { all, allOf, NOTHING, type Sql, sql } from "../core/sql.ts";

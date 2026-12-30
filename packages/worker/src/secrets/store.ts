@@ -1,4 +1,4 @@
-import type { SecretMode } from "@rolltop/shared";
+import type { SecretMode } from "@codesk/shared";
 import { daysBefore } from "../core/days.ts";
 import { all, first, run, type Sql, sql } from "../core/sql.ts";
 

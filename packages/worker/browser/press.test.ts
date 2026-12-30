@@ -2,7 +2,7 @@
  * A press is answered at once, at the thing pressed, and does what was pressed: it looks taken until its screen is there,
  * a second press neither begins it anew nor does it twice, and nothing comes under a pointer or a finger that rests.
  */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, expect, hold, inside, mayLog, open, PHONE } from "./browser.ts";
 import { openBeside, strip } from "./page.ts";

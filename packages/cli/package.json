@@ -1,5 +1,5 @@
 {
-  "name": "@keyhole-koro/rolltop",
+  "name": "@keyhole-koro/codesk",
   "version": "1.0.0",
   "description": "A place on your own Cloudflare account for what you and your coding agents make: private pages, issues and secrets",
   "keywords": [
@@ -24,7 +24,7 @@
   "type": "module",
   "bin": {
     "artifact": "dist/cli.js",
-    "rolltop": "dist/cli.js"
+    "codesk": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -44,8 +44,8 @@
     "@napi-rs/keyring": "2.1.2"
   },
   "devDependencies": {
-    "@rolltop/shared": "workspace:*",
-    "@rolltop/testing": "workspace:*",
+    "@codesk/shared": "workspace:*",
+    "@codesk/testing": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "22.20.5",
     "esbuild": "0.28.1",

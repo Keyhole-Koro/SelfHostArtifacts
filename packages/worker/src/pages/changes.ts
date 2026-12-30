@@ -1,4 +1,4 @@
-import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@rolltop/shared";
+import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@codesk/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
 import { type AuditAction, type AuditMetadata, audit, lastNoted } from "../core/audit.ts";
@@ -119,7 +119,7 @@ export async function relabel(work: Work, page: PageRecord, change: LabelRequest
 
 /**
  * Records the text and links of a page's current version, as the command read them from its files: for pages published
- * before versions kept their text (rolltop reindex).
+ * before versions kept their text (codesk reindex).
  */
 export async function recordText(
   work: Work,

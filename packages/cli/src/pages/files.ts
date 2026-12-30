@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentTypeFor, invalidPathReason, MAX_FILE_BYTES } from "@rolltop/shared";
+import { contentTypeFor, invalidPathReason, MAX_FILE_BYTES } from "@codesk/shared";
 import { sha256Hex } from "../bytes.ts";
 import { CommandError } from "../error.ts";
 

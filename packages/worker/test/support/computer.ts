@@ -31,7 +31,7 @@ export async function computer(name: string, userId: string | null = null): Prom
     .bind(id, name, publicKey.export({ format: "jwk" }).x!, new Date().toISOString(), userId)
     .run();
   const home = mkdtempSync(join(tmpdir(), "scratch-"));
-  const profile = join(home, "config", "rolltop", "default");
+  const profile = join(home, "config", "codesk", "default");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   writeFileSync(join(profile, "key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
   writeFileSync(
@@ -61,8 +61,8 @@ export async function computer(name: string, userId: string | null = null): Prom
             TMPDIR: tmpdir(),
             HOME: home,
             XDG_CONFIG_HOME: join(home, "config"),
-            ROLLTOP_KEYRING: "file",
-            ROLLTOP_BROWSER: "none",
+            CODESK_KEYRING: "file",
+            CODESK_BROWSER: "none",
             NODE_NO_WARNINGS: "1",
             ...more,
           },

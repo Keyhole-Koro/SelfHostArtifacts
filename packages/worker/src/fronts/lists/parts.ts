@@ -1,4 +1,4 @@
-import type { FrontKind } from "@rolltop/shared";
+import type { FrontKind } from "@codesk/shared";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { findField } from "../../ui/parts.ts";

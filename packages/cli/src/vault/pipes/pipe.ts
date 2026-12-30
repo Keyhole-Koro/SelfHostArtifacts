@@ -1,6 +1,6 @@
 /**
  * A command that stores what it reads from its standard input as a secret where it is needed. A value may be piped into
- * these and nothing else (`rolltop vault use --run`, MCP `vault_use`).
+ * these and nothing else (`codesk vault use --run`, MCP `vault_use`).
  *
  * An agent chooses the command, so all that it may say is written down here: the subcommand, each positional and each
  * flag. Nothing here may print the value or a credential (`gh auth token`, `gcloud secrets versions access`,

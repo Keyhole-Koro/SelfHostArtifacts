@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { OLD_SET_FILE, SET_FILE, setFileSchema } from "@rolltop/shared";
+import { OLD_SET_FILE, SET_FILE, setFileSchema } from "@codesk/shared";
 import { CommandError } from "../error.ts";
 
 /** What the set file in this folder says of its pages. */

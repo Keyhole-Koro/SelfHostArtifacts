@@ -12,7 +12,7 @@ import { type ValueSource, valueAsText, withoutNewline } from "./value.ts";
 
 export const show = command({
   name: "vault show",
-  help: "  rolltop vault show <collection> <name>               Versions of a secret",
+  help: "  codesk vault show <collection> <name>                Versions of a secret",
   words: [2, 2],
   usage: "vault show <collection> <name>",
   run: ({ words: [collection, name] }) => vaultSecret(collection, name),
@@ -57,7 +57,7 @@ const formatStored = (r: PutResult) =>
 export const put = {
   command: command({
     name: "vault put",
-    help: `  rolltop vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin)
+    help: `  codesk vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin)
       [--description <d>] [--used-by <what reads it>]  Encrypt a value here and store it as a new version`,
     words: [2, 2],
     usage:
@@ -112,7 +112,7 @@ export const put = {
 function sinkFrom(o: { out?: string; run?: boolean; reveal?: boolean }, words: string[]): ValueSink {
   onlyOne(o, ["out", "run", "reveal"]);
   if (words.length && !o.run)
-    throw badArgs("Only --run takes a command: rolltop vault use <collection> <name> --run -- <command…>");
+    throw badArgs("Only --run takes a command: codesk vault use <collection> <name> --run -- <command…>");
   if (o.out) return { file: o.out };
   if (o.run) return { command: words };
   if (o.reveal) return { reveal: true };
@@ -124,7 +124,7 @@ function sinkFrom(o: { out?: string; run?: boolean; reveal?: boolean }, words: s
 export const use = {
   command: command({
     name: "vault use",
-    help: `  rolltop vault use <collection> <name> (--out <file> | --run -- <command> | --reveal) [--version n]
+    help: `  codesk vault use <collection> <name> (--out <file> | --run -- <command> | --reveal) [--version n]
                                     Open a value and write it to a 0600 file, pipe it into a command that stores it
                                     (gcloud secrets versions add, gh secret set, wrangler secret put or
                                     circleci context store-secret; no other), or print it`,
@@ -157,7 +157,7 @@ export const use = {
       "\nThe command runs without a shell, outside your project in an empty directory, with the tool's own login on this computer. " +
       "You get the exit status and the tool's short message, never the value: output that contains it is withheld. " +
       "Writing a value to a file is not available to you (a file is a plaintext copy you could read); if a tool really needs a file, " +
-      "ask the user to run `rolltop vault use <collection> <name> --out <path>` in a terminal. For a value that must reach the same " +
+      "ask the user to run `codesk vault use <collection> <name> --out <path>` in a terminal. For a value that must reach the same " +
       "place again, prefer vault_target and vault_push. The read is recorded in the audit log.",
     input: (z) => ({
       collection: z.string(),
@@ -183,7 +183,7 @@ export const use = {
       if ("file_path" in into)
         throw new CommandError(
           "vault_use does not write files for agents: a file is a plaintext copy that you, or anything you run, could read. Pipe the value " +
-            `into one of the allowed commands instead, or, if a file is really needed, ask the user to run \`rolltop vault use ${shellQuote(collection)} ${shellQuote(name)} --out ${shellQuote(into.file_path)}\` in a terminal.`,
+            `into one of the allowed commands instead, or, if a file is really needed, ask the user to run \`codesk vault use ${shellQuote(collection)} ${shellQuote(name)} --out ${shellQuote(into.file_path)}\` in a terminal.`,
           "file_refused",
         );
       const r = await vaultUse(collection, name, { command: into.command }, version);
@@ -196,7 +196,7 @@ export const use = {
 
 export const ledger = command({
   name: "vault ledger",
-  help: "  rolltop vault ledger <collection> <name> [--description <d>] [--used-by <w>]",
+  help: "  codesk vault ledger <collection> <name> [--description <d>] [--used-by <w>]",
   words: [2, 2],
   usage: "vault ledger <collection> <name> [--description <d>] [--used-by <w>]",
   options: { description: orEmpty(value), "used-by": orEmpty(value) },
@@ -208,7 +208,7 @@ export const ledger = command({
 export const destroy = operation({
   name: "vault destroy",
   command: {
-    help: `  rolltop vault destroy <collection> <name> [--version n]
+    help: `  codesk vault destroy <collection> <name> [--version n]
                                     Destroy one version's value, or the whole secret`,
     words: [2, 2],
     usage: "vault destroy <collection> <name> [--version n]",

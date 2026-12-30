@@ -1,4 +1,4 @@
-import { type SetPublishResponse, setRequestSchema } from "@rolltop/shared";
+import { type SetPublishResponse, setRequestSchema } from "@codesk/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { jsonBody } from "../../core/request.ts";

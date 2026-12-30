@@ -3,7 +3,7 @@
  * LOOK_AT=<folder> there is a picture of each in light and in dark, as in every-screen.test.ts.
  */
 import { resolve } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@rolltop/testing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@codesk/testing";
 import type { BrowserContext, BrowserContextOptions, Page } from "playwright";
 import { expect as playwrightExpect } from "playwright/test";
 import { env } from "../test/support/runtime.ts";

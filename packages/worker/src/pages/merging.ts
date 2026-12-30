@@ -2,7 +2,7 @@
  * What somebody writes in the browser, and what somebody else has saved meanwhile (editing.ts): both are put together line by
  * line. Where they have changed the same lines, whoever comes second says what stays.
  */
-import type { VersionFile } from "@rolltop/shared";
+import type { VersionFile } from "@codesk/shared";
 import { type Merged, merge3, type Part } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";

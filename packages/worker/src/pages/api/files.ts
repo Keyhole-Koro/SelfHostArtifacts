@@ -1,4 +1,4 @@
-import { type BlobCheckResponse, MAX_FILE_BYTES, MAX_FILES_PER_VERSION, SHA256_HEX } from "@rolltop/shared";
+import { type BlobCheckResponse, MAX_FILE_BYTES, MAX_FILES_PER_VERSION, SHA256_HEX } from "@codesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";

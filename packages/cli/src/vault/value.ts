@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MAX_VAULT_VALUE_BYTES, VAULT_GENERATE_BYTES } from "@rolltop/shared";
+import { MAX_VAULT_VALUE_BYTES, VAULT_GENERATE_BYTES } from "@codesk/shared";
 import { textOf, utf8 } from "../bytes.ts";
 import { badArgs, CommandError } from "../error.ts";
 
@@ -51,7 +51,7 @@ export function valueAsText(value: Uint8Array, taker: string): string {
   const text = textOf(value);
   if (text === undefined)
     throw new CommandError(
-      `This value is not UTF-8 text, and ${taker} takes only text. \`rolltop vault use <collection> <name> --out <file>\` writes it as it is.`,
+      `This value is not UTF-8 text, and ${taker} takes only text. \`codesk vault use <collection> <name> --out <file>\` writes it as it is.`,
       "not_text",
     );
   return text;

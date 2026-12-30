@@ -11,10 +11,10 @@ import { fromForm, onlyOwner } from "../session.ts";
 import type { PairingRow } from "../store.ts";
 import { CONNECTING } from "../words.ts";
 
-/** Where the owner lets a computer in. The address comes from `rolltop login`, with the code that it shows. */
+/** Where the owner lets a computer in. The address comes from `codesk login`, with the code that it shows. */
 export const pairingScreen = new Hono<AppEnv>();
 
-const LOGIN = "rolltop login";
+const LOGIN = "codesk login";
 
 pairingScreen.get("/pair/:code", onlyOwner, async (c) => {
   const screen = screenOf(c);

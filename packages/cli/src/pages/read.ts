@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type PageDetail, sourceText, type VersionSummary } from "@rolltop/shared";
+import { type PageDetail, sourceText, type VersionSummary } from "@codesk/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { operation } from "../operation.ts";
@@ -58,7 +58,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
     if (version.version === page.version && path === version.entry) await noteSeen(s, id, page.version);
     return { page, version, path, text };
   }
-  const saved_to = join(mkdtempSync(join(tmpdir(), "rolltop-")), basename(path));
+  const saved_to = join(mkdtempSync(join(tmpdir(), "codesk-")), basename(path));
   writeFileSync(saved_to, Buffer.from(await res.arrayBuffer()));
   return { page, version, path, saved_to };
 }
@@ -66,7 +66,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
 export const read = operation({
   name: "read",
   command: {
-    help: "  rolltop read <url> [path] [--version n]",
+    help: "  codesk read <url> [path] [--version n]",
     words: [1, 2],
     usage: "read <url> [path]",
     options: { version: value },

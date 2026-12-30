@@ -1,5 +1,5 @@
-import { type FrontStep, frontBlockSchemas } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { type FrontStep, frontBlockSchemas } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { batch } from "../src/core/sql.ts";
 import { check } from "../src/fronts/check.ts";
 import { GUIDE } from "../src/fronts/guide.ts";

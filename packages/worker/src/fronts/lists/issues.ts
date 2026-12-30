@@ -1,4 +1,4 @@
-import type { IssueState, Where } from "@rolltop/shared";
+import type { IssueState, Where } from "@codesk/shared";
 import { projectChangeableBy } from "../../access/access.ts";
 import { NOTHING, type Sql, sql } from "../../core/sql.ts";
 import type { AskedRow } from "../../issues/asked.ts";

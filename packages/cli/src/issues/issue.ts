@@ -1,4 +1,4 @@
-import { type IssueDetail, issueRef } from "@rolltop/shared";
+import { type IssueDetail, issueRef } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { detectProject } from "../project.ts";

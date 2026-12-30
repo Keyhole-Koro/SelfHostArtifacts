@@ -1,4 +1,4 @@
-import type { FrontBlock, FrontKind } from "@rolltop/shared";
+import type { FrontBlock, FrontKind } from "@codesk/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";
 import { attributes, type Html, html } from "../../ui/html.ts";

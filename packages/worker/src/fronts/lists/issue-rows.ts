@@ -1,4 +1,4 @@
-import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@rolltop/shared";
+import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@codesk/shared";
 import type { AskedRow } from "../../issues/asked.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { addressWith } from "../../ui/screen.ts";

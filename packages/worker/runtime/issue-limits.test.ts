@@ -1,5 +1,5 @@
 /** test/issue-limits.test.ts on the real D1. */
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";
 

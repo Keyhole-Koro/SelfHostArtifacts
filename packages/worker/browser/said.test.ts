@@ -1,5 +1,5 @@
 /** The line at the lower edge of a phone: what it says can be read in whole lines, with its button and without. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { expect, open, PHONE } from "./browser.ts";
 import { said } from "./project.ts";

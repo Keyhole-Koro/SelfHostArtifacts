@@ -1,4 +1,4 @@
-import { issueCreateSchema, issueRef, OPEN_STATES, PRIORITY_NAMES, stateFrom } from "@rolltop/shared";
+import { issueCreateSchema, issueRef, OPEN_STATES, PRIORITY_NAMES, stateFrom } from "@codesk/shared";
 import { Hono } from "hono";
 import { projectChangeableBy, projectVisibleTo } from "../../access/access.ts";
 import { fromForm, once, passkeyed } from "../../accounts/session.ts";

@@ -5,7 +5,7 @@ import {
   type VaultVersionInfo,
   type VaultVersionResponse,
   vaultContext,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { open, randomKey, seal, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { badArgs, CommandError } from "../error.ts";

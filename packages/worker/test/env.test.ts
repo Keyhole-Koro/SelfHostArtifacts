@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { atOrigin, type Env, loadConfig } from "../src/core/env.ts";
 
 type Vars = {
@@ -16,7 +16,7 @@ type Vars = {
 /** loadConfig over a valid deployment's variables, with some replaced. It never reads the bindings (DB, BLOBS). */
 function config(vars: Vars = {}) {
   const base = {
-    APP_HOST: "rolltop.example.com",
+    APP_HOST: "codesk.example.com",
     SESSION_SECRET: "session-secret",
     CONTENT_TOKEN_SECRET: "content-secret",
   };
@@ -25,12 +25,7 @@ function config(vars: Vars = {}) {
 
 describe("loadConfig", () => {
   it("refuses DEV_LOGIN on any host but this computer, however it is written", () => {
-    for (const host of [
-      "rolltop.example.com",
-      "localhost.example.com",
-      "127.0.0.1.nip.io",
-      "rolltop.example.com:8787",
-    ]) {
+    for (const host of ["codesk.example.com", "localhost.example.com", "127.0.0.1.nip.io", "codesk.example.com:8787"]) {
       expect(() => config({ APP_HOST: host, DEV_LOGIN: "true" }), host).toThrow(
         "DEV_LOGIN is only allowed when APP_HOST is localhost",
       );
@@ -57,20 +52,20 @@ describe("loadConfig", () => {
   });
 
   it("serves any other host over https, with the host name without the port as the passkey rpId", () => {
-    expect(config({ APP_HOST: " Rolltop.Example.com " })).toEqual({
-      host: "rolltop.example.com",
-      origin: "https://rolltop.example.com",
-      origins: ["https://rolltop.example.com"],
-      signInOrigins: ["https://rolltop.example.com"],
-      rpId: "rolltop.example.com",
+    expect(config({ APP_HOST: " Codesk.Example.com " })).toEqual({
+      host: "codesk.example.com",
+      origin: "https://codesk.example.com",
+      origins: ["https://codesk.example.com"],
+      signInOrigins: ["https://codesk.example.com"],
+      rpId: "codesk.example.com",
       keepVersions: 0,
       trashDays: 30,
       devLogin: false,
     });
-    expect(config({ APP_HOST: "rolltop.example.com:8443" })).toMatchObject({
-      host: "rolltop.example.com:8443",
-      origin: "https://rolltop.example.com:8443",
-      rpId: "rolltop.example.com",
+    expect(config({ APP_HOST: "codesk.example.com:8443" })).toMatchObject({
+      host: "codesk.example.com:8443",
+      origin: "https://codesk.example.com:8443",
+      rpId: "codesk.example.com",
     });
   });
 
@@ -98,12 +93,12 @@ describe("loadConfig", () => {
   });
 
   it("knows the addresses that the site had before, the present one first", () => {
-    const origins = (FORMER_HOSTS?: string, APP_HOST = "rolltop.example.com") =>
+    const origins = (FORMER_HOSTS?: string, APP_HOST = "codesk.example.com") =>
       config({ FORMER_HOSTS, APP_HOST }).origins;
-    for (const none of [undefined, "", "  ", " , "]) expect(origins(none)).toEqual(["https://rolltop.example.com"]);
-    expect(origins("pages.example.com")).toEqual(["https://rolltop.example.com", "https://pages.example.com"]);
+    for (const none of [undefined, "", "  ", " , "]) expect(origins(none)).toEqual(["https://codesk.example.com"]);
+    expect(origins("pages.example.com")).toEqual(["https://codesk.example.com", "https://pages.example.com"]);
     expect(origins(" Pages.Example.com ,, old.example.com:8443,pages.example.com")).toEqual([
-      "https://rolltop.example.com",
+      "https://codesk.example.com",
       "https://pages.example.com",
       "https://old.example.com:8443",
     ]);
@@ -119,14 +114,14 @@ describe("loadConfig", () => {
     const hosts = {
       APP_HOST: "pages.example.com",
       FORMER_HOSTS: "old.example.com",
-      NEXT_HOST: " Rolltop.example.com ",
+      NEXT_HOST: " Codesk.example.com ",
     };
     const signIn = ["https://pages.example.com", "https://old.example.com"];
-    expect(config(hosts)).toMatchObject({ origins: [...signIn, "https://rolltop.example.com"], signInOrigins: signIn });
-    expect(config({ NEXT_HOST: " " }).origins).toEqual(["https://rolltop.example.com"]);
+    expect(config(hosts)).toMatchObject({ origins: [...signIn, "https://codesk.example.com"], signInOrigins: signIn });
+    expect(config({ NEXT_HOST: " " }).origins).toEqual(["https://codesk.example.com"]);
     for (const wrong of ["https://a.example.com", "a.example.com:443", "a.example.com, b.example.com"])
       expect(() => config({ NEXT_HOST: wrong }), wrong).toThrow(
-        `NEXT_HOST must be a host name such as "rolltop.example.com", got "${wrong}"`,
+        `NEXT_HOST must be a host name such as "codesk.example.com", got "${wrong}"`,
       );
     for (const taken of ["pages.example.com", "OLD.example.com"])
       expect(() => config({ ...hosts, NEXT_HOST: taken }), taken).toThrow("NEXT_HOST names a host that the site has");
@@ -143,22 +138,22 @@ describe("loadConfig", () => {
       expect(() => config({ FORMER_HOSTS: `old.example.com, ${wrong}` }), wrong).toThrow(
         `FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`,
       );
-    expect(() => config({ FORMER_HOSTS: "old.example.com, Rolltop.example.com" })).toThrow(
-      'FORMER_HOSTS names the present host itself (APP_HOST): "rolltop.example.com"',
+    expect(() => config({ FORMER_HOSTS: "old.example.com, Codesk.example.com" })).toThrow(
+      'FORMER_HOSTS names the present host itself (APP_HOST): "codesk.example.com"',
     );
   });
 
   it("refuses a host that no browser names so: with the port that goes without saying, or one that cannot be", () => {
     // The first of these is the present host. With the others nobody could sign in, and nothing would have said why.
-    for (const wrong of ["rolltop.example.com:443", "pages.example.com:443", "pages.example.com:99999"]) {
+    for (const wrong of ["codesk.example.com:443", "pages.example.com:443", "pages.example.com:99999"]) {
       expect(() => config({ FORMER_HOSTS: wrong }), wrong).toThrow(
         `FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`,
       );
       expect(() => config({ APP_HOST: wrong }), wrong).toThrow(
-        `APP_HOST must be a host name such as "rolltop.example.com", got "${wrong}"`,
+        `APP_HOST must be a host name such as "codesk.example.com", got "${wrong}"`,
       );
     }
-    expect(() => config({ APP_HOST: "https://rolltop.example.com" })).toThrow("APP_HOST must be a host name");
+    expect(() => config({ APP_HOST: "https://codesk.example.com" })).toThrow("APP_HOST must be a host name");
   });
 
   it("is that of a former address there, which it still knows for one", () => {

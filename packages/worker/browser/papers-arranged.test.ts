@@ -1,5 +1,5 @@
 /** Papers have their places: a person moves them, floats them, shares the room between them, and drops links. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { BROWSER, expect, inside, kept, mayLog, onPaper, open, paper, papers, TABLET } from "./browser.ts";
 import { openBeside, openLine } from "./page.ts";

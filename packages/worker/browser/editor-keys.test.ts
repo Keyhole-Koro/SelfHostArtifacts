@@ -1,5 +1,5 @@
 /** The keys in the text of a page while one writes: where they lead, what they leave alone, and where the caret is. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, DESK, expect, hold, inside, kept, mayLog, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";

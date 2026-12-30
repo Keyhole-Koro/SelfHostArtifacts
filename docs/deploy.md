@@ -23,7 +23,7 @@ empty site.
 - **People**: Settings → People → Create an invite link. Each works once.
 - **Your other devices**: Settings → Account adds a passkey, or shows a QR code that signs in your phone. Passkeys that
   iCloud Keychain or Google Password Manager keeps are on your devices already.
-- **Computers with agents**: `rolltop setup --host <hostname>` on each, see [command.md](command.md).
+- **Computers with agents**: `codesk setup --host <hostname>` on each, see [command.md](command.md).
 
 ## Updating
 
@@ -79,14 +79,14 @@ like. You see it again only if you move back. The key of a [secret link](secrets
 4. `pnpm run deploy --dry-run`, with the new hostname, shows the settings: `FORMER_HOSTS` and two `[[routes]]`.
 5. `pnpm run deploy`, from a terminal. It deploys twice. First the new address leads to the old one (`NEXT_HOST`), and nobody
    sees any difference; once it answers, the two change places. If it does not answer in five minutes, nothing has moved: run
-   the same again later, or call it off with `pnpm run deploy --give-up rolltop.example.com`.
+   the same again later, or call it off with `pnpm run deploy --give-up codesk.example.com`.
 6. If you also deploy [from GitHub](#from-github-actions), set `APP_HOST` and `FORMER_HOSTS` as the script says at its end,
    before the next push to `publish`. Until they are right, the workflow stops and says what to set.
 7. Open an old link, and sign in, in each browser that you use. Create a passkey for the new address in each password manager.
    Then press "Sign out there" for the other browsers in Settings → Account: a session of the old address would be good again
    if you moved back.
-8. Run `rolltop search harbor` or any other command that asks the site, on each computer. (`rolltop status` does not ask it.)
-9. When you like, change the address of the webhooks and links on GitHub. `rolltop issue connect --autolink` says where.
+8. Run `codesk search harbor` or any other command that asks the site, on each computer. (`codesk status` does not ask it.)
+9. When you like, change the address of the webhooks and links on GitHub. `codesk issue connect --autolink` says where.
 
 Move **from a terminal**. If the new name belongs to another Worker or has a DNS record, wrangler asks there before it takes it
 over; in GitHub Actions it does not ask. So the workflow never changes an address of the site. It stops before the deploy when
@@ -108,7 +108,7 @@ want to:
 
 1. See that everybody has a passkey of the new address: Settings → Account says "Made at …" beside each of the others.
 2. Run a command on every computer, and change the webhooks on GitHub. One that is left there goes on sending your
-   repository's events to whoever has the name next. `rolltop issue connect` names those that it finds.
+   repository's events to whoever has the name next. `codesk issue connect` names those that it finds.
 3. `pnpm run deploy --give-up pages.example.com`. It says how many people have no other passkey, and asks once more.
 4. If you deploy from GitHub too, set the variables as the script says at its end.
 
@@ -117,10 +117,10 @@ Cloudflare's documents do not say what happens then. Expect that the address is 
 Worker's domains. (We have not tried it.) Its certificate is not deleted with it. Keep the name itself: whoever gets it receives
 what still goes to the old address, and could ask people for the passkeys that were made there.
 
-A computer that was not told in time: run `rolltop setup --host <new host>` on it, in a terminal. As the old address does not
+A computer that was not told in time: run `codesk setup --host <new host>` on it, in a terminal. As the old address does not
 answer any more, it asks you whether the site has moved there, and keeps its pairing.
 
 ## Getting back in
 
-Lost every passkey? `pnpm run deploy --owner-link` prints a new link for the owner. `rolltop open` signs a browser in
+Lost every passkey? `pnpm run deploy --owner-link` prints a new link for the owner. `codesk open` signs a browser in
 with the computer's key, but only to look: it cannot change people, passkeys or computers.

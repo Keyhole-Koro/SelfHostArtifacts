@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { publishPage } from "../src/pages/publish.ts";
 import { read } from "../src/pages/read.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
@@ -53,14 +53,14 @@ beforeEach(async () => {
   const config = { host: new URL(f.origin).host, device_id: `dev${++computers}`, device_name: "laptop" };
   writeFileSync(join(f.profile, "config.json"), JSON.stringify(config));
   useProfile(f);
-  process.env["ROLLTOP_PROJECT"] = "";
+  process.env["CODESK_PROJECT"] = "";
   file = join(f.work, "page.html");
   writeFileSync(file, "<h1>Mine</h1>");
   await publishPage({ file_path: file });
   latest = 2; // someone else saved the page
 });
 afterEach(async () => {
-  delete process.env["ROLLTOP_PROJECT"];
+  delete process.env["CODESK_PROJECT"];
   await f.close();
 });
 

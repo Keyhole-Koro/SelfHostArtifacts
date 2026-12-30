@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import inPage from "../src/render/preview/in-page.browser.ts?script";
 import { pageWith } from "../src/render/preview/page-with.ts";
 import { partShown, placeIn, pressedIn, writtenIn } from "../src/render/preview/pressed.ts";

@@ -2,7 +2,7 @@
  * What a text is made of, line by line: headings, lists, tables, code, quotes, parts that fold ("+++ Title" … "+++", and
  * <details>), and paragraphs. What is within a line is the business of line.ts.
  */
-import { taskBoxes } from "@rolltop/shared";
+import { taskBoxes } from "@codesk/shared";
 import { escapeHtml } from "./escape.ts";
 
 /** How deep lists, quotes and folds may nest. */

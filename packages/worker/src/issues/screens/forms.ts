@@ -1,5 +1,5 @@
 /** What the forms on the page of an issue do. */
-import { issueCommentBody, issueUpdateSchema } from "@rolltop/shared";
+import { issueCommentBody, issueUpdateSchema } from "@codesk/shared";
 import { Hono } from "hono";
 import { fromForm, once, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

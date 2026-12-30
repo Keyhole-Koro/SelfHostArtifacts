@@ -3,7 +3,7 @@
  * written, letter by letter (write.ts).
  */
 
-import { MAX_FILE_BYTES } from "@rolltop/shared/pages";
+import { MAX_FILE_BYTES } from "@codesk/shared/pages";
 import { closeHistory } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { type Command, EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";

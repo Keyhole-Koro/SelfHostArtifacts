@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { manifestSchema } from "../src/manifest.ts";
 import { invalidPathReason } from "../src/pages.ts";
 

@@ -6,7 +6,7 @@ import { value } from "../options.ts";
 import { AGENTS, type AgentCommand, agentsFrom, skillDirsFor } from "./agents.ts";
 
 /** Marks a skill folder as installed by this command, which only ever replaces or removes its own. */
-const MARKER = ".installed-by-rolltop";
+const MARKER = ".installed-by-codesk";
 const isOwn = (skill: string): boolean =>
   [MARKER, ".installed-by-artifact"].some((marker) => existsSync(join(skill, marker)));
 
@@ -23,7 +23,7 @@ function removeOwn(targetDir: string, names: string[]): string[] {
 function bundledSkillsDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   for (const candidate of [join(here, "..", "skills"), join(here, "..", "..", "..", "..", "skills")])
-    if (existsSync(join(candidate, "rolltop-design", "SKILL.md"))) return candidate;
+    if (existsSync(join(candidate, "codesk-design", "SKILL.md"))) return candidate;
   throw new Error("The bundled skills are missing from this installation.");
 }
 
@@ -49,7 +49,7 @@ export function installSkills(targetDir: string): SkillInstall {
     cpSync(join(source, skill), dest, { recursive: true });
     writeFileSync(
       join(dest, MARKER),
-      "Installed by `rolltop install-skills`. Reinstalled on update; removed by `rolltop uninstall`.\n",
+      "Installed by `codesk install-skills`. Reinstalled on update; removed by `codesk uninstall`.\n",
     );
     result.installed.push(skill);
   }
@@ -63,7 +63,7 @@ export function installSkillsFor(agents: readonly AgentCommand[], words: (instal
     if (removedLegacy.length) console.log(`✓ removed old skill names ${removedLegacy.join(", ")} from ${dir}`);
     const now = words(installed.join(", "));
     if (now) console.log(`✓ ${now} → ${dir}`);
-    for (const s of skipped) console.log(`! ${dir}/${s} exists and was not installed by rolltop; left as is`);
+    for (const s of skipped) console.log(`! ${dir}/${s} exists and was not installed by codesk; left as is`);
   }
 }
 
@@ -74,7 +74,7 @@ export function uninstallSkills(targetDir: string): string[] {
 
 export const skills = command({
   name: "install-skills",
-  help: "  rolltop install-skills            (Re)install the skills",
+  help: "  codesk install-skills             (Re)install the skills",
   options: { agent: value },
   run: async ({ options: { agent } }) => installSkillsFor(agentsFrom(agent, AGENTS), (names) => names || "nothing"),
 });

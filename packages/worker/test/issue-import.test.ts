@@ -1,5 +1,5 @@
-import type { IssueImport } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { IssueImport } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import {
   browserPost,
   createDevice,

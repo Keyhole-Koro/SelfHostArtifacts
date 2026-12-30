@@ -1,5 +1,5 @@
 /** A text to write in Markdown, and what the script beside it asks for (script/issue.browser.ts). */
-import { MAX_ISSUE_BODY, MAX_ISSUE_FILE_BYTES, projectSchema } from "@rolltop/shared";
+import { MAX_ISSUE_BODY, MAX_ISSUE_FILE_BYTES, projectSchema } from "@codesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import { fromScript, signedIn, stillPasskeyed } from "../../accounts/session.ts";

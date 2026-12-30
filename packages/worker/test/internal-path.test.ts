@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { safeNext } from "../src/core/internal-path.ts";
 import { browserGet, ORIGIN } from "./support/helpers.ts";
 

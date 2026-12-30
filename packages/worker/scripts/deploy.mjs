@@ -94,7 +94,7 @@ function ownerInvite(host) {
 
 async function main() {
   const prev = previous();
-  console.log("Deploy Rolltop to your Cloudflare account.\n");
+  console.log("Deploy CoDesk to your Cloudflare account.\n");
 
   if (!DRY_RUN) {
     try {
@@ -225,8 +225,8 @@ on at the old address.`);
     console.log(`
 Next, on each computer whose agents should publish:
 
-  npm i -g @keyhole-koro/rolltop
-  rolltop setup --host ${host}`);
+  npm i -g @keyhole-koro/codesk
+  codesk setup --host ${host}`);
   if (old || GIVE_UP !== undefined)
     console.log(`
 If you deploy from GitHub too, set these variables of the repository before the next push to \`publish\`, which puts the

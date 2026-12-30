@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { vaultContext } from "@rolltop/shared";
-import { afterAll, beforeAll, describe, expect, it } from "@rolltop/testing";
+import { vaultContext } from "@codesk/shared";
+import { afterAll, beforeAll, describe, expect, it } from "@codesk/testing";
 import {
   generateKeyPair,
   importPrivateKey,

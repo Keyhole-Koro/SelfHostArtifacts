@@ -1,4 +1,4 @@
-import { type IssueState, type IssueWork, issueRef } from "@rolltop/shared";
+import { type IssueState, type IssueWork, issueRef } from "@codesk/shared";
 import { Hono } from "hono";
 import { projectVisibleTo } from "../../access/access.ts";
 import { stillSignedIn } from "../../accounts/session.ts";

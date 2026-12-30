@@ -1,5 +1,5 @@
 /** Finding issues and their comments. */
-import type { IssueRef } from "@rolltop/shared";
+import type { IssueRef } from "@codesk/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

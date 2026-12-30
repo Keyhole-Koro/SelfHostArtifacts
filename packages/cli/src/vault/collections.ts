@@ -6,7 +6,7 @@ import {
   type VaultGrantCreate,
   type VaultGrantInput,
   vaultContext,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, signWith, unwrapWith, wrapTo } from "../crypto.ts";
 import { CommandError } from "../error.ts";
@@ -54,7 +54,7 @@ export async function openMyGrant(collection: KeyVersion, grant: VaultEnvelope, 
   } catch {
     throw new CommandError(
       `This device's grant for "${collection.name}" could not be opened: it was made for another key than the one that is here. ` +
-        `A new one comes from \`rolltop vault recover\` with the recovery key, or from \`rolltop vault grant ${collection.name} ${key.memberId}\` on a device that can open it.`,
+        `A new one comes from \`codesk vault recover\` with the recovery key, or from \`codesk vault grant ${collection.name} ${key.memberId}\` on a device that can open it.`,
       "grant_not_opened",
     );
   }
@@ -64,7 +64,7 @@ export async function openMyGrant(collection: KeyVersion, grant: VaultEnvelope, 
 export async function openCollectionKey(detail: VaultCollectionDetail, key: DeviceKey): Promise<Uint8Array> {
   if (!detail.my_grant)
     throw new CommandError(
-      `This device cannot open "${detail.name}". A device that can must run \`rolltop vault grant ${detail.name} ${key.memberId}\`.`,
+      `This device cannot open "${detail.name}". A device that can must run \`codesk vault grant ${detail.name} ${key.memberId}\`.`,
       "no_grant",
     );
   return openMyGrant(detail, detail.my_grant, key);
@@ -120,7 +120,7 @@ interface GrantResult {
   member: VaultDeviceInfo;
 }
 
-/** Lets another computer read a collection. Compare the fingerprint with `rolltop vault key` on that computer first. */
+/** Lets another computer read a collection. Compare the fingerprint with `codesk vault key` on that computer first. */
 export async function vaultGrant(collectionName: string, who: string): Promise<GrantResult> {
   const s = session();
   const key = await deviceKey(s, { create: false });

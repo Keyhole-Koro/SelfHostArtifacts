@@ -1,8 +1,8 @@
 /** The site is at another host now. What this computer keeps: who it is there, and the keys of others that it knows. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER } from "@rolltop/shared";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
+import { HOSTS_HEADER } from "@codesk/shared";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@codesk/testing";
 import { session, signedJson } from "../src/client.ts";
 import { loadConfig } from "../src/profile.ts";
 import { workingPairing } from "../src/setup/login.ts";
@@ -81,7 +81,7 @@ describe("the keys of others that this computer knows", () => {
   });
 });
 
-describe("rolltop setup with the new host, on a computer that is paired with the old one", () => {
+describe("codesk setup with the new host, on a computer that is paired with the old one", () => {
   const setup = (host: string) => before.run(["setup", "--host", host]);
   const paired = (f: CliFixture) => `✓ already paired with ${f.origin} as "laptop"\n`;
   const pairings = () => [...before.requests, ...now.requests].filter((r) => r.includes("/devices/pair"));
@@ -123,7 +123,7 @@ describe("rolltop setup with the new host, on a computer that is paired with the
     it("goes on there once a person has said that it is the same site, whatever answers in the old place", async () => {
       const was = t.config();
       const texts = [
-        { status: 421, text: "This deployment answers on rolltop.example.com." },
+        { status: 421, text: "This deployment answers on codesk.example.com." },
         { status: 404, text: "<h1>No such site</h1>" },
         { text: "<h1>This name is for sale</h1>" },
         "hang up",
@@ -153,7 +153,7 @@ describe("rolltop setup with the new host, on a computer that is paired with the
       );
       const r = await setup(t.hosts.now);
       expect(r.code).toBe(1);
-      expect(r.stderr).toContain(`run \`rolltop setup --host ${t.hosts.now}\` in a terminal`);
+      expect(r.stderr).toContain(`run \`codesk setup --host ${t.hosts.now}\` in a terminal`);
       expect([now.requests, t.config(), t.key()]).toEqual([[], was, pem]);
     });
 

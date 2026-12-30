@@ -196,7 +196,7 @@ draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tes
 
 ## The command
 
-`packages/cli` is the command `rolltop`, which is also the MCP server. Its `src` has a folder for each subject:
+`packages/cli` is the command `codesk`, which is also the MCP server. Its `src` has a folder for each subject:
 `pages/`, `issues/`, `fronts/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside
 them is what they all use:
 
@@ -216,7 +216,7 @@ the MCP server at once:
 export const remove = operation({
   name: "delete",
   command: {
-    help: "  rolltop delete <url>              Move to the trash (restorable for 30 days)",
+    help: "  codesk delete <url>               Move to the trash (restorable for 30 days)",
     words: [1, 1],
     usage: "delete <url>",
     input: ({ words: [url] }) => ({ url }),

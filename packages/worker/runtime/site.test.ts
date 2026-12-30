@@ -4,8 +4,8 @@
  * packages/worker/test.
  */
 import { createHmac } from "node:crypto";
-import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { base64url } from "../src/core/encoding.ts";
 import { softPasskey } from "../test/support/authenticator.ts";

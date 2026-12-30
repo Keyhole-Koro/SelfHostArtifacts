@@ -1,4 +1,4 @@
-import { type IssueLinked, isClosed, PRIORITY_NAMES } from "@rolltop/shared";
+import { type IssueLinked, isClosed, PRIORITY_NAMES } from "@codesk/shared";
 import { placeAddress } from "../../fronts/scene.ts";
 import { card, field, select } from "../../ui/forms.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";

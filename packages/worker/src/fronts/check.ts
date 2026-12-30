@@ -16,7 +16,7 @@ import {
   type Region,
   type Shape,
   type Where,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import type { z } from "zod";
 import { blocksOf } from "./shape.ts";
 

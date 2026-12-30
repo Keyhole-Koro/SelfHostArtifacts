@@ -1,4 +1,4 @@
-import { targetIsStale, type VaultStatusResponse, type VaultTarget } from "@rolltop/shared";
+import { targetIsStale, type VaultStatusResponse, type VaultTarget } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { utcMinute } from "../format.ts";
 import { vaultCollections } from "./collections.ts";

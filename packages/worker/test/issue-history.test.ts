@@ -1,5 +1,5 @@
 /** The words for what happened to an issue: each kind in both languages, as it stands after the name of who did it. */
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { type Detail, happened, together } from "../src/issues/screens/happened.ts";
 import type { Lang } from "../src/ui/lang.ts";
 

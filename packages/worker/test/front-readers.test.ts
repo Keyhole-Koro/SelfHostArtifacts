@@ -1,6 +1,6 @@
 /** What the screens of a project tell somebody invited, who may answer nothing and may not see everything. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { D1 } from "./support/d1.ts";
 import {
   begin,

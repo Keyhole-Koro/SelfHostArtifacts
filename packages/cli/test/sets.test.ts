@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { CommandError } from "../src/error.ts";
 import { publishPage } from "../src/pages/publish.ts";
 import { formatSet, publishSet } from "../src/pages/sets.ts";
@@ -64,7 +64,7 @@ function build(set: unknown): string {
   writeFileSync(join(dir, "index.html"), '<title>Map</title><h1>The map</h1><a href="film/key.html">film</a>');
   writeFileSync(join(dir, "film", "key.html"), "<h1>Typing a key</h1>");
   writeFileSync(join(dir, "shared.js"), "1");
-  writeFileSync(join(dir, "rolltop-set.json"), JSON.stringify(set));
+  writeFileSync(join(dir, "codesk-set.json"), JSON.stringify(set));
   return dir;
 }
 
@@ -78,7 +78,7 @@ const SET = {
   ],
 };
 
-describe("publishing a folder with rolltop-set.json", () => {
+describe("publishing a folder with codesk-set.json", () => {
   it("sends every file but the set file, each page with its text, and takes the page at url as the top page", async () => {
     const folder = build(SET);
     writeFileSync(join(folder, "Makefile"), "");
@@ -142,7 +142,7 @@ describe("publishing a folder with rolltop-set.json", () => {
     expect(text).toContain(`  film/old-d  ${f.origin}/a/${"d".repeat(16)}`);
   });
 
-  it("rolltop status <url> says what the page's bar says it was made from", async () => {
+  it("codesk status <url> says what the page's bar says it was made from", async () => {
     const url = `${f.origin}/a/${"a".repeat(16)}`;
     const page = {
       id: "a".repeat(16),
@@ -202,7 +202,7 @@ describe("publishing a folder with rolltop-set.json", () => {
     const page = join(mkdtempSync(join(f.work, "page-")), "page.html");
     writeFileSync(page, "<h1>One page</h1>");
     await expect(publishPage({ file_path: page, prune: true })).rejects.toThrow(
-      /--prune is for a folder with rolltop-set\.json/,
+      /--prune is for a folder with codesk-set\.json/,
     );
     expect(setRequest).toBeUndefined();
   });

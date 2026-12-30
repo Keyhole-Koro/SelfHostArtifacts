@@ -1,4 +1,4 @@
-import type { IssueChangeResponse, IssueCreate } from "@rolltop/shared";
+import type { IssueChangeResponse, IssueCreate } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { command, tool } from "../operation.ts";
@@ -55,7 +55,7 @@ async function createIssue({ pictures: files = [], ...input }: NewIssue): Promis
 export const create = {
   command: command({
     name: "issue new",
-    help: `  rolltop issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
+    help: `  codesk issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
                       [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]… [--recommend <c>]] [--key <KEY>]
                                     --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …`,

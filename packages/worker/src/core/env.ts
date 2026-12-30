@@ -84,7 +84,7 @@ function nextHost(value: string | undefined, taken: string[]): string[] {
   const host = value?.trim().toLowerCase();
   if (!host) return [];
   if (!HOST.test(host) || !isAsNamed(host))
-    throw new Error(`NEXT_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
+    throw new Error(`NEXT_HOST must be a host name such as "codesk.example.com", got "${host}"`);
   if (taken.includes(host)) throw new Error(`NEXT_HOST names a host that the site has already: "${host}"`);
   return [host];
 }
@@ -92,7 +92,7 @@ function nextHost(value: string | undefined, taken: string[]): string[] {
 export function loadConfig(env: Env): Config {
   const host = env.APP_HOST?.trim().toLowerCase();
   if (!host) throw new Error("APP_HOST is not set");
-  if (!isAsNamed(host)) throw new Error(`APP_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
+  if (!isAsNamed(host)) throw new Error(`APP_HOST must be a host name such as "codesk.example.com", got "${host}"`);
   const devLogin = env.DEV_LOGIN?.trim().toLowerCase() === "true";
   if (devLogin && !isLocalHost(host)) {
     throw new Error("DEV_LOGIN is only allowed when APP_HOST is localhost; remove it from this deployment");

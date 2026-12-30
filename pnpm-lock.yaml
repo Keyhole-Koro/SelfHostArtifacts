@@ -191,10 +191,10 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(supports-color@10.2.2)(zod@4.6.7)
-      '@rolltop/shared':
+      '@codesk/shared':
         specifier: workspace:*
         version: link:../shared
-      '@rolltop/testing':
+      '@codesk/testing':
         specifier: workspace:*
         version: link:../testing
       '@types/node':
@@ -217,7 +217,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@rolltop/testing':
+      '@codesk/testing':
         specifier: workspace:*
         version: link:../testing
       '@types/node':
@@ -232,7 +232,7 @@ importers:
 
   packages/worker:
     dependencies:
-      '@rolltop/shared':
+      '@codesk/shared':
         specifier: workspace:*
         version: link:../shared
       '@simplewebauthn/server':
@@ -287,7 +287,7 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
-      '@rolltop/testing':
+      '@codesk/testing':
         specifier: workspace:*
         version: link:../testing
       '@types/node':

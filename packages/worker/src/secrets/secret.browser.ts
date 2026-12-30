@@ -5,7 +5,7 @@
  * The key stays in IndexedDB for more visits in the same browser. Any other browser learns that it came too late.
  * What the sender wrote is shown as text, never as HTML.
  */
-import type { SecretEnvelope, SecretItem, SecretPlaintext, SecretShareEnvelope, SecretStatus } from "@rolltop/shared";
+import type { SecretEnvelope, SecretItem, SecretPlaintext, SecretShareEnvelope, SecretStatus } from "@codesk/shared";
 import {
   fingerprint,
   linkKey,
@@ -15,7 +15,7 @@ import {
   type RecipientKeys,
   SECRET_LINK_KEY,
   type WebCryptoKey,
-} from "@rolltop/shared/secret-crypto";
+} from "@codesk/shared/secret-crypto";
 import { find, make } from "../ui/dom.browser.ts";
 import type { Lang } from "../ui/lang.ts";
 import { SECRET_SCRIPT_WORDS } from "./secret-words.ts";

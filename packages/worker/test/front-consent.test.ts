@@ -1,5 +1,5 @@
-import type { FrontStep, Shape } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import type { FrontStep, Shape } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { consentTo, type Past, type Whose } from "../src/fronts/consent.ts";
 import { ideaOf, stepsWithout } from "../src/fronts/ideas.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";

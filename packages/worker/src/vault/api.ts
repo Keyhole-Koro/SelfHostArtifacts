@@ -16,7 +16,7 @@ import {
   vaultSecretPatchSchema,
   vaultSecretPutSchema,
   vaultTargetCreateSchema,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";

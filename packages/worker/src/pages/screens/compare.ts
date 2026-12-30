@@ -1,4 +1,4 @@
-import type { VersionFile } from "@rolltop/shared";
+import type { VersionFile } from "@codesk/shared";
 import { Hono } from "hono";
 import { visibleTo } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";

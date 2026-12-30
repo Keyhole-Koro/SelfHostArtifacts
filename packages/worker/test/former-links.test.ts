@@ -1,5 +1,5 @@
 /** The site was at another address before. What was written then names that one, and stays as it was written. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { signedFetch, signedJson, uploadBlob } from "./support/helpers.ts";
 import { agent, begin, hiddenIn, issue, json, owner, page, see, send } from "./support/project.ts";
 import { env, ORIGIN, SELF } from "./support/runtime.ts";

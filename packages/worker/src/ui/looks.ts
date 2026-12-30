@@ -1,4 +1,4 @@
-import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@rolltop/shared";
+import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@codesk/shared";
 import { type Html, html } from "./html.ts";
 import { icon } from "./icons.ts";
 

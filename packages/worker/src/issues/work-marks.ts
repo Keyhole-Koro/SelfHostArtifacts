@@ -5,7 +5,7 @@
  * Both stand in an element of their own, which is there when it says nothing too: conversations change with every turn,
  * and a screen that stays open puts only these anew then (screens/work.ts, ui/frame/marks.browser.ts).
  */
-import { type IssueState, type IssueWork, isClosed } from "@rolltop/shared";
+import { type IssueState, type IssueWork, isClosed } from "@codesk/shared";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { time, title } from "../ui/parts.ts";

@@ -1,4 +1,4 @@
-import { projectSchema } from "@rolltop/shared";
+import { projectSchema } from "@codesk/shared";
 import { Hono } from "hono";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

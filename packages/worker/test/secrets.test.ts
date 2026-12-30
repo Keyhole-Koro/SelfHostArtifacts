@@ -1,7 +1,7 @@
-import { SECRET_INFO, SECRET_SHARE_INFO, type SecretEnvelope, type SecretShareEnvelope } from "@rolltop/shared";
+import { SECRET_INFO, SECRET_SHARE_INFO, type SecretEnvelope, type SecretShareEnvelope } from "@codesk/shared";
 // What the recipient's browser runs.
-import { linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "@rolltop/shared/secret-crypto";
-import { describe, expect, it } from "@rolltop/testing";
+import { linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "@codesk/shared/secret-crypto";
+import { describe, expect, it } from "@codesk/testing";
 import { base64url, randomToken, sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -210,7 +210,7 @@ describe("secret requests", () => {
 
 // --- Share mode: the sender puts the ciphertext first; its key is after the # of the link ---
 
-/** What `rolltop secret share` does: a fresh link secret and the inner envelope. */
+/** What `codesk secret share` does: a fresh link secret and the inner envelope. */
 async function shareEnvelope(items: { name: string; value: string }[]) {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));

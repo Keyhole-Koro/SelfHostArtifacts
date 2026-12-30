@@ -1,4 +1,4 @@
-import type { WorkState } from "@rolltop/shared";
+import type { WorkState } from "@codesk/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 

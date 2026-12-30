@@ -1,5 +1,5 @@
 /** Lists of issues, for whoever asks: nothing here names or counts an issue that they may not see. */
-import { CLOSED_STATES, type IssuePulse, type IssueState, OPEN_STATES } from "@rolltop/shared";
+import { CLOSED_STATES, type IssuePulse, type IssueState, OPEN_STATES } from "@codesk/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, allOf, among, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

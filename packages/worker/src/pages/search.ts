@@ -4,7 +4,7 @@
  * them out.
  */
 
-import { labelSchema } from "@rolltop/shared";
+import { labelSchema } from "@codesk/shared";
 import { visibleTo } from "../access/access.ts";
 import { all, among, joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";

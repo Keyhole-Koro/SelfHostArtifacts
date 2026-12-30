@@ -2,7 +2,7 @@
  * Links of which the site keeps only a hash: an invite, and the one that signs a phone in. The screen that shows one has
  * an address of its own, so that it is still there when the browser loads the screen anew or comes back to it.
  */
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { browserGet, browserPost, followLink, sessionCookie } from "./support/helpers.ts";
 import { wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
