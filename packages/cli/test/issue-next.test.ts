@@ -26,6 +26,9 @@ const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
   decision_since: null,
   questions: [],
   reviewed_at: null,
+  receiver: null,
+  accepted_at: null,
+  accepted_by: null,
   milestone: null,
   parent: null,
   branch: "dec-1-the-bell-rings-twice",
@@ -112,7 +115,7 @@ describe("codesk issue next", () => {
     const [, how] = said.split("--- End of DEC-1 ---\n\n");
     expect(how).toMatch(/^The owner has reviewed DEC-1, .* on the branch dec-1-the-bell-rings-twice, /);
     expect(how).toContain('codesk issue ask DEC-1 "…" --choice "…" --choice "…" --recommend "…"');
-    expect(how).toContain('codesk issue edit DEC-1 --check "…" --check "…" --state in_review');
+    expect(how).toContain('codesk issue edit DEC-1 --check "…" --check "…" --report "…"');
     expect(how).toContain("codesk issue edit DEC-1 --state todo");
   });
 
@@ -216,7 +219,7 @@ describe("an agent with the tools", () => {
     const [text, how] = said.split("--- End of DEC-1 ---\n\n");
     expect(text).toContain("Once is enough.");
     expect(how).toMatch(/^The user has reviewed DEC-1, /);
-    expect(how).toContain("issue_update with check and state in_review");
+    expect(how).toContain("issue_update with check and report");
     expect(how).not.toContain("codesk");
     expect(await call("issue_update", { issue: "DEC-1", body: "Twice is one too many." })).toMatch(/^Now: DEC-1/);
     expect(sent.at(-1)!.body).toEqual({ body: "Twice is one too many.", base: "Once is enough." });

@@ -53,6 +53,17 @@ const LINES: [kind: string, detail: Detail, en: string, ja: string][] = [
   ["unreviewed", {}, "took back that it is reviewed", "レビュー済みを取り消し"],
   ["unreviewed", { why: "rewritten" }, "so it has to be reviewed again", "レビュー済みを解除"],
   ["taken", {}, "took it up, as it was reviewed", "レビュー済みの課題として着手"],
+  ["receiver", { to: "Robin" }, "had Robin receive it", "受け取る人をRobinに変更"],
+  ["receiver", { to: null }, "had the owner receive it", "受け取る人をオーナーに変更"],
+  ["accepted", {}, "received it", "受け取り"],
+  ["unaccepted", {}, "took back that they received it", "受け取りを取り消し"],
+  [
+    "unaccepted",
+    { url: PULL },
+    `pushed to <${PULL}>, so it has to be looked at again`,
+    `<${PULL}>にpushしたため、確かめ直しに変更`,
+  ],
+  ["returned", {}, "gave it back", "戻し"],
   ["toString", {}, "changed it", "変更"],
 ];
 

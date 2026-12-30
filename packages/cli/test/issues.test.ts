@@ -46,6 +46,9 @@ const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
   decision_since: null,
   questions: [],
   reviewed_at: null,
+  receiver: null,
+  accepted_at: null,
+  accepted_by: null,
   milestone: null,
   parent: null,
   branch: null,
@@ -101,6 +104,7 @@ const said = (id: string, body: string, more: Partial<IssueCommentView> = {}): I
   recommended: null,
   settled: false,
   answers: false,
+  reports: false,
   created_at: NOON,
   edited_at: null,
   ...more,
@@ -358,6 +362,22 @@ describe("codesk issue", () => {
     await expect(run("edit", "DEC-1")).rejects.toThrow("with what to change");
   });
 
+  it("hands over what was made with a report, and finds what was received since", async () => {
+    const file = join(mkdtempSync(join(f.work, "report-")), "report.md");
+    writeFileSync(file, "It rings **once**.\n");
+    await run("edit", "DEC-1", "--check", "Look", "--report", "It rings once.");
+    await run("edit", "DEC-1", "--report-file", file);
+    expect(changes().map((x) => x.body)).toEqual([
+      { check: ["Look"], report: "It rings once." },
+      { report: "It rings **once**.\n" },
+    ]);
+    await expect(run("edit", "DEC-1", "--report", "x", "--report-file", file)).rejects.toThrow(
+      "Give the report with --report or with --report-file, not both.",
+    );
+    await run("list", "--accepted");
+    expect(sent.at(-1)!.path).toBe("/issues?project=Deck&accepted=1");
+  });
+
   it("refuses what it would not do, and says what does it", async () => {
     const refused = async (...args: string[]) =>
       run(...args).then(
@@ -385,7 +405,7 @@ describe("codesk issue", () => {
       [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks one."],
       [
         ["list", "--priority", "urgent"],
-        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --reviewed, --since, --limit.",
+        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --reviewed, --accepted, --since, --limit.",
       ],
       [["start", "DEC-1", "--state", "todo"], "`codesk issue start` does not take --state"],
       [["ask", "DEC-1", "Which?", "--as-me"], "`codesk issue ask` does not take --as-me"],
@@ -509,6 +529,7 @@ describe("codesk issue", () => {
       title: `No. ${number}`,
       body: "",
       headRefName: "x",
+      headRefOid: "4f1c2d3",
       baseRefName: "main",
       state: "OPEN",
       isDraft: false,
@@ -766,6 +787,14 @@ describe("issues for agents", () => {
     );
   });
 
+  it("are handed over with a report, and found once they are received", async () => {
+    const { call } = await agent();
+    await call("issue_update", { issue: "DEC-1", report: "It rings once." });
+    expect(changes().at(-1)!.body).toEqual({ report: "It rings once." });
+    await call("issue_list", { accepted: true });
+    expect(sent.map(({ path }) => path)).toContain("/issues?project=Deck&accepted=1");
+  });
+
   it("are known to the agent as it left them: with addresses of pictures, and with boxes ticked", async () => {
     const { call } = await agent();
     const base = async () => {
@@ -845,6 +874,25 @@ describe("in words", () => {
     );
   });
 
+  it("say who looks at what was made, unless that is the owner, and that they have received it", () => {
+    const NOW = "2026-12-03T12:00:00.000Z";
+    const line = (more: Partial<IssueSummary>) => issueLine(summary({ state: "in_review", ...more }));
+    expect(line({})).toBe("DEC-1 [In Review] The bell rings twice");
+    expect(line({ receiver: "Robin" })).toContain("(waits for Robin to receive it)");
+    expect(line({ receiver: "Robin", accepted_at: NOW, accepted_by: "Robin" })).toContain("(received, can be merged)");
+    expect(line({ state: "done", accepted_at: NOW, accepted_by: "Robin" })).toBe("DEC-1 [Done] The bell rings twice");
+
+    const received = { accepted_at: NOW, accepted_by: "Robin", receiver: "Robin" };
+    const text = formatIssue(
+      whole({ state: "in_review", ...received, comment_list: [said("r", "Once.", { by_agent: true, reports: true })] }),
+    );
+    expect(text).toMatch(
+      /\nReceived by Robin 2026-12-0\d \d\d:\d\d: its pull requests can be merged as they are now, and it is done with that\nReceiver: Robin\n/,
+    );
+    expect(text).toMatch(/\[r\] .* — the report\n {2}Once\./);
+    expect(formatIssue(whole({ state: "done", ...received }))).toMatch(/\nReceived by Robin 2026-12-0\d \d\d:\d\d\n/);
+  });
+
   it("a very long talk keeps its latest part", () => {
     const d = whole({
       body: "B".repeat(60_000),
@@ -873,6 +921,7 @@ describe("in words", () => {
       title: "T",
       body: "Closes DEC-1",
       headRefName: "x",
+      headRefOid: "4f1c2d3",
       baseRefName: "main",
       state: "OPEN" as const,
       isDraft: true,
@@ -892,6 +941,7 @@ describe("in words", () => {
       at: p.updatedAt,
       since: p.createdAt,
       into_default: true,
+      head: "4f1c2d3",
       by: "octo",
     });
     expect(

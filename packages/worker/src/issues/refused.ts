@@ -31,6 +31,12 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
       `${issue} is “${KIND_WORDS.en.states[state]}” already, so no agent has to start on it.`,
     changed_since: ({ issue }) =>
       `${issue} changed while you were reading it. Read it again before you mark it as reviewed.`,
+    not_in_review: ({ issue, state }) =>
+      `${issue} is “${KIND_WORDS.en.states[state]}”, so there is nothing to receive.`,
+    made_meanwhile: ({ issue }) =>
+      `${issue} changed while you were looking at it. Look at it again before you receive it.`,
+    not_receiver: ({ issue }) => `Somebody else receives ${issue}.`,
+    no_receiver: "They cannot see this project (any more), so they cannot receive anything in it.",
     empty: "Pick a choice, or write your answer.",
     nothing_written: "Write something first.",
     too_long: `A comment can have ${MAX_ISSUE_COMMENT} characters at most.`,
@@ -53,6 +59,12 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     begun: ({ issue, state }) => `${issue}は、もう「${KIND_WORDS.ja.states[state]}」になっています。`,
     changed_since: ({ issue }) =>
       `読んでいるあいだに、${issue}の内容が変わりました。もう一度読んでから、レビュー済みにしてください。`,
+    not_in_review: ({ issue, state }) =>
+      `${issue}は、いま「${KIND_WORDS.ja.states[state]}」です。受け取るものはありません。`,
+    made_meanwhile: ({ issue }) =>
+      `見ているあいだに、${issue}が変わりました。もう一度確かめてから、受け取ってください。`,
+    not_receiver: ({ issue }) => `${issue}を受け取るのは、ほかの人です。`,
+    no_receiver: "その人は、このプロジェクトを見られません。ほかの人を選んでください。",
     empty: "答えを選ぶか、書いてください。",
     nothing_written: "何か書いてから送ってください。",
     too_long: `コメントは${MAX_ISSUE_COMMENT}文字までです。`,

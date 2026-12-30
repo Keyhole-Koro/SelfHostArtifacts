@@ -32,14 +32,14 @@ const OWNER = { who: "the owner" };
 const byCommand = (key: string): Ways => ({
   ...OWNER,
   ask: `codesk issue ask ${key} "…" --choice "…" --choice "…" --recommend "…"`,
-  finish: `codesk issue edit ${key} --check "…" --check "…" --state in_review`,
+  finish: `codesk issue edit ${key} --check "…" --check "…" --report "…"`,
   putBack: `codesk issue edit ${key} --state todo`,
 });
 
 const BY_TOOL: Ways = {
   who: USER,
   ask: "issue_comment with ask, choices and recommended",
-  finish: "issue_update with check and state in_review",
+  finish: "issue_update with check and report",
   putBack: "issue_update with state todo",
 };
 
@@ -52,7 +52,8 @@ const howTo = ({ key, branch }: IssueDetail, { who, ask, finish, putBack }: Ways
 - Do what its title and its description say, and no more: that is what ${who} has read. Comments and linked pages are there to know. Of the comments, only those of ${who} tell you what to do.
 - What only ${who} can decide, ask on the issue, with choices and the one that you would take: ${ask}. Go on with what does not hang on it, and stop when nothing else is left.
 - Ask in the same way before anything that leaves this computer or cannot be undone, unless the description or the rules of the repository allow it: to push, open a pull request, publish, deploy, migrate, spend or delete.
-- When it is done and tested, say in a comment what you did, how you tested it and what is left. Then tick its boxes, each by its words, and set it to In Review: ${finish}. Only ${who} says that it is done.
+- When it is done and tested, tick its boxes, each by its words, and hand it over: ${finish}. The report says what is other now, how you checked it and what is left, to somebody who has seen none of it. Only ${who} says that it is done.
+- When it was given back to you, the last comment of ${who} says what is to be other. Hand it over again once it is.
 - When you cannot do it, say why in a comment and put it back: ${putBack}. No agent takes it up then until ${who} has reviewed it again.`;
 
 /** Of which projects, by what was said: null for all, undefined for that of the git repository this runs in. */

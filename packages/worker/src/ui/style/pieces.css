@@ -107,6 +107,11 @@
     position: absolute;
     inset: -2px 0;
   }
+  .props dd > .btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
 }
 .props .stands > summary > span {
   overflow: hidden;
@@ -114,6 +119,7 @@
   white-space: nowrap;
 }
 .props dd > .btn {
+  position: relative;
   height: 32px;
   padding: 0 8px;
   margin: 0 -8px 0 0;

@@ -5,7 +5,8 @@
  */
 import { all, isConverting, on } from "./dom.browser.ts";
 
-const FOLD = "details.reply";
+/** What is written under the word that asks for it: an answer, or why one gives back what was made (issues/screens/receive.ts). */
+const FOLD = "details:is(.reply, .back)";
 
 /** Closes the field for an answer. Whoever was in it with the keys goes on from the word that opens it. */
 function close(fold: HTMLDetailsElement): void {

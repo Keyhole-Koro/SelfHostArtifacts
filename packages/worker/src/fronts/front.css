@@ -445,7 +445,7 @@ td .cell {
   margin-top: 12px;
 }
 /* What takes an answer at one tap, and has come just now, is to be read first. */
-:is(.answer, .offer, .wishes) form,
+:is(.answer, .decide, .offer, .wishes) form,
 .review > * {
   transition: opacity 0.3s;
 }

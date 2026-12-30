@@ -52,7 +52,7 @@ describe("an issue beside a list", () => {
     expect(wordsOf(await beside(other))).toContain("Canceled Paint the gate");
   });
 
-  it("in review leads to its pull request, and is done at a press", async () => {
+  it("in review leads to what was made, and to its pull request", async () => {
     const key = await issue("Harbor", "Mend the wall", { state: "in_review" });
     const pull = (n: number, state: string) => {
       const about = { title: key, branch: `wall-${n}`, body: "", into_default: true, by: "sam" };
@@ -62,24 +62,26 @@ describe("an issue beside a list", () => {
     await json("PATCH", `/api/v1/issues/${key}`, { state: "in_review" });
     const pane = await beside(key);
     expect(linkTo(pane, "View PR"), "the one that is open").toBe("https://github.com/x/wall/pull/7");
+    expect(linkTo(pane, "Look at what was made")).toBe(`/p/Harbor/review?issue=${key}`);
     const theirs = await beside(key, guest);
     expect(linkTo(theirs, "View PR")).toBeDefined();
-    expect(theirs, "is not theirs to change").not.toContain("Mark as done");
+    expect(wordsOf(theirs)).toContain("The owner receives it.");
 
-    const { to } = await send(`/issues/${key}`, hiddenIn(partOf(pane, 'class="review"'), `/issues/${key}`));
-    expect(to).toBe(`/p/Harbor?open=${key}&${did(`moved.${key}.in_review.done`)}`);
-    expect(wordsOf(await line(to))).toContain(`${key} is now in “Done” Undo`);
+    await json("PATCH", `/api/v1/issues/${key}`, { state: "done" });
     expect(await beside(key)).not.toContain('class="review"');
   });
 
-  it("has one filled button at most, which a question comes to before the pull request", async () => {
+  it("has one filled button at most, which a question comes to before what was made", async () => {
     const key = await issue("Harbor", "Mend the quay", { state: "in_review" });
     const url = "https://github.com/x/quay/pull/9";
     const pull = { url, title: key, state: "open", branch: "quay", body: "", into_default: true, by: "sam" };
     await json("POST", "/api/v1/issues/pulls", { pulls: [pull] });
-    const filled = async () =>
-      [...(await beside(key)).matchAll(/class="btn go"[^>]*>([^<]*)/g)].map(([, says]) => says);
-    expect(await filled()).toEqual(["View PR"]);
+    const filled = async (who = owner) =>
+      [...(await beside(key, who)).matchAll(/class="btn go"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)/gs)].map(
+        ([, says]) => says,
+      );
+    expect(await filled()).toEqual(["Look at what was made"]);
+    expect(await filled(guest), "who does not receive it").toEqual(["View PR"]);
     await json("POST", `/api/v1/issues/${key}/comments`, { body: "With stone?", ask: true });
     expect(await filled()).toEqual(["Answer"]);
   });

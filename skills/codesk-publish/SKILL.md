@@ -123,6 +123,11 @@ The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…`
   `issue_list`. A page is for what is read or compared, such as the options behind a decision.
 - When the user tells you to work through the issues that they have reviewed, `issue_next` takes up one after
   another and says how to go about it. Only they review issues, on the site: do not ask to do it for them.
+- When you are done with an issue, hand it over: `issue_update` with `report`, in Markdown. It says what is different now
+  for whoever uses it, how you checked that and what is left, with links to the pages that show it. A person reads it to
+  receive the work or give it back, and has seen none of it, so begin with what they can look at.
+- `issue_list` with `accepted` has what was received: merge its pull requests as they are when the user asks you to. What
+  you push to one after that has to be received again. One that was given back says why in its last comment.
 - What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you
   make it). It waits at the top of their list. Give two to four `choices` whenever it can be answered by
   choosing, each short enough for a button, and name the one you would take in `recommended`; the question

@@ -4,7 +4,7 @@ import { session, signedJson } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { workingBranch } from "../git.ts";
 import { command, tool } from "../operation.ts";
-import { flag, type Given, orEmpty, value, values } from "../options.ts";
+import { fileOf, flag, type Given, orEmpty, value, values } from "../options.ts";
 import { formatChange, USER } from "./format.ts";
 import { key, keys, links, pictures, priority } from "./input.ts";
 import { issue, keyOf } from "./issue.ts";
@@ -71,6 +71,14 @@ export const CHANGES = {
 };
 const { state: _, ...CHANGES_BUT_STATE } = CHANGES;
 
+/** What an agent has made, for whoever looks at it. */
+const REPORT = { report: value, "report-file": value };
+function reportOf(o: Given<typeof REPORT>): string | undefined {
+  if (o.report !== undefined && o["report-file"] !== undefined)
+    throw badArgs("Give the report with --report or with --report-file, not both.");
+  return o.report ?? fileOf(o["report-file"], "report-file");
+}
+
 const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
   given({
     title: o.title,
@@ -105,12 +113,13 @@ const editCommand = command({
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
-                      [--ask <question> [--choice <c>]… [--recommend <c>]]`,
+                      [--ask <question> [--choice <c>]… [--recommend <c>]] [--report <text> | --report-file <file>]
+                                    --report hands over what you made: the issue is in review, and its receiver reads this`,
   words: [0, Infinity],
-  options: CHANGES,
+  options: { ...CHANGES, ...REPORT },
   run: async ({ words, options }) => {
     const key = onlyIssue("edit", words, " --state in_progress, or what else is to change");
-    const change = changeFrom(options);
+    const change = given({ ...changeFrom(options), report: reportOf(options) });
     if (!Object.keys(change).length) throw usage("edit <key> with what to change, e.g. --state in_progress");
     return (await changeIssue(key, change)).changed;
   },
@@ -219,6 +228,13 @@ const editTool = tool({
     links: links(z),
     remove_links: keys(z),
     pictures: pictures(z),
+    report: z
+      .string()
+      .optional()
+      .describe(
+        "Hands over what you made, in Markdown, and sets the issue to in_review: what is other now for whoever uses it, how you checked it, and what is left. " +
+          "A person reads it to receive the work or give it back, so write it for somebody who has seen none of it",
+      ),
   }),
   run: async ({ issue: named, edits, ...change }, agent) => {
     const k = await keyOf(named);

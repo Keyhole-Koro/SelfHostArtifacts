@@ -28,7 +28,8 @@ function tooWide(): string[] {
 function tooSmall(): string[] {
   const missed = [];
   // A link in a sentence is as high as its line. The last ones are not to be hit now, or only by our scripts.
-  const all = `:is(a[href]:not(p a), button, summary, select, textarea, input:not([type=hidden], [type=file]))
+  const all =
+    `:is(a[href]:not(:is(p, .md li) a), button, summary, select, textarea, input:not([type=hidden], [type=file]))
     :not(:disabled, [aria-disabled=true], [tabindex="-1"], [inert] *)`.replace(/\)\s+:not/, "):not");
   const nameOf = ({ tagName, className, ariaLabel, textContent }: Element) =>
     `${tagName}.${className} "${(ariaLabel ?? textContent ?? "").trim().slice(0, 60)}"`;

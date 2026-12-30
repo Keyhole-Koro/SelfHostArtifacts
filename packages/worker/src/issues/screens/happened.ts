@@ -73,6 +73,11 @@ const DID = inLanguages<Did>({
     reviewed: () => "reviewed it",
     unreviewed: ({ why }) => (why ? "so it has to be reviewed again" : "took back that it is reviewed"),
     taken: () => "took it up, as it was reviewed",
+    receiver: ({ to }) => (to ? `had ${text(to)} receive it` : "had the owner receive it"),
+    accepted: () => "received it",
+    unaccepted: ({ url }, naming) =>
+      url ? ["pushed to ", naming(text(url)), ", so it has to be looked at again"] : "took back that they received it",
+    returned: () => "gave it back",
   },
   ja: {
     imported: ({ from }) => `${place(from)}から取り込み`,
@@ -119,6 +124,11 @@ const DID = inLanguages<Did>({
     reviewed: () => "レビュー済みに変更",
     unreviewed: ({ why }) => (why ? "レビュー済みを解除" : "レビュー済みを取り消し"),
     taken: () => "レビュー済みの課題として着手",
+    receiver: ({ to }) => `受け取る人を${to ? text(to) : "オーナー"}に変更`,
+    accepted: () => "受け取り",
+    unaccepted: ({ url }, naming) =>
+      url ? [naming(text(url)), "にpushしたため、確かめ直しに変更"] : "受け取りを取り消し",
+    returned: () => "戻し",
   },
 });
 

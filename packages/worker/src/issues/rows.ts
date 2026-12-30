@@ -28,6 +28,11 @@ export interface IssueRow {
   decision_at: string | null;
   /** When the owner reviewed it, so that an agent may take it up by itself (reviewed.ts). Only one in "todo" has it. */
   reviewed_at: string | null;
+  /** Who looks at what was made (receiving.ts); null: the owner. */
+  receiver: string | null;
+  /** When they received it, and who did. Only one in "in_review", which waits for a merge then, or in "done" has it. */
+  accepted_at: string | null;
+  accepted_by: string | null;
   parent: string | null;
   milestone: string | null;
   branch: string | null;
@@ -63,6 +68,8 @@ export interface CommentRow {
   recommended: string | null;
   settled_at: string | null;
   answers: number;
+  /** 1: an agent hands over with it what it has made. */
+  reports: number;
   created_at: string;
   edited_at: string | null;
   source: string | null;
@@ -99,6 +106,8 @@ export interface RefRow {
   imported: number;
   unlinked: number;
   page_id: string | null;
+  /** Of a pull request: its newest commit, where that is known. */
+  head: string | null;
   created_at: string;
   updated_at: string;
 }

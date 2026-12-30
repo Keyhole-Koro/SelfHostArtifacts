@@ -9,6 +9,8 @@ import type { Standard } from "./standard.ts";
 
 interface FrontWords {
   top: string;
+  /** Where whoever receives what was made looks at one issue after the other. */
+  review: string;
   // Blocks
   waiting: string;
   inFlight: string;
@@ -179,6 +181,7 @@ interface FrontWords {
 export const FRONT_WORDS = inLanguages<FrontWords>({
   en: {
     top: "Top",
+    review: "Review",
     waiting: "Waiting for you",
     inFlight: "In flight",
     nextUp: "Next up",
@@ -410,6 +413,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
   },
   ja: {
     top: "トップ",
+    review: "レビュー",
     waiting: "判断待ち",
     inFlight: "動いている課題",
     nextUp: "次の課題",

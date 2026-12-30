@@ -13,7 +13,7 @@ import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
 import { type LeafRow, MOST_LEAVES, readOf } from "./blocks/tree.ts";
 import { isKnown } from "./check.ts";
 import { nameOfGroups, nameOfRows } from "./row-names.ts";
-import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
+import { type At, isPickedIn, lastingPicks, placeAddress, reviewAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
 import { FRONT_WORDS } from "./words.ts";
 
@@ -135,9 +135,16 @@ export const marksPage = ({ frame }: Shape): boolean => !!frame.left?.some(hasPa
 export const hasTree = ({ frame }: Shape): boolean =>
   !!frame.left?.some((block) => hasPages(block) && block.as === "tree");
 
-/** A place inside a project: its top, or the full list of a kind. */
-export function placeIn({ look, there, screen }: Around, shape: Shape, to: FrontKind | "top"): Place {
+/** A place inside a project. */
+export function placeIn({ look, there, inReview, screen }: Around, shape: Shape, to: At): Place {
   const { lang } = screen;
+  if (to === "review")
+    return {
+      href: reviewAddress(look.project),
+      icon: "check",
+      label: FRONT_WORDS[lang].review,
+      waiting: inReview.theirs,
+    };
   const picked = lastingPicks(shape, look);
   const href = placeAddress({ project: look.project, picked }, to);
   if (to === "top") return { href, icon: "front", label: FRONT_WORDS[lang].top };
@@ -147,15 +154,15 @@ export function placeIn({ look, there, screen }: Around, shape: Shape, to: Front
 }
 
 /**
- * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already, as
- * a tree of all pages does. None, when that leaves only the top. `isInside`: they are not at the list itself, but at one
- * thing of it.
+ * Where one can go inside a project: its top, what is in review there, and the full list of each kind that the left pane
+ * does not hold already, as a tree of all pages does. None, when that leaves only the top. `isInside`: they are not at the
+ * list itself, but at one thing of it.
  */
-export function placesOf(it: Around, shape: Shape, at: FrontKind | "top", isInside = false): Place[] {
-  const { keepsIssues, there } = it;
+export function placesOf(it: Around, shape: Shape, at: At, isInside = false): Place[] {
+  const { keepsIssues, there, inReview } = it;
   const holdsAll = hasTree(shape) && there.pages <= MOST_LEAVES;
-  const isThere = { issues: keepsIssues, pages: there.pages > 0 && !holdsAll };
-  const kinds = (["issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
+  const isThere = { review: inReview.all > 0, issues: keepsIssues, pages: there.pages > 0 && !holdsAll };
+  const kinds = (["review", "issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
   if (!kinds.length) return [];
   return (["top", ...kinds] as const).map((to) => ({ ...placeIn(it, shape, to), current: at === to }));
 }

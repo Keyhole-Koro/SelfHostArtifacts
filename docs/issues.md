@@ -50,9 +50,9 @@ another issue, its parts. Until somebody has begun, "Take back" ends it.
   more. A comment changes nothing: the agent goes by the title, the description and what you said yourself.
 - **It counts once.** What an agent cannot do it puts back, and says why. No agent takes it up again before you have
   reviewed it once more.
-- **You say when it is done.** The agent puts it in "In Review", with a comment on what it did, how it tested that and what
-  is left. What only you can decide it asks on the issue. It also asks before it pushes, publishes, deletes or spends
-  anything, unless the description or the rules of the repository allow that.
+- **You say when it is done.** The agent puts it in "In Review" with a report, and you [receive it](#receiving-what-was-made).
+  What only you can decide it asks on the issue. It also asks before it pushes, publishes, deletes or spends anything,
+  unless the description or the rules of the repository allow that.
 
 You can also send an agent through them yourself, in a repository: "Work through the issues that I have reviewed." It
 has a tool for that (`issue_next`), or runs the command:
@@ -78,6 +78,33 @@ codesk issue next --project Harbor --project Lighthouse --request 7f3a --json
 - `takes` puts the button on the issues of those projects, and the computer's name beside it. Say it again every 6 hours: a
   computer that says nothing for 13 hours is taken to be asleep or off, and the issue says so.
 - `codesk issue pulse` changes when an issue is reviewed. A program asks for the next one only then.
+
+## Receiving what was made
+
+While something is in review in a project, "Review" stands among its places, with how much waits for you. It shows one issue
+after the other: what the agent reports, the pull requests and pages to look at, and what you had asked for. The most
+urgent come first, then those that have waited longest. At the lower edge there are two buttons, always in the same place:
+
+- **Receive.** With no pull request left to merge, the issue is done. Else it waits under "Received, to be merged", and is
+  done once GitHub tells that all of them are merged. The next issue is there at once, and "Undo" takes you back.
+- **Give back**, with what is to be different. The conversation that works on the issue has it back. Where there is none, it
+  is up next for whichever agent is free, as if you had reviewed it anew.
+
+What you receive is what you have seen. When the issue has changed while you were reading, you are asked to look again. And
+when something is pushed to one of its pull requests afterwards, the issue waits for you once more, and says why.
+
+**You receive everything, unless you say otherwise.** "Receiver" beside an issue names somebody else who sees the project.
+Then it waits for them and not for you, and only they can receive it or give it back. No agent can do either. What somebody
+else gives back waits for you, as only you have agents begin.
+
+This site merges nothing: agents do, for what was received.
+
+```bash
+codesk issue edit HAR-12 --report-file report.md   # an agent hands over what it has made: in review, with this to read
+codesk issue list --accepted                       # which were received, and can be merged
+```
+
+A report says what is different now, how that was checked and what is left, to somebody who has seen none of it.
 
 ## Where an issue is worked on
 
