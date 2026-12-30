@@ -6,6 +6,7 @@ import {
   BROWSER,
   comeBack,
   DESK,
+  drawn,
   expect,
   hold,
   inside,
@@ -1736,6 +1737,7 @@ describe("the script of a page", () => {
     // The screen draws no picture between the second press and that answer: it has not asked for the second card yet.
     await page.clock.install();
     await page.clock.pauseAt(Date.now() + 1000);
+    await drawn(page); // One may have been on its way.
     await press(green);
     await expect(page.locator(".remark")).toHaveAttribute("data-card", green);
     const answered = page.waitForResponse((response) => isFor(red)(new URL(response.url())));
@@ -1758,8 +1760,6 @@ describe("the script of a page", () => {
     await isUnder(page, card(page), marks(text).first());
     const forge = (places: object[]) =>
       text.locator("body").evaluate((_, places) => (window as any).forge(places), places);
-    const rests = () =>
-      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // What is no number is no place, and what is said of another thread is not about this card.
     await forge([
       { id: red, x: "1", y: {}, width: null, height: -5, top: "top" },
@@ -1768,14 +1768,14 @@ describe("the script of a page", () => {
       { id: green, x: 900, y: 500, width: 10, height: 10, top: 500 },
       { id: "+", x: 900, y: 500, width: 10, height: 10, top: 500 },
     ]);
-    await rests();
+    await drawn(page);
     await isUnder(page, card(page), marks(text).first());
     await expect(page).toHaveURL(new RegExp(`thread=${red}$`));
     // A place far off is still one in the page's area.
     const area = await boxOf(page.locator(".desk"));
     for (const far of [1e9, -1e9]) {
       await forge([{ id: red, x: far, y: 40, width: 1e300, height: 20, top: 40 }]);
-      await rests();
+      await drawn(page);
       const box = await boxOf(card(page));
       expect(box.x).toBeGreaterThanOrEqual(area.x + 12 - 1);
       expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width - 12 + 1);
