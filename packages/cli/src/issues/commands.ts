@@ -7,6 +7,7 @@ import { importIssues } from "./linear/import.ts";
 import { list } from "./list.ts";
 import { milestone } from "./milestone.ts";
 import { create } from "./new.ts";
+import { next, takes } from "./next.ts";
 import { projects, pulse } from "./projects.ts";
 import { show } from "./show.ts";
 import { sync } from "./sync.ts";
@@ -20,6 +21,7 @@ const COMMANDS: Record<Verb, Command> = {
   edit: edit.command,
   start,
   done,
+  next: next.command,
   comment: comment.command,
   ask,
   answer,
@@ -32,6 +34,7 @@ const COMMANDS: Record<Verb, Command> = {
   // For programs, not for agents: last, so that nobody takes `work` for the way to begin with an issue.
   work,
   deck,
+  takes,
 };
 export const ISSUE_COMMANDS: readonly Command[] = Object.values(COMMANDS);
 
@@ -39,6 +42,7 @@ export const ISSUE_COMMANDS: readonly Command[] = Object.values(COMMANDS);
 export const ISSUE_TOOLS: readonly Tool[] = [
   list.tool,
   show.tool,
+  next.tool,
   create.tool,
   edit.tool,
   comment.tool,
@@ -61,6 +65,7 @@ export function issueCommandOf(words: string[]): {
   const instead = (option: string) => {
     if (verb === "show" && option in CHANGES)
       return `\`codesk issue edit ${rest[0] ?? "<key>"} --${option} …\` changes it`;
+    if (option === "reviewed") return "only the owner says so, on the page of the issue";
     if (option === "label") return "--add-label adds one, --labels a,b sets them all";
     if (verb === "comment" && option === "ask")
       return "`codesk issue ask <key> <question…> [--choice <c>]…` asks the owner";

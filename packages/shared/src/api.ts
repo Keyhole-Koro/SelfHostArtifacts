@@ -197,6 +197,20 @@ export interface DesignResponse {
   pages: DesignText[];
   /** Pages with the label that do not count: not in Markdown (format), or saved last by someone else (author). */
   left_out: { url: string; why: "format" | "author" }[];
+  /** The kinds of diagram that this site has besides those of every site. An older one leaves them out. */
+  diagrams?: {
+    kinds: DiagramKind[];
+    /** Pages with that label that do not count, some of them for want of a script (diagram-kinds.ts). */
+    left_out: { url: string; why: "format" | "author" | "script" }[];
+  };
+}
+
+/** A block of code in the language `name` is shown as such a diagram. The page says how one is written. */
+export interface DiagramKind {
+  name: string;
+  url: string;
+  title: string;
+  description: string | null;
 }
 
 /** Changes a page's labels: `set` replaces them all; otherwise `add` and `remove`. */

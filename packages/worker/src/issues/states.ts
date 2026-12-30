@@ -15,6 +15,8 @@ export const stateFields = (
   state: to,
   started_at: started_at ?? (isBegun(to) ? at : null),
   closed_at: isClosed(to) ? (closed_at ?? at) : null,
+  // That the owner has reviewed it holds until somebody begins it, or puts it off (reviewed.ts).
+  ...(to !== "todo" && { reviewed_at: null }),
 });
 
 /** `pull`: the address of the pull request or commit that moves it; without one, somebody says so. */

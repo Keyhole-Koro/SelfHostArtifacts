@@ -98,13 +98,21 @@ export function lineOf<O extends Options, Least extends number>(
   const usage = () => badArgs(`Usage: codesk ${command.usage ?? command.name}`);
   // An empty word is as good as none.
   if (words.slice(0, least).filter(Boolean).length < least) throw usage();
+  // Another command may take several of what this one takes once.
+  const own = Object.entries(options).map(([name, given]) => {
+    const once = Array.isArray(given) && !("multiple" in takes[name]!);
+    return [name, once ? given[0] : given];
+  });
   // They were read by these very options, and as many words as it needs are there.
-  return { words, options, usage } as Line<O, Least>;
+  return { words, options: Object.fromEntries(own), usage } as Line<O, Least>;
 }
 
-/** All options of several commands. */
-export const optionsOf = (commands: readonly Syntax[]): Options =>
-  Object.assign({}, EVERY_COMMAND, ...commands.map((c) => c.options));
+/** All options of several commands. One that any of them takes several times is read so: lineOf() gives the others one. */
+export function optionsOf(commands: readonly Syntax[]): Options {
+  const kinds = commands.flatMap(({ options = {} }) => Object.entries(options));
+  const several = kinds.filter(([, kind]) => "multiple" in kind);
+  return { ...EVERY_COMMAND, ...Object.fromEntries([...kinds, ...several]) };
+}
 
 /** Reads a command line. What Node finds wrong with it becomes a line for the person. */
 export function parseLine(args: string[], options: Options) {

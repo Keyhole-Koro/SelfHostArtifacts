@@ -375,6 +375,39 @@ textarea.title {
   }
 }
 
+/* ---- That the owner has reviewed it, and what comes of that ---- */
+.reviewing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 18px;
+}
+.reviewing :is(p, .is) {
+  margin: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+/* As high as the button was that led to it, with what comes of that in the same place: nothing moves at the press. */
+.reviewing > .is {
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 40px;
+}
+.reviewing > .is > svg {
+  color: var(--p);
+}
+.reviewing b {
+  color: var(--ink);
+}
+.reviewing > .is .btn {
+  font-size: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+
 /* ---- Where an issue is worked on: a conversation on a computer, as a light before its name ---- */
 /* Its place in a row or on the issue is there before it says anything, and takes no room until then. */
 .marks:empty,

@@ -350,8 +350,12 @@ describe("codesk issue deck", () => {
 
 describe("what a program such as Agent Deck runs", () => {
   it("is no tool of agents, and stands at the end of the help, with what takes an issue up", async () => {
-    expect(ISSUE_TOOLS.map((tool) => tool.name).filter((name) => /work|deck/.test(name))).toEqual([]);
-    expect(ISSUE_COMMANDS.slice(-2).map((command) => command.name)).toEqual(["issue work", "issue deck"]);
+    expect(ISSUE_TOOLS.map((tool) => tool.name).filter((name) => /work|deck|takes/.test(name))).toEqual([]);
+    expect(ISSUE_COMMANDS.slice(-3).map((command) => command.name)).toEqual([
+      "issue work",
+      "issue deck",
+      "issue takes",
+    ]);
     const help = helpOn(["issue", "work"]);
     expect(help).toContain("  codesk issue work <key> --session <id> --state asking|waiting|working|idle|ended");
     expect(help).toContain("  codesk issue work --all --file <path>|-");
@@ -399,6 +403,7 @@ describe("a command on issues with --json that fails", () => {
       ["edit", "DEC-1", "--state", "done"],
       ["start", "DEC-1", "--branch", "fix"],
       ["done", "DEC-1"],
+      ["next", "--everywhere"],
       ["comment", "DEC-1", "Seen."],
       ["ask", "DEC-1", "Which?"],
       ["answer", "DEC-1", "This."],
@@ -408,6 +413,7 @@ describe("a command on issues with --json that fails", () => {
       ["work"],
       ["work", "--all", "--file", "-"],
       ["deck", DECK],
+      ["takes", "Deck"],
     ];
     const ran = await Promise.all(
       commands.map((args) => f.run(["issue", ...args, "--json"], { input: '{"sessions":[]}' })),

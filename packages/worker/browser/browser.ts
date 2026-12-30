@@ -77,7 +77,8 @@ export async function open(path: string, who?: Person, screen: BrowserContextOpt
     if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
   });
   window.on("weberror", (error) => errors.push(String(error.error())));
-  await window.route((url) => url.origin !== ORIGIN, answerLikeCdn);
+  // What a page has made itself (blob:) is there. WebKit asks for that, too.
+  await window.route(({ origin, protocol }) => origin !== ORIGIN && protocol !== "blob:", answerLikeCdn);
   if (who) await signIn(window, who);
   const page = await window.newPage();
   await page.goto(path);
@@ -122,6 +123,21 @@ export async function holdAnswer(page: Page, address: RegExp, ask: () => Promise
   await isMade;
   return goOn;
 }
+
+/**
+ * Resolves when the browser has drawn the window twice. Until then a scroll is not told, and what our scripts do before
+ * each picture is not done, which takes long on a computer that is busy. A clock of Playwright's does not hold this one.
+ */
+export const drawn = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let picture = 0; picture < 2; picture++)
+      await new Promise<void>((done) => {
+        new IntersectionObserver((_, observer) => {
+          observer.disconnect();
+          done();
+        }).observe(document.body);
+      });
+  });
 
 /** Resolves when the page has got so many answers from this address, and has done with them what it does. */
 export async function answered(page: Page, address: RegExp, times = 1): Promise<void> {

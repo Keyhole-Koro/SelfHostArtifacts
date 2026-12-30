@@ -1,5 +1,8 @@
 import { inLanguages } from "../../ui/lang.ts";
 
+/** "laptop or desk" */
+const anyOf = (computers: readonly string[]): string => computers.join(" or ");
+
 /** What the screens of an issue say, and an issue that opens beside a list (pane.ts). */
 export const ISSUE_WORDS = inLanguages({
   en: {
@@ -61,6 +64,19 @@ export const ISSUE_WORDS = inLanguages({
     waits: "Waits for your decision",
     toWaiting: "Put on my list",
     remove: "Delete the issue",
+
+    // Reviewing it, and which computer takes it up by itself then
+    review: "Mark as reviewed",
+    thenBegins: (computers: readonly string[]) => `Then ${anyOf(computers)} starts on it by itself.`,
+    reviewed: "Reviewed",
+    unreview: "Take back",
+    begins: (computers: readonly string[]) => `${anyOf(computers)} starts on it as soon as it is free.`,
+    beginsAwake: (computers: readonly string[]) => `${anyOf(computers)} starts on it once it is on again.`,
+    beginsAnswered: (computers: readonly string[]) => `${anyOf(computers)} starts on it once the question is answered.`,
+    beginsAfter: (computers: readonly string[], keys: readonly string[]) =>
+      `${anyOf(computers)} starts on it once ${keys.join(", ")} ${keys.length > 1 ? "are" : "is"} done.`,
+    beginsAfterParts: (computers: readonly string[]) => `${anyOf(computers)} starts on it once its parts are done.`,
+    noTakers: "Just now, no computer starts on issues by itself.",
 
     // Talking
     talk: "Comments and history",
@@ -160,6 +176,17 @@ export const ISSUE_WORDS = inLanguages({
     waits: "判断待ち",
     toWaiting: "判断待ちにする",
     remove: "課題を削除",
+
+    review: "レビュー済みにする",
+    thenBegins: (computers) => `${computers.join("か")}のエージェントが、自分で始めるようになります。`,
+    reviewed: "レビュー済み",
+    unreview: "取り消す",
+    begins: (computers) => `${computers.join("か")}のエージェントが、空きしだい始めます。`,
+    beginsAwake: (computers) => `${computers.join("か")}がつながると、エージェントが始めます。`,
+    beginsAnswered: (computers) => `質問に答えると、${computers.join("か")}のエージェントが始めます。`,
+    beginsAfter: (computers, keys) => `${keys.join("、")}が終わると、${computers.join("か")}のエージェントが始めます。`,
+    beginsAfterParts: (computers) => `内訳が終わると、${computers.join("か")}のエージェントが始めます。`,
+    noTakers: "いまは、自分で始めるパソコンがありません。",
 
     talk: "コメントと履歴",
     comments: "コメント",

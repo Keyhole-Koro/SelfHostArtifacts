@@ -22,6 +22,8 @@ interface IssueQuery {
   text?: string;
   /** Only those that wait for the owner's decision. */
   deciding?: boolean;
+  /** Only those that the owner has reviewed and nobody has begun. */
+  reviewed?: boolean;
   since?: string;
   limit?: number;
 }
@@ -37,6 +39,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
   set("parent", q.parent && (await keyOf(q.parent)));
   set("q", q.text);
   set("deciding", q.deciding ? "1" : undefined);
+  set("reviewed", q.reviewed ? "1" : undefined);
   set("since", q.since);
   set("limit", q.limit ? String(q.limit) : undefined);
   return { ...(await signedJson<IssueListResponse>(session(), "GET", `/api/v1/issues?${p}`)), project };
@@ -46,8 +49,9 @@ export const list = {
   command: command({
     name: "issue list",
     help: `  codesk issue list [words…] [--project <name> | --everywhere] [--state open|closed|all|<state,…>] [--label <l>]…
-                      [--milestone <m>|none] [--parent <key>] [--waiting] [--since <time>] [--limit n]
-                                    The issues of this git repository's project; --waiting: those that wait for your decision`,
+                      [--milestone <m>|none] [--parent <key>] [--waiting] [--reviewed] [--since <time>] [--limit n]
+                                    The issues of this git repository's project; --waiting: those that wait for your decision;
+                                    --reviewed: those that you have reviewed, which an agent takes up by itself`,
     words: [0, Infinity],
     options: {
       project: value,
@@ -59,6 +63,7 @@ export const list = {
       milestone: value,
       parent: value,
       waiting: flag,
+      reviewed: flag,
       since: value,
       limit: value,
     },
@@ -73,6 +78,7 @@ export const list = {
         parent: o.parent,
         text: words.join(" ").trim(),
         deciding: o.waiting,
+        reviewed: o.reviewed,
         since: o.since,
         limit: numberOf(o.limit, "limit"),
       });
@@ -108,6 +114,10 @@ export const list = {
       milestone: z.string().optional().describe('"none" for those in none'),
       parent: z.string().optional().describe("Only the parts of this issue"),
       waiting: z.boolean().optional().describe("Only those that wait for the user's decision"),
+      reviewed: z
+        .boolean()
+        .optional()
+        .describe("Only those that the user has reviewed, which an agent may take up by itself"),
       limit: z.number().int().positive().max(500).optional().describe("50 unless given"),
     }),
     run: async ({ project, query, waiting, ...q }) => {

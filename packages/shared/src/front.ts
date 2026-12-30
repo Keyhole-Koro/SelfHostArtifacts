@@ -33,6 +33,7 @@ export const FRONT_FIELDS = {
     milestone: { narrows: "one" },
     label: { narrows: "many" },
     waiting: { narrows: "one", values: [true, false] },
+    reviewed: { narrows: "one", values: [true, false] },
     blocked: {},
     boxes: {},
     pulls: {},
@@ -49,6 +50,9 @@ export const FRONT_FIELDS = {
     updated: { sorts: true, time: true },
   },
 } as const satisfies Record<FrontKind, Record<string, FrontField>>;
+
+/** The fields that are yes or no. */
+export const isYesOrNo = (field: string): boolean => field === "waiting" || field === "reviewed";
 
 /** What a fact can take of a kind: how many rows there are, how many of them are done, or when one changed last. */
 export const FRONT_TAKES = ["count", "done", "last"] as const;

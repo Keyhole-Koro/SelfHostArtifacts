@@ -26,6 +26,8 @@ export interface IssueRow {
   priority: number;
   /** Since when it waits for the owner to decide something. */
   decision_at: string | null;
+  /** When the owner reviewed it, so that an agent may take it up by itself (reviewed.ts). Only one in "todo" has it. */
+  reviewed_at: string | null;
   parent: string | null;
   milestone: string | null;
   branch: string | null;
@@ -127,6 +129,8 @@ export const issuesNamed = (refs: readonly IssueRef[]): Sql => sql`json_each(${J
  */
 export const CLOSED = sql`('done', 'canceled')`;
 export const OPEN = sql`('backlog', 'todo', 'in_progress', 'in_review')`;
+/** Those of the open ones on which nobody has worked yet, as isToBegin() has them. */
+export const NOT_BEGUN = sql`('backlog', 'todo')`;
 /** The order of milestones: the open ones first, and of those the one that is due first. */
 export const BY_DUE = sql`m.closed_at is not null, m.due is null, m.due, m.created_at`;
 /** The comment asks something that is not settled. */

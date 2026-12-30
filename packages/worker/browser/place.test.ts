@@ -105,6 +105,21 @@ describe("the lines that one reads", () => {
     await expect.poll(under).toBeGreaterThan(-60);
   });
 
+  it("stay to the nearest pixel when what is above them grows by a part of one", async () => {
+    const style = `body{margin:0}h1{margin:0;height:1000px}p{margin:0;height:900px}
+      @media(max-width:600px){h1{height:1100.75px}}`;
+    const lines = `<h1>Tides</h1><p>${tide}</p><p>${tide}</p>`;
+    const page = await open(await published("Grows", `<!doctype html><style>${style}</style>${lines}`), mika);
+    const [first, wide] = [inside(page, "Grows").getByText(tide).first(), await widthOf(page, "Grows")];
+    const top = () => first.evaluate((one) => one.getBoundingClientRect().top);
+    await first.evaluate(() => window.scrollTo(0, 1200));
+    await expect.poll(top).toBe(-200);
+    await expect.poll(() => page.evaluate(() => (history.state as { spot?: number } | null)?.spot)).toBe(1200);
+    await page.setViewportSize({ width: 560, height: 900 });
+    await expect.poll(() => widthOf(page, "Grows")).toBeLessThan(wide);
+    await expect.poll(async () => Math.abs((await top()) + 200)).toBeLessThanOrEqual(0.5);
+  });
+
   it("stay at the upper edge when a phone is turned, and turned back", async () => {
     const page = await open(long, mika, PHONE);
     await atTheLink(page);

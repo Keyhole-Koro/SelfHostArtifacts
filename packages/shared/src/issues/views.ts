@@ -69,6 +69,11 @@ export interface IssueSummary {
   /** Since when it waits for the owner's decision, and what is asked: none when they put it on top themselves. */
   decision_since: string | null;
   questions: IssueQuestion[];
+  /**
+   * When the owner reviewed it: from then on an agent may take it up without being told to (IssueNextResponse). Null: they
+   * have not, or somebody has begun it. An older site does not say.
+   */
+  reviewed_at: string | null;
   milestone: string | null;
   parent: string | null;
   branch: string | null;
@@ -151,6 +156,20 @@ export interface IssueCommentResponse extends Noted {
   issue: IssueSummary;
 }
 
+/** What a computer is given that asks for the next issue: one that the owner has reviewed, which is its work from now on. */
+export interface IssueNextResponse {
+  /** Null: there is none that can be begun. */
+  issue: IssueDetail | null;
+  /** The others that are reviewed and cannot be begun yet: they wait for the owner's answer, or for other issues. */
+  waiting: IssueSummary[];
+}
+
+/** Of which projects a computer takes up reviewed issues by itself. Null: of none. */
+export interface IssueTakesResponse {
+  computer: string;
+  projects: string[] | null;
+}
+
 export interface IssueListResponse extends Noted {
   issues: IssueSummary[];
   /** How many there are in each state, with the same filters but for the state. */
@@ -219,4 +238,20 @@ export interface HookSummary {
   /** The last thing that GitHub sent, and what came of it. */
   last_at: string | null;
   last_result: string | null;
+}
+
+/** The runs of a workflow that make issues, and what the owner is asked about each. */
+export interface RunRuleSummary {
+  id: string;
+  project: string;
+  /** The repository (my-org/app), and the file of the workflow in it. */
+  source: string;
+  workflow: string;
+  /** How the name of a run is read (runNamed). */
+  run_name: string;
+  labels: string[];
+  question: string;
+  choices: string[];
+  /** Where the owner says yes. Null: they did. */
+  approve_url: string | null;
 }

@@ -27,7 +27,7 @@ export const standardFor = (project: string): Sql =>
 export const NO_BLOCKS: Shape = { v: 1, frame: {} };
 
 /** What counts of an issue that somebody works on, or will: a row says of these what there is to say. */
-const OF_WORK = ["title", "key", "waiting", "priority", "boxes", "pulls", "updated"];
+const OF_WORK = ["title", "key", "waiting", "reviewed", "priority", "boxes", "pulls", "updated"];
 
 /** Their blocks have no titles: a block without one is named after what it shows, in the language of whoever reads it. */
 export const STANDARD_SHAPES: Record<Standard, Shape> = {

@@ -23,6 +23,49 @@ If the chart would have one or two data points, write the number in a stat tile 
 - A caption with the period and the source.
 - A height that suits the data (240–360px) and a width that follows its container.
 
+## In Markdown
+
+In a Markdown page, an issue or a comment, a block of code in [Vega-Lite](https://vega.github.io/vega-lite/docs/) 6 is shown
+as a chart:
+
+````markdown
+```vega-lite
+{
+  "title": { "text": "Kanto grew fastest", "subtitle": "Sign-ups per month in 2026, from the orders table" },
+  "data": {
+    "values": [
+      { "month": "2026-07-01T00:00", "region": "Kanto", "count": 120 },
+      { "month": "2026-08-01T00:00", "region": "Kanto", "count": 190 },
+      { "month": "2026-07-01T00:00", "region": "Kansai", "count": 110 },
+      { "month": "2026-08-01T00:00", "region": "Kansai", "count": 125 }
+    ]
+  },
+  "mark": "line",
+  "encoding": {
+    "x": { "field": "month", "type": "temporal", "timeUnit": "yearmonth", "title": null },
+    "y": { "field": "count", "type": "quantitative", "title": "Sign-ups" },
+    "color": { "field": "region", "title": null }
+  }
+}
+```
+````
+
+Say what is shown by what, and nothing about how it looks. Size, fonts, colours, axes and legend are CoDesk's, in light and
+dark mode, on a desk and on a phone: leave out `width`, `height`, `config` and colours.
+
+- **Give each field its `type`**: `quantitative`, `temporal`, `ordinal` or `nominal`.
+- **Names come in the order of the alphabet** unless you write `"sort": null` (as in the data) or `"sort": "-x"` (the
+  largest value first).
+- **Bars with long names lie down**: the names at `y`, the values at `x`. To write the values behind them, make a `layer`
+  of a `bar` and a `text` (`"mark": { "type": "text", "align": "left", "dx": 6 }`).
+- **At most 8 colours**, and 4 in a scatter plot: put the rest together as "Other". For one bar that matters, give it
+  `"color": { "condition": { "test": "datum.region == 'Kanto'", "value": "var(--series-1)" }, "value": "var(--border-strong)" }`.
+- **One scale for each axis.** Two measures are two charts, one under the other (`vconcat`).
+- **Data** of up to some fifty rows stands in the text. On a page, more of it can be a CSV or JSON file that is published
+  with the page: `"data": { "url": "sales.csv" }`. Nothing is loaded from elsewhere.
+- **A date without a time is one of UTC**, and may show as the day before: write `2026-07-01T00:00`.
+- It is strict JSON: no comments, no comma behind the last item.
+
 ## Chart.js with the page's tokens
 
 ```html

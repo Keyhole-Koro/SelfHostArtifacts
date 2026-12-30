@@ -8,14 +8,18 @@ import {
   type IssueCommentResponse,
   type IssueDetail,
   type IssueListResponse,
+  type IssueNextResponse,
   type IssuePulse,
   type IssueState,
+  type IssueTakesResponse,
   issueCommentEditSchema,
   issueCommentSchema,
   issueCreateSchema,
   issueDeckSchema,
   issueFileSchema,
   issueImportSchema,
+  issueNextSchema,
+  issueTakesSchema,
   issueUpdateSchema,
   issueWorkAllSchema,
   issueWorkSchema,
@@ -24,13 +28,15 @@ import {
   OPEN_STATES,
   projectSchema,
   pullSchema,
+  type RunRuleSummary,
+  runRuleSchema,
   stateFrom,
   type TrackerSummary,
   trackerKeySchema,
 } from "@codesk/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { setDeck } from "../accounts/store.ts";
+import { setDeck, setTakes } from "../accounts/store.ts";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
@@ -47,7 +53,9 @@ import { listIssues, pulse } from "./lists.ts";
 import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { tellAllWork, tellWork } from "./reports.ts";
+import { takeNext } from "./reviewed.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
+import { askForRuns, listRunRules, type RunRuleRow } from "./run-rules.ts";
 import { pictureResponse } from "./screens/files.ts";
 import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
@@ -94,6 +102,7 @@ issuesApi.get("/", async (c) => {
       milestone: q["milestone"] === "none" ? null : q["milestone"],
       parent: parent?.id,
       deciding: q["deciding"] === "1",
+      reviewed: q["reviewed"] === undefined ? undefined : q["reviewed"] === "1",
       text: q["q"],
       since: q["since"],
     },
@@ -133,6 +142,22 @@ issuesApi.post("/deck", async (c) => {
   const { id, name } = c.var.device;
   await setDeck(c.var.work.db, id, url);
   return c.json({ computer: name, deck: url });
+});
+
+/** The next issue that the owner has reviewed. From now on it is the work of whoever asks. */
+issuesApi.post("/next", async (c) => {
+  const { work } = c.var;
+  const { taken, waiting } = await takeNext(work, await jsonBody(c, issueNextSchema));
+  const issue = taken ? (await wholeIssue(work, taken)).issue : null;
+  return c.json<IssueNextResponse>({ issue, waiting });
+});
+
+/** That this computer asks for the next one by itself, again and again. It says so once more while it does. */
+issuesApi.post("/takes", async (c) => {
+  const { projects } = await jsonBody(c, issueTakesSchema);
+  const { id, name } = c.var.device;
+  await setTakes(c.var.work.db, id, projects, new Date().toISOString());
+  return c.json<IssueTakesResponse>({ computer: name, projects });
 });
 
 const trackerView = (c: C, { project, key, open, deciding, milestones, labels }: Tracker): TrackerSummary => ({
@@ -175,6 +200,10 @@ issuesApi.post("/pulls", async (c) => {
   return c.json({ pulls: pulls.map(({ url }, n) => ({ url, issues: issues[n]! })) });
 });
 
+/** Where the owner says yes to what a computer asks for. */
+const approveUrl = (c: C, project: string | null, section: "github" | "runs"): string =>
+  `${c.var.config.origin}/projects/${encodeURIComponent(project ?? "")}#${section}`;
+
 const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
   const { id, source, project, approved_at, device_id, last_at, last_result } = hook;
   const { origin } = c.var.config;
@@ -183,7 +212,7 @@ const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
     source,
     project,
     url: hookUrl(origin, id),
-    approve_url: approved_at ? null : `${origin}/projects/${encodeURIComponent(project ?? "")}#github`,
+    approve_url: approved_at ? null : approveUrl(c, project, "github"),
     ...(approved_at && device_id === c.var.device.id && { secret: await hookSecret(c.env.SESSION_SECRET, id) }),
     last_at,
     last_result,
@@ -200,6 +229,26 @@ issuesApi.post("/hooks", async (c) => {
   const { project } = await needTracker(c.var.work, input.project);
   const { hook, asked } = await askForHook(c.var.work, input.source, project);
   return c.json(await hookView(c, hook), asked ? 201 : 200);
+});
+
+const runRuleView = (c: C, rule: RunRuleRow): RunRuleSummary => {
+  const { id, project, source, workflow, run_name, question, approved_at } = rule;
+  const [labels, choices] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
+  const approve_url = approved_at ? null : approveUrl(c, project, "runs");
+  return { id, project, source, workflow, run_name, labels, question, choices, approve_url };
+};
+
+/** The runs of workflows that make issues. */
+issuesApi.get("/runs", async (c) => {
+  const rules = await listRunRules(c.var.work.db);
+  return c.json({ runs: rules.map((rule) => runRuleView(c, rule)) });
+});
+
+issuesApi.post("/runs", async (c) => {
+  const input = await jsonBody(c, runRuleSchema);
+  const { project } = await needTracker(c.var.work, input.project);
+  const { rule, asked } = await askForRuns(c.var.work, { ...input, project });
+  return c.json(runRuleView(c, rule), asked ? 201 : 200);
 });
 
 issuesApi.post("/files", async (c) => {

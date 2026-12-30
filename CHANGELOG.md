@@ -169,6 +169,15 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - With Japanese input on, the wide signs begin what the narrow ones do (`ー`, `１。`, `［　］`, `＃`, `＞`), once the
     conversion is confirmed. The Enter that confirms a conversion only confirms it, in every field, in Safari too.
   - Tab stays in the text (Escape, then Tab, leads out), and the arrows go up and down the rows of a table.
+- **Diagrams in Markdown.** Some blocks of code are shown as what they describe, on Markdown pages, in issues and in
+  comments: flows, plans and the like in `mermaid`, charts of data in `vega-lite`, boxes and drafts of screens in `sketch`,
+  which is a few signs of our own, and pictures that are drawn freely in `svg`. They have the colours of the site by day
+  and by night, can be read on a phone, and say what is wrong where they cannot be drawn. See
+  [docs/pages.md](docs/pages.md#diagrams).
+  - Screenshots and other pictures can stand in a `sketch` and in `svg`. In a sketch they can have marks with numbers, and
+    the words for each below: `@620,80 Press here`.
+  - Where a kind is missing, an agent adds it: a page labeled `diagram-kind` says how such a diagram is written, and a script
+    beside it draws it, in every page, issue and comment from then on. Settings and `codesk design` list them.
 - **What you have to decide** can have choices to press, and says which one the agent would take.
 - **Comments on a passage open at the passage.** The words have a small marker; a press on them opens what is said in a
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
@@ -247,6 +256,13 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - `codesk issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
   - A command on issues that was asked for `--json` and fails prints `{ "error": { "code", "message" } }` in one line
     on standard output. The exit code and what is said on standard error are as they were.
+- **An issue that you have reviewed gets done by itself.** Press "Mark as reviewed" on an issue that you have read, and an
+  agent on one of your computers begins with it, without being told to; "In Review" is where you find it again. The button
+  is there once a program on a computer takes up issues of the project, such as Agent Deck. Only you can review an issue.
+  See [docs/issues.md](docs/issues.md#issues-that-get-done-by-themselves).
+  - `codesk issue next` takes up the next one, `codesk issue list --reviewed` lists them, and agents have the tool
+    `issue_next`. An agent uses it only when you tell it to work through the reviewed issues.
+  - Issues can be picked by it in lists and in the front of a project.
 - **The site can move to another address, and the old one goes on leading to it.** Run `pnpm run deploy`
   with the new hostname: it asks about the old one, and moves the site only when the new address answers. Without a move
   nothing is different. The steps, and how to go back, are in
@@ -268,6 +284,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Everybody signs in once more, as a browser keeps that for each address. The same holds for drafts: send yours
     before you move.
 - Answers and undoing take the place of "Are you sure?".
+- **Runs of a workflow on GitHub can make issues**, such as one that looks into an alert: the issue is there when the run
+  begins, and you are asked what is to be done when it has ended. `codesk issue connect --workflow …` asks for it, and
+  you say yes in the browser: see [docs/issues.md](docs/issues.md#runs-of-a-workflow-make-them). A webhook that is there
+  already has to send "Workflow runs" too; as long as it does not, nothing changes.
 
 ### Better
 

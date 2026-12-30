@@ -1,7 +1,7 @@
 /**
- * What GitHub tells the site: pull requests and pushes, to POST /hooks/github/<id>. Only what is signed with
- * the hook's secret counts. The secret is derived from SESSION_SECRET and the hook's id, so the database does
- * not hold it.
+ * What GitHub tells the site: pull requests, pushes and runs of workflows (runs.ts), to POST /hooks/github/<id>. Only
+ * what is signed with the hook's secret counts. The secret is derived from SESSION_SECRET and the hook's id, so the
+ * database does not hold it.
  *
  * A hook listens to one repository, or to all of an owner's, and may be for the issues of one project only: whoever
  * can write there could name any issue. Pull requests from forks are left out, as anybody can open one of those.
@@ -16,6 +16,7 @@ import { isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
 import { approvedHook, type HookRow, heard } from "./hooks.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
+import { onRun, type RunEvent } from "./runs.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
@@ -107,12 +108,14 @@ async function onEvent(
   work: Work,
   hook: HookRow,
   event: string | undefined,
-  payload: PullEvent & PushEvent,
+  payload: PullEvent & PushEvent & RunEvent,
 ): Promise<string> {
   if (event === "ping") return "connected";
-  if (event !== "pull_request" && event !== "push") return `${(event ?? "nothing").slice(0, 40)}: left out`;
+  if (event !== "pull_request" && event !== "push" && event !== "workflow_run")
+    return `${(event ?? "nothing").slice(0, 40)}: left out`;
   if (!hears(hook, payload.repository?.full_name))
     return `from ${(payload.repository?.full_name ?? "nowhere").slice(0, 200)}, not ${hook.source}: left out`;
+  if (event === "workflow_run") return onRun(work, hook, payload);
   return event === "push" ? onPush(work, hook, payload) : onPull(work, hook, payload);
 }
 

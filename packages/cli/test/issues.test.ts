@@ -45,6 +45,7 @@ const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
   labels: [],
   decision_since: null,
   questions: [],
+  reviewed_at: null,
   milestone: null,
   parent: null,
   branch: null,
@@ -384,7 +385,7 @@ describe("codesk issue", () => {
       [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks one."],
       [
         ["list", "--priority", "urgent"],
-        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
+        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --reviewed, --since, --limit.",
       ],
       [["start", "DEC-1", "--state", "todo"], "`codesk issue start` does not take --state"],
       [["ask", "DEC-1", "Which?", "--as-me"], "`codesk issue ask` does not take --as-me"],
@@ -581,6 +582,12 @@ describe("codesk issue", () => {
     expect(body.replace(at, "HERE")).toBe(`![a](HERE) and ![b](${other}) and ![c](/etc/hostname)`);
     expect(sent.filter((x) => x.path.startsWith("/blobs/") && x.method === "PUT")).toHaveLength(1);
     sent = [];
+    // In the drawing of a diagram, too
+    await run("comment", "DEC-1", '<image href="other.png" width="700"/>', "--picture", other);
+    expect((changes().at(-1)!.body as { body: string }).body.replace(at, "HERE")).toBe(
+      '<image href="HERE" width="700"/>',
+    );
+    sent = [];
     await run("edit", "DEC-1", "--picture", other);
     expect(changes().at(-1)!.body).toEqual({
       body: expect.stringMatching(
@@ -637,6 +644,7 @@ describe("issues for agents", () => {
     expect(tools.map((t) => t.name)).toEqual([
       "issue_list",
       "issue_read",
+      "issue_next",
       "issue_create",
       "issue_update",
       "issue_comment",

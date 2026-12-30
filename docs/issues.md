@@ -9,7 +9,7 @@ codesk issue new "Search is slow" --key HAR    # the key once per project: HAR-1
 
 Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
 boxes to tick, parts, and links to other issues, pages and pull requests. There is a list and a board; both can be narrowed
-by anything an issue has. Text is Markdown, and pictures can be pasted.
+by anything an issue has. Text is Markdown, with [diagrams](pages.md#diagrams), and pictures can be pasted.
 
 ![The issues of a project in a list: in review, in progress, not begun](images/issues.png)
 
@@ -35,6 +35,49 @@ codesk issue start HAR-12
 codesk issue done HAR-12
 codesk issue --help                            # everything else
 ```
+
+## Issues that get done by themselves
+
+When you have read an issue and want it done, press "Mark as reviewed" on it. An agent then begins with it by itself: the
+most urgent first, and of those that are as urgent the one that you reviewed first. You need not tell anybody.
+
+The button is there once a computer takes up issues of that project, which a program on it does, such as Agent Deck. An
+issue that you have reviewed says which computer will begin with it, or what has to come first: your answer to a question,
+another issue, its parts. Until somebody has begun, "Take back" ends it.
+
+- **Only you can review an issue**, in your browser. No agent can, and nobody whom you invited.
+- **It counts for what you have read.** When somebody else writes the title or the description anew, it is not reviewed any
+  more. A comment changes nothing: the agent goes by the title, the description and what you said yourself.
+- **It counts once.** What an agent cannot do it puts back, and says why. No agent takes it up again before you have
+  reviewed it once more.
+- **You say when it is done.** The agent puts it in "In Review", with a comment on what it did, how it tested that and what
+  is left. What only you can decide it asks on the issue. It also asks before it pushes, publishes, deletes or spends
+  anything, unless the description or the rules of the repository allow that.
+
+You can also send an agent through them yourself, in a repository: "Work through the issues that I have reviewed." It
+has a tool for that (`issue_next`), or runs the command:
+
+```bash
+codesk issue list --reviewed                   # which are reviewed and not begun
+codesk issue next                              # takes up the next one, shows it whole, and says how to go about it
+```
+
+For a program that does it all day:
+
+```bash
+codesk issue takes Harbor Lighthouse           # this computer takes up issues of these projects; none: of no project
+codesk issue next --project Harbor --project Lighthouse --request 7f3a --json
+```
+
+- `next` begins the issue: it is In Progress from then on, on the branch that it has, or on one with its key and the words
+  of its title. When several computers ask at the same moment, each issue goes to one of them.
+- With `--json` it prints `{ "issue": …, "how": "…", "waiting": […] }`: the issue as `show --json` has it, or `null`; what
+  to tell the agent that does it; and the issues that are reviewed and have to wait for something.
+- `--request` is any name for the question. When the answer is lost on the way, ask again with the same name: you are given
+  the same issue, and not the one after it.
+- `takes` puts the button on the issues of those projects, and the computer's name beside it. Say it again every 6 hours: a
+  computer that says nothing for 13 hours is taken to be asleep or off, and the issue says so.
+- `codesk issue pulse` changes when an issue is reviewed. A program asks for the next one only then.
 
 ## Where an issue is worked on
 
@@ -97,6 +140,32 @@ forks count for nothing, as anybody can open one.
 `codesk issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the
 webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
 the settings of a project. Without a webhook, `codesk issue sync` asks `gh`.
+
+## Runs of a workflow make them
+
+A workflow on GitHub may look into something by itself: an alert, a nightly check. Its runs can make issues, so that what
+came of each is written down and waits for you:
+
+```bash
+codesk issue connect --workflow alert-check.yml --run-name "alert-check {env} {id} | {title}" \
+  --labels Alert --ask "What now?" --choice "Look into it" --choice "Wait" --choice "Leave it"
+```
+
+You say yes in the browser, where you see all of it. The same command with other values asks you again, and until you say
+yes the ones before stay. To end it, open the settings of the project.
+
+- `--run-name` is what the runs are called, which the workflow says itself (`run-name:`). `{title}` becomes the title of
+  the issue, `{id}` tells one incident from the next, and `{env}`, which can be left out, stands before the number of the
+  run: `stg-142`. A run whose name has another form makes no issue.
+- When a run begins, there is an issue with its number, its time and a link to it. When it has ended, also when it
+  failed, you are asked. A run that was cancelled asks nothing.
+- While an issue of the same title is open, the next run is noted there, and you are asked again if you had answered.
+- Only runs on the default branch count that were started by hand, by a program (`workflow_dispatch`,
+  `repository_dispatch`) or by the clock, and at most 30 a day in a project.
+- An issue has nothing from a run but its title, number, time and address: no logs, no commits, and nothing that an agent
+  wrote there. The title comes from the name of the run. Agents read it, so let no words of strangers into that name.
+- The webhook has to send "Workflow runs". The command makes one that does; one that is there already it leaves as it is,
+  and says what to change.
 
 ## Coming from Linear
 

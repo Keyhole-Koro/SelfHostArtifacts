@@ -1,11 +1,12 @@
 /** What an issue has to do with other issues: links between two of them, and the one that it is a part of. */
 import type { IssueUpdate } from "@codesk/shared";
+import { projectVisibleTo } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, type Sql, sql } from "../core/sql.ts";
-import type { Work } from "../core/work.ts";
+import type { Reader, Work } from "../core/work.ts";
 import { eventNaming, type Stamp } from "./history.ts";
 import { needIssues } from "./issues.ts";
-import { type IssueRow, keyOf, type LinkRow } from "./rows.ts";
+import { CLOSED, type IssueRow, keyOf, type LinkRow } from "./rows.ts";
 import { issueEvenDeleted } from "./store.ts";
 import { type Change, tell } from "./writing.ts";
 
@@ -31,6 +32,13 @@ export function linkRow(issueId: string, kind: LinkKind, otherId: string): LinkR
 
 export const insertLink = ({ from_id, to_id, kind }: LinkRow): Sql =>
   sql`insert or ignore into issue_links (from_id, to_id, kind) values (${from_id}, ${to_id}, ${kind})`;
+
+/** The open issues that block the issue `i` of a query, by their keys as JSON: those that whoever asks may see. */
+export const blockersOfRow = ({ actor }: Pick<Reader, "actor">): Sql =>
+  sql`(select json_group_array(key) from (select k.key || '-' || b.number as key from issue_links l
+    join issues b on b.id = l.from_id join issue_trackers k on k.project = b.project
+    where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ${CLOSED}
+      and ${projectVisibleTo(actor, sql`b.project`)} order by k.key, b.number))`;
 
 /** Links an issue with another one, and has both histories tell so. */
 export const link = (stamp: Stamp, kind: LinkKind, otherId: string): Sql[] => [

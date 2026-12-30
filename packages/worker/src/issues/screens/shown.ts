@@ -1,6 +1,7 @@
 import type { Html } from "../../ui/html.ts";
 import type { Screen } from "../../ui/screen.ts";
 import type { WholeIssue } from "../detail.ts";
+import type { Taker } from "../reviewed.ts";
 import type { IssueRow } from "../rows.ts";
 import type { Titles } from "../titles.ts";
 import type { DeckRow } from "../work.ts";
@@ -19,6 +20,8 @@ export interface Shown extends WholeIssue {
   labels: readonly string[];
   /** For the owner: the computers in whose Deck a conversation on it can begin. */
   decks: readonly DeckRow[];
+  /** For the owner: the computers that take up what is reviewed in its project by themselves. */
+  takers: readonly Taker[];
   /** The reader is the owner, for whom questions wait. */
   isOwner: boolean;
   /** They have signed in with a passkey: whoever came by a link of their computer only looks. */

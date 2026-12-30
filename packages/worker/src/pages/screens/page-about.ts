@@ -11,6 +11,7 @@ import { FRAME_WORDS } from "../../ui/words.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import type { PageDetails } from "../reading.ts";
 import type { LinkedPage } from "../search.ts";
+import { PAGE_SETTINGS_WORDS } from "../settings-words.ts";
 import { SHARE_DAYS, shareActive } from "../share.ts";
 import type { VersionAuthor } from "../store.ts";
 import { siblingsOf } from "../tree.ts";
@@ -47,7 +48,8 @@ function known(shown: AboutShown): Piece {
     const author = authors.find((one) => one.version === n);
     return author && by(shown, author);
   };
-  const design = details.design;
+  const { design, kinds } = details;
+  const ofKinds = PAGE_SETTINGS_WORDS[screen.lang].kinds;
   return props([
     [version.version === 1 ? t.created : t.updated, saved(version.version)],
     [t.created, version.version !== 1 && saved(1)],
@@ -68,6 +70,10 @@ function known(shown: AboutShown): Piece {
     [
       t.agents,
       design && title(design.unused ? t.unused[design.unused](design.by ?? t.someone) : t.follow(page.project)),
+    ],
+    [
+      ofKinds.title,
+      kinds && title(kinds.unused ? ofKinds.why[kinds.unused](kinds.by!) : ofKinds.draws(kinds.names.join(", "))),
     ],
     // Whoever changes it finds this in a line of its own.
     [t.access, !may.change && path.some(({ restriction }) => restriction) && whoReads(shown)],

@@ -1,5 +1,6 @@
 /** Writing an issue down, and changing it. What cannot be done is refused as a whole, and then nothing is written. */
 import { type IssueCreate, type IssueState, type IssueUpdate, isClosed } from "@codesk/shared";
+import { isOwnerInPerson } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -14,6 +15,7 @@ import { changeLinks, checkParent, link } from "./links.ts";
 import { changeMilestone, needMilestone } from "./milestones.ts";
 import { closedAsk, gist, openQuestions, settle, waitAgain } from "./questions.ts";
 import { addRefs, changeRefs, followText } from "./refs.ts";
+import { lapse } from "./reviewed.ts";
 import { type EventRow, type IssueRow, keyOf } from "./rows.ts";
 import { indexIssue } from "./search.ts";
 import { checkFree, moveTo, stateFields } from "./states.ts";
@@ -33,7 +35,13 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
 }
 
 /** What writes a new issue down, in a project that keeps issues, or does with the first of them. */
-async function planIssue(work: Work, id: string, project: string, input: IssueCreate): Promise<Sql[]> {
+export async function planIssue(
+  work: Work,
+  id: string,
+  project: string,
+  input: IssueCreate,
+  by = authorOf(work),
+): Promise<Sql[]> {
   const { db } = work;
   const { origins } = work.config;
   const { state = "todo", body = "", blocks = [], blocked_by = [], related = [], decision } = input;
@@ -49,8 +57,8 @@ async function planIssue(work: Work, id: string, project: string, input: IssueCr
   const milestone = input.milestone && (await needMilestone(db, project, input.milestone));
   const labels = await spelled(db, project, input.labels ?? []);
 
-  const stamp: Stamp = { issueId: id, by: authorOf(work), at: new Date().toISOString() };
-  const { by, at } = stamp;
+  const at = new Date().toISOString();
+  const stamp: Stamp = { issueId: id, by, at };
   // One that is written down as already begun, or done, was put there by hand: older news of a pull request does not move it.
   const placed = state === "todo" || state === "backlog" ? undefined : { state };
   return [
@@ -96,10 +104,11 @@ export async function updateIssue(
 async function planUpdate(work: Work, change: Change, update: IssueUpdate): Promise<string[]> {
   const { db } = work;
   const { issue, fields, statements } = change;
-  const notes = await changeBody(db, change, update);
+  const { notes, rewritten } = await changeBody(db, change, update);
   changeTitle(change, update);
   changePriority(change, update);
   const state = changeState(change, update);
+  if (rewritten || fields.title !== undefined) changeReviewed(work, change, state);
   if (update.milestone !== undefined) await changeMilestone(db, change, update.milestone);
   await changeLabels(db, change, update);
   notes.push(...(await changeLinks(work, change, update)));
@@ -112,8 +121,17 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   return notes;
 }
 
-/** The description: written anew, and with task boxes ticked. */
-async function changeBody(db: D1Database, change: Change, update: IssueUpdate): Promise<string[]> {
+/** What the owner has reviewed says something else now: they have to read it again, unless they wrote that themselves. */
+function changeReviewed({ actor }: Work, change: Change, state: IssueState): void {
+  if (change.issue.reviewed_at && state === "todo" && !isOwnerInPerson(actor)) lapse(change, "rewritten");
+}
+
+/** The description: written anew, and with task boxes ticked. `rewritten`: it says something else, and not only how far it is. */
+async function changeBody(
+  db: D1Database,
+  change: Change,
+  update: IssueUpdate,
+): Promise<{ notes: string[]; rewritten: boolean }> {
   const { issue, fields } = change;
   const { base = issue.body, check = [], uncheck = [] } = update;
   const notes: string[] = [];
@@ -132,12 +150,12 @@ async function changeBody(db: D1Database, change: Change, update: IssueUpdate): 
   const rewritten = body !== issue.body;
   const ticks = check.length + uncheck.length > 0;
   if (ticks) body = tick(body, check, uncheck);
-  if (body === issue.body) return notes;
+  if (body === issue.body) return { notes, rewritten: false };
   const now = withCount(body);
   Object.assign(fields, now);
   if (rewritten && !(await ofOneSitting(db, change))) tell(change, "body", { was: issue.body });
   if (ticks) tell(change, "boxes", { done: check, cleared: uncheck, of: [now.boxes_done, now.boxes] });
-  return notes;
+  return { notes, rewritten };
 }
 
 /** One person's edits of a description within this time are one line of the history, which keeps what it said before the first. */

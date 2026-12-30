@@ -49,6 +49,10 @@ const LINES: [kind: string, detail: Detail, en: string, ja: string][] = [
   ["unanswered", {}, "took back an answer", "答えを取り消し"],
   ["waiting", {}, "put it on the owner’s list", "判断待ちに変更"],
   ["settled", {}, "took it off the owner’s list", "判断不要に変更"],
+  ["reviewed", {}, "reviewed it", "レビュー済みに変更"],
+  ["unreviewed", {}, "took back that it is reviewed", "レビュー済みを取り消し"],
+  ["unreviewed", { why: "rewritten" }, "so it has to be reviewed again", "レビュー済みを解除"],
+  ["taken", {}, "took it up, as it was reviewed", "レビュー済みの課題として着手"],
   ["toString", {}, "changed it", "変更"],
 ];
 

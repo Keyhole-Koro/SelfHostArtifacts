@@ -294,6 +294,12 @@ export interface DeviceRow {
   user_id: string | null;
   /** The origin of its Agent Deck, where one starts work on an issue on it; only the computer itself says it. */
   deck: string | null;
+  /** The projects of which it takes up reviewed issues by itself, as JSON, and when it said so last. */
+  takes: string | null;
+  takes_at: string | null;
+  /** The id of the reviewed issue that it was given last, and what it had called its question (issues/reviewed.ts). */
+  took: string | null;
+  took_for: string | null;
 }
 
 /** Those that are not revoked, the newest first. */
@@ -312,6 +318,17 @@ export async function setDeck(db: D1Database, id: string, deck: string | null): 
   await run(db, sql`update devices set deck = ${deck} where id = ${id} and revoked_at is null`);
 }
 
+/** Of which projects this computer takes up reviewed issues by itself; null: of none. */
+export async function setTakes(
+  db: D1Database,
+  id: string,
+  projects: readonly string[] | null,
+  now: string,
+): Promise<void> {
+  const [takes, at] = projects ? [JSON.stringify(projects), now] : [null, null];
+  await run(db, sql`update devices set takes = ${takes}, takes_at = ${at} where id = ${id} and revoked_at is null`);
+}
+
 /**
  * Computers `which` can sign nothing any more, nor be given new keys in the vault, and what they opened in a browser
  * ends. A session does not say which computer opened it, so those of the same person's other computers end too. No issue
@@ -324,7 +341,8 @@ const revoked = (which: Sql, now: string): Sql[] => {
     forgetWorkOf(sql`select id from devices where ${which}`),
     sql`delete from sessions where ${opened}`,
     sql`delete from login_links where ${opened}`,
-    sql`update devices set revoked_at = ${now}, deck = null where ${which} and revoked_at is null`,
+    sql`update devices set revoked_at = ${now}, deck = null, takes = null, takes_at = null
+      where ${which} and revoked_at is null`,
   ];
 };
 

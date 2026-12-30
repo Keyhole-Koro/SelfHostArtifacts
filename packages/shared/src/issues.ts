@@ -9,6 +9,7 @@ export * from "./issues/input.ts";
 export * from "./issues/limits.ts";
 export * from "./issues/names.ts";
 export * from "./issues/pulls.ts";
+export * from "./issues/runs.ts";
 export * from "./issues/states.ts";
 export * from "./issues/views.ts";
 export * from "./issues/work.ts";

@@ -76,6 +76,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
     labels: labelsOf(issue).map(({ label }) => label),
     decision_since: issue.decision_at,
     questions: questionsOf(issue).map(questionView),
+    reviewed_at: issue.reviewed_at,
     milestone: (issue.milestone && names.get(issue.milestone)) ?? null,
     parent: (issue.parent && keys.get(issue.parent)) ?? null,
     branch: issue.branch,

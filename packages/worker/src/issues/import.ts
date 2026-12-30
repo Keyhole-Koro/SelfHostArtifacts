@@ -225,6 +225,8 @@ function issueStatements(
     updated_at: issue.updated_at,
     deleted_at: null,
     source: source(issue.id),
+    // What comes is not what the owner has read here.
+    reviewed_at: null,
     ...(is !== "moved" && {
       state: issue.state,
       branch: issue.branch ?? null,

@@ -20,6 +20,8 @@ import { labelsInUse, type UsedLabel } from "../labels.ts";
 import { type MilestoneName, milestonesToChoose } from "../milestones.ts";
 import { stands, whoWrote } from "../pieces.ts";
 import { pageNamed } from "../refs.ts";
+import { reviewPart } from "../review-part.ts";
+import { type Taker, takersQuery } from "../reviewed.ts";
 import { keyOf } from "../rows.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../titles.ts";
 import { type DeckRow, decksQuery } from "../work.ts";
@@ -47,7 +49,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   const mayWrite = viewer.sessionKind === "full";
   const isOwner = viewer.role === "root";
   const editing = c.req.query("edit");
-  const draw = ([may, milestones = [], labels = [], decks = [], issues, pages]: SomeAnswers<Rows>) => {
+  const draw = ([may, milestones = [], labels = [], decks = [], takers = [], issues, pages]: SomeAnswers<Rows>) => {
     const titles = titlesFrom(issues, pages);
     const shown: Shown = {
       ...whole,
@@ -59,6 +61,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       milestones: milestones.map(({ name }) => name),
       labels: labels.map(({ label }) => label),
       decks,
+      takers,
       isOwner,
       mayWrite,
       mayChange: mayWrite && !!may?.[0]?.may,
@@ -85,6 +88,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
         milestonesToChoose(issue.project, issue.milestone),
         labelsInUse(issue.project),
         decksQuery(work),
+        takersQuery(work, issue.project),
         ...titleQueries(work, textsOf(whole), origins),
       ],
       draw,
@@ -93,7 +97,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   );
 });
 
-type Rows = [may: { may: number }, MilestoneName, UsedLabel, DeckRow, NamedIssue, NamedPage];
+type Rows = [may: { may: number }, MilestoneName, UsedLabel, DeckRow, Taker, NamedIssue, NamedPage];
 
 /** All that can name another issue or a page. */
 const textsOf = ({ issue, comments, history }: WholeIssue): string[] => [
@@ -141,7 +145,7 @@ function centre(shown: Shown, below: Piece): Piece {
     `/issues/new?${new URLSearchParams({ project: issue.project, parent: key })}`;
   const all = parts(shown, add);
   const said = talk(shown);
-  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${says}${
+  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${says}${reviewPart({ ...issue, ...shown.issue, takers: shown.takers }, screen)}${
     !all && add && html`<a class="more" href="${add}">${icon("plus", 16)}${t.addPart}</a>`
   }</section>${all}${below}${said && html`<section class="block" data-block="talk"><h2>${t.talk}</h2>${said}</section>`}${say(shown, !editing)}`;
 }

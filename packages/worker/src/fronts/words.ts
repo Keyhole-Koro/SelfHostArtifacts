@@ -37,6 +37,9 @@ interface FrontWords {
   version: (n: number) => string;
   comments: (n: number) => string;
   notWaiting: string;
+  /** That the owner has reviewed an issue, so that an agent takes it up by itself. */
+  reviewed: string;
+  notReviewed: string;
   /** That other issues have to be done before. */
   after: (keys: string) => string;
   /** Where nothing beside them says what "high" is about. */
@@ -189,6 +192,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       milestone: "Milestone",
       label: "Label",
       waiting: "Your turn",
+      reviewed: "Review",
       blocked: "Blocked by",
       boxes: "Tasks",
       pulls: "Pull requests",
@@ -219,6 +223,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     version: (n) => `v${n}`,
     comments: (n) => `${n} comment${n === 1 ? "" : "s"}`,
     notWaiting: "Not waiting",
+    reviewed: "Reviewed",
+    notReviewed: "Not reviewed",
     after: (keys) => `blocked by ${keys}`,
     priorities: {
       none: "No priority",
@@ -417,6 +423,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       milestone: "マイルストーン",
       label: "ラベル",
       waiting: "判断待ち",
+      reviewed: "レビュー",
       blocked: "先にする課題",
       boxes: "作業",
       pulls: "PR",
@@ -447,6 +454,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     version: (n) => `第${n}版`,
     comments: (n) => `コメント${n}件`,
     notWaiting: "判断待ちでない",
+    reviewed: "レビュー済み",
+    notReviewed: "未レビュー",
     after: (keys) => `${keys}の完了待ち`,
     priorities: { none: "優先度なし", urgent: "緊急", high: "優先度高", medium: "優先度中", low: "優先度低" },
     noMilestone: "マイルストーンなし",

@@ -140,7 +140,7 @@ accountSettings.get("/devices", onlyOwner, (c) =>
 
 function computer(
   screen: Screen,
-  { id, name, created_at, last_used_at, deck }: DeviceRow,
+  { id, name, created_at, last_used_at, deck, takes }: DeviceRow,
   hooks: readonly string[],
 ): Html {
   const { lang, clock } = screen;
@@ -160,6 +160,7 @@ function computer(
     under: [
       html`${t.connected} ${time(created_at, clock)}`,
       last_used_at ? html`${t.lastUsed} ${time(last_used_at, clock)}` : t.notUsed,
+      takes && t.takes(JSON.parse(takes) as string[]),
     ],
     more: itsDeck,
     acts: sure(screen, {

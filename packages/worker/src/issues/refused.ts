@@ -27,6 +27,10 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     question_changed: "The question was changed while you were reading it. Read it again before you decide.",
     nothing_asked: "Nothing waits for a decision here any more.",
     gone_on: ({ issue }) => `${issue} has moved on since, so this can’t be undone. Write a comment instead.`,
+    begun: ({ issue, state }) =>
+      `${issue} is “${KIND_WORDS.en.states[state]}” already, so no agent has to start on it.`,
+    changed_since: ({ issue }) =>
+      `${issue} changed while you were reading it. Read it again before you mark it as reviewed.`,
     empty: "Pick a choice, or write your answer.",
     nothing_written: "Write something first.",
     too_long: `A comment can have ${MAX_ISSUE_COMMENT} characters at most.`,
@@ -46,6 +50,9 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     question_changed: "読んでいるあいだに、質問が書き直されました。もう一度読んでから答えてください。",
     nothing_asked: "判断を待っているものは、もうありません。",
     gone_on: ({ issue }) => `${issue}は、そのあと動きがあったので元に戻せません。コメントで伝えてください。`,
+    begun: ({ issue, state }) => `${issue}は、もう「${KIND_WORDS.ja.states[state]}」になっています。`,
+    changed_since: ({ issue }) =>
+      `読んでいるあいだに、${issue}の内容が変わりました。もう一度読んでから、レビュー済みにしてください。`,
     empty: "答えを選ぶか、書いてください。",
     nothing_written: "何か書いてから送ってください。",
     too_long: `コメントは${MAX_ISSUE_COMMENT}文字までです。`,

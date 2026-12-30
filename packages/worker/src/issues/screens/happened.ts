@@ -70,6 +70,9 @@ const DID = inLanguages<Did>({
     unanswered: ({ author }) => `took back an answer${author ? ` of ${text(author)}` : ""}`,
     waiting: () => "put it on the owner’s list",
     settled: () => "took it off the owner’s list",
+    reviewed: () => "reviewed it",
+    unreviewed: ({ why }) => (why ? "so it has to be reviewed again" : "took back that it is reviewed"),
+    taken: () => "took it up, as it was reviewed",
   },
   ja: {
     imported: ({ from }) => `${place(from)}から取り込み`,
@@ -113,6 +116,9 @@ const DID = inLanguages<Did>({
     unanswered: ({ author }) => `${author ? `${text(author)}の` : ""}答えを取り消し`,
     waiting: () => "判断待ちに変更",
     settled: () => "判断不要に変更",
+    reviewed: () => "レビュー済みに変更",
+    unreviewed: ({ why }) => (why ? "レビュー済みを解除" : "レビュー済みを取り消し"),
+    taken: () => "レビュー済みの課題として着手",
   },
 });
 

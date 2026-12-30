@@ -81,7 +81,11 @@ export function scrollerOf(element: Element): Element | Window {
 
 function bringBack(held: Held): void {
   const by = offBy(held);
-  if (by !== undefined && Math.abs(by) >= 1) scrollerOf(held.element).scrollBy({ top: by, behavior: "instant" });
+  if (by === undefined || Math.abs(by) < 1) return;
+  const scroller = scrollerOf(held.element);
+  const from = scroller instanceof Element ? scroller.scrollTop : scroller.scrollY;
+  // Safari has only whole pixels here and cuts off the rest, which would be a pixel too few.
+  scroller.scrollTo({ top: Math.round(from + by), behavior: "instant" });
 }
 
 /** `turned` hears when the width has changed, before the lines are brought back. */

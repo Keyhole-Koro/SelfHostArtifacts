@@ -129,6 +129,34 @@ describe("a file of a page that is filled in, beside its text", () => {
     await nothingIsSaved(page, address);
   });
 
+  it("gives way to the text for a reader who goes back at once, before it has said that it is there", async () => {
+    const page = await open(await trip(), mika);
+    await expect(field(page, "Trip")).toBeVisible();
+    // The file speaks last of all: before the text comes back into its frame, and before the site opens a new one.
+    const letItSpeak = await hold(page, /nav\.js$/);
+    const letTheRestCome = await Promise.all([hold(page, /doc\.html$/), hold(page, /\/token\?lease=1$/)]);
+    await inside(page, "Trip").getByRole("link", { name: "other" }).click();
+    await expect(other(page)).toBeVisible();
+    const hasSpoken = await page.evaluateHandle(async () => {
+      const said = new Promise((done) =>
+        addEventListener("message", ({ data }) => data?.type === "artifact:here" && done(data.at)),
+      );
+      await new Promise((back) => {
+        addEventListener("popstate", back, { once: true });
+        history.back();
+      });
+      return { said };
+    });
+    letItSpeak();
+    expect(await hasSpoken.evaluate(({ said }) => said)).toMatch(/other\.html$/);
+    for (const letCome of letTheRestCome) letCome();
+    await expect(field(page, "Trip")).toBeVisible();
+    await page.goForward(); // the steps are what they were, too
+    await expect(other(page)).toBeVisible();
+    await page.goBack();
+    await expect(field(page, "Trip")).toBeVisible();
+  });
+
   it("lets the text be filled in again on the way back to it, with nothing to press first", async () => {
     const address = await trip();
     const page = await inTheFile(address);

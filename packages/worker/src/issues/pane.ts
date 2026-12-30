@@ -13,7 +13,10 @@ import { part, props, toPage } from "../ui/pieces.ts";
 import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
 import { type AskedIssue, answers, folded, QUESTIONS } from "./asked.ts";
 import type { AgentOf } from "./history.ts";
+import { blockersOfRow } from "./links.ts";
 import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
+import { reviewPart } from "./review-part.ts";
+import { takersIn, takersOfRow } from "./reviewed.ts";
 import { OPEN_QUESTION } from "./rows.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
 import { decksIn, decksOfRow, workIn, workOfRow } from "./work.ts";
@@ -41,6 +44,11 @@ export interface PaneRow extends AskedIssue, AgentOf {
   talks: number;
   /** The reader may change it. */
   changeable: number;
+  /** For its review (review-part.ts): the keys of the issues that have to be done first, and who takes it up then. */
+  version: number;
+  reviewed_at: string | null;
+  blockers: string;
+  takers: string | null;
   /** The conversations that work on it, and for the owner the computers in whose Deck one can begin (work.ts). */
   work: string;
   decks: string | null;
@@ -69,6 +77,8 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
       ${other(sql`o.id = i.parent`)} as above,
       ${other(sql`o.parent = i.id`)} as parts,
       ${workOfRow({ actor })} as work, ${decksOfRow({ actor })} as decks,
+      i.version, i.reviewed_at, ${takersOfRow({ actor })} as takers,
+      ${blockersOfRow({ actor })} as blockers,
       ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from issue_comments c where ${SAID}) as talks,
       (select json_group_array(json_object('id', id, 'author_name', author_name, 'author_user', author_user, 'agent_of', agent_of,
           'agent_of_id', agent_of_id, 'created_at', created_at, 'body', body, 'asks', asks, 'answers', answers))
@@ -120,7 +130,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
   return html`<section class="block detail" data-key="${key}"${attributes({ style: project && `--h:${hueOf(project)}` })}><div class="over">${stands(screen, issue, mayChange)}${close}</div>
 <h2>${called(issue.title)}</h2><p class="made"><span>${key}</span>${time(issue.created_at, screen.clock)}<span>${t.madeBy(whoWrote(issue, screen))}</span></p>${
     isAsked && html`<div class="now">${answers(key, JSON.parse(issue.questions), screen, { mayAnswer, render })}</div>`
-  }${issue.state === "in_review" && review()}${issue.body.trim() && html`<div class="md say">${render(issue.body)}</div>`}${props(
+  }${issue.state === "in_review" && review()}${issue.body.trim() && html`<div class="md say">${render(issue.body)}</div>`}${reviewed()}${props(
     [
       [t.project, project && html`<a href="${projectAddress(project.name)}">${project.name}</a>`],
       [t.milestone, issue.milestone],
@@ -149,6 +159,22 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
       mayChange &&
       form(screen, `/issues/${key}`, { state: "done", back }, html`<button class="btn">${t.finish}</button>`);
     return (look || finish) && html`<div class="review">${look}${finish}</div>`;
+  }
+
+  function reviewed(): Piece {
+    const parts = (JSON.parse(issue!.parts) as Other[]).filter(({ state }) => state !== "canceled");
+    return reviewPart(
+      {
+        ...issue!,
+        decision_since: issue!.since,
+        blocked_by: JSON.parse(issue!.blockers) as string[],
+        parts: parts.length
+          ? { done: parts.filter(({ state }) => state === "done").length, total: parts.length }
+          : null,
+        takers: takersIn(issue!.takers),
+      },
+      screen,
+    );
   }
 
   /** The field for a comment. An agent that works on the issue reads those; on one that is closed none works. */

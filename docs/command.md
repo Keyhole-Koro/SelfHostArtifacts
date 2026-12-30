@@ -23,7 +23,7 @@ afterwards. `codesk uninstall` takes both away.
 | `codesk comments`, `comment`, `labels`, `move`, `delete` | Work with a page |
 | `codesk issue …` | Issues ([issues.md](issues.md)) |
 | `codesk front read`, `front change` | What a project shows first ([projects.md](projects.md)) |
-| `codesk design` | Your design instructions, as agents get them |
+| `codesk design` | Your design instructions, as agents get them, and the kinds of diagram that you have added |
 | `codesk vault …`, `codesk secret …` | Secrets ([secrets.md](secrets.md)) |
 | `codesk status`, `open`, `login`, `setup`, `uninstall` | This computer and the site. `open` opens the site in the browser, to look at only |
 
@@ -82,6 +82,7 @@ every copy of it on a computer at the same time.
 | `move`, `labels`, `delete` | Put a page elsewhere, label it, move it to the trash |
 | `comments`, `comment` | Read what was said of a page; answer, and settle it |
 | `issue_list`, `issue_read` | The issues of the project; one of them whole |
+| `issue_next` | Take up the next issue that you have reviewed, when you told it to work through them |
 | `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | Make and change them, write under them, ask you to decide |
 | `front_read`, `front_change` | What a project shows first, and what you wished for there; change it |
 | `secret_share`, `secret_request`, `secret_send`, `secret_status`, `secret_delete` | Hand somebody a value that only their browser can read |

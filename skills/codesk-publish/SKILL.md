@@ -53,6 +53,14 @@ CLI: `codesk publish <file.html|folder> [--title …] [--description …] [--lab
   sections), `{{children}}` (the pages under it), `{{recent}}`, `{{label <name>}}` and
   `{{include <page url>}}` (a Markdown page of the same project, shown in place). Use them for
   hub pages instead of keeping lists of links by hand.
+- Some blocks of code are shown as what they describe, in a Markdown page, an issue and a comment: `mermaid` (flows, calls,
+  plans, mind maps and more), `vega-lite` (charts of data), `sketch` (boxes, arrows, drafts of screens, and screenshots
+  with marks on them, in signs of CoDesk's own) and `svg` (a picture that you draw). Use them where a picture says it
+  faster than words. They get the site's own colours by day and by night: give them no script. When to take which, how
+  each is written and what breaks one is in `references/diagrams.md` and `references/charts.md` of the codesk-design
+  skill, under "In Markdown". Read it before your first `sketch`, which you know from nowhere else. Where the text is no
+  diagram, its code is shown, with why. This site can have more kinds, which `design` lists, and you can add one that is
+  missing: see "A kind that is missing" there.
 - For something people fill in (answers to collect, a checklist), write a Markdown page with
   `{{field}}` where a value goes, in a sentence or a table cell, and `- [ ]` for things to tick.
   The people who may edit the page fill them in where they read it, and it saves by itself. A filled field reads
@@ -113,6 +121,8 @@ The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…`
   its `links`: the issue then shows the page, and the page shows the issue in its Details.
 - Things to do are issues, not a page with a list: make them with `issue_create`, after a look with
   `issue_list`. A page is for what is read or compared, such as the options behind a decision.
+- When the user tells you to work through the issues that they have reviewed, `issue_next` takes up one after
+  another and says how to go about it. Only they review issues, on the site: do not ask to do it for them.
 - What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you
   make it). It waits at the top of their list. Give two to four `choices` whenever it can be answered by
   choosing, each short enough for a button, and name the one you would take in `recommended`; the question

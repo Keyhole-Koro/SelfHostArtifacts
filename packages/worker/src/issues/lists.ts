@@ -18,6 +18,8 @@ const ORDERS = {
   /** To decide: somebody who asked waits for the answer, so those first, then the urgent, and what has waited longest. */
   waiting: sql`not exists (select 1 from issue_comments c where c.issue_id = i.id and ${OPEN_QUESTION}),
     case i.priority when 0 then 9 else i.priority end, i.decision_at, i.number`,
+  /** To take up: the urgent first, then what was reviewed before the others. */
+  reviewed: sql`case i.priority when 0 then 5 else i.priority end, i.reviewed_at, i.number`,
 };
 
 const TEXTS = {
@@ -41,7 +43,7 @@ function listed({ actor }: Reader, filter: IssueFilter, portion: Portion): Sql<I
   const { states } = filter;
   const { limit, skip = 0, order = "state", texts = "none" } = portion;
   return sql`select i.id, i.project, i.number, i.title, case when ${TEXTS[texts]} then i.body else '' end as body, i.state,
-      i.priority, i.decision_at, i.parent, i.milestone, i.branch, i.boxes, i.boxes_done, i.author_user, i.author_device,
+      i.priority, i.decision_at, i.reviewed_at, i.parent, i.milestone, i.branch, i.boxes, i.boxes_done, i.author_user, i.author_device,
       i.author_name, i.created_at, i.updated_at, i.started_at, i.closed_at, i.deleted_at, i.source, i.version,
       t.key as tracker_key
     from ${ISSUES_BY_KEY} where ${fits(actor, filter)} and ${states ? sql`i.state in ${among(states)}` : sql`true`}

@@ -1,4 +1,5 @@
 import type { FrontBlock, FrontKind } from "@codesk/shared";
+import { projectVisibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";
 import { attributes, type Html, html } from "../../ui/html.ts";
@@ -41,9 +42,18 @@ export function pickQuery({ of, field }: PickBlock, look: WideLook): Sql<PickRow
     return sql`select l.label as value, count(*) as count from ${from} join ${labels} where ${rows}
       group by l.label order by count desc, l.label limit ${MOST}`;
   }
-  return sql`select ${value(look.reader)[field] ?? sql`null`} as value, count(*) as count from ${from} where ${rows} group by 1
-    order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
+  return sql`select ${value(look.reader)[field] ?? sql`null`} as value, count(*) as count
+    from ${field === "reviewed" ? sql`${aReviewedOne(look)} cross join ${from}` : from} where ${rows} group by 1
+    having value is not null order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
 }
+
+/**
+ * One row when there is a reviewed issue, else none, and then SQLite reads none of the others either: while nothing is
+ * reviewed, it says nothing that they are not. With the "+" it looks at the few that are reviewed, and not at the project.
+ */
+const aReviewedOne = ({ project, reader }: WideLook): Sql =>
+  sql`(select 1 from issues r where r.reviewed_at is not null and r.deleted_at is null
+    and ${project === undefined ? projectVisibleTo(reader.actor, sql`+r.project`) : sql`+r.project = ${project}`} limit 1)`;
 
 // --- Drawing ---
 
