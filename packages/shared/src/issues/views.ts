@@ -220,3 +220,19 @@ export interface HookSummary {
   last_at: string | null;
   last_result: string | null;
 }
+
+/** The runs of a workflow that make issues, and what the owner is asked about each. */
+export interface RunRuleSummary {
+  id: string;
+  project: string;
+  /** The repository (my-org/app), and the file of the workflow in it. */
+  source: string;
+  workflow: string;
+  /** How the name of a run is read (runNamed). */
+  run_name: string;
+  labels: string[];
+  question: string;
+  choices: string[];
+  /** Where the owner says yes. Null: they did. */
+  approve_url: string | null;
+}

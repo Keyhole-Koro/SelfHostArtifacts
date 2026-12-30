@@ -106,7 +106,9 @@ export const issueCommentBody = written.pipe(
     .max(MAX_ISSUE_COMMENT, `a comment is at most ${MAX_ISSUE_COMMENT} characters`),
 );
 
-const choice = oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"));
+export const choice = oneLine.pipe(
+  z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"),
+);
 /** What the owner can pick from when something is to be decided, and which of it whoever asks would take. */
 export const choosing = {
   choices: z

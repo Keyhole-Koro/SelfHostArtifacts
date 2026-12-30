@@ -67,13 +67,18 @@ export const tell = (change: Change, kind: Happening, detail: object): void => {
 };
 
 /** Changes an issue as `plan` says from what the issue is. When it plans nothing, nothing is written. */
-export async function changing<T>(work: Work, issue: IssueRow, plan: (change: Change) => Promise<T>): Promise<T> {
+export async function changing<T>(
+  work: Work,
+  issue: IssueRow,
+  plan: (change: Change) => Promise<T>,
+  by = authorOf(work),
+): Promise<T> {
   let current: IssueRow | undefined = issue;
   return untilWritten(
     async () => {
       if (!current) throw new Refusal(404, "not_found", `${keyOf(issue)} was deleted.`);
       const at = new Date().toISOString();
-      const change: Change = { issueId: issue.id, by: authorOf(work), at, issue: current, fields: {}, statements: [] };
+      const change: Change = { issueId: issue.id, by, at, issue: current, fields: {}, statements: [] };
       const result = await plan(change);
       const { fields, statements } = change;
       if (!statements.length && !Object.keys(fields).length) return { result };

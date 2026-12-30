@@ -4,7 +4,7 @@
  * packages/worker/test.
  */
 import { createHmac } from "node:crypto";
-import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@rolltop/shared";
+import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse, RunRuleSummary } from "@rolltop/shared";
 import { describe, expect, it } from "@rolltop/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { base64url } from "../src/core/encoding.ts";
@@ -174,6 +174,39 @@ describe("a new site", () => {
     const heard = await push(createHmac("sha256", secret!).update(body).digest("hex"));
     expect(await heard.json()).toEqual({ ok: true, result: "a push to main: HAR-1" });
     expect(await ask("/issues/HAR-1")).toMatchObject({ state: "done" });
+  });
+
+  step("makes an issue of a run that GitHub tells of, and asks when it has ended", async () => {
+    const wanted = { project: "Harbor", source: "example/harbor", workflow: "alerts.yml", labels: ["Alert"] };
+    const rule = { ...wanted, run_name: "alert {env} {id} | {title}", question: "What now?", choices: ["Mend it"] };
+    const { id } = (await (await signedJson(laptop, "POST", "/api/v1/issues/runs", rule)).json()) as RunRuleSummary;
+    expect(await send("/projects/Harbor/runs/approve", { id })).toBe(303);
+    const { url, secret } = ((await ask("/issues/hooks")) as { hooks: HookSummary[] }).hooks[0]!;
+    const repository = { full_name: "example/harbor", default_branch: "main" };
+    const tell = async (action: string, conclusion: string | null) => {
+      const workflow_run = {
+        path: ".github/workflows/alerts.yml",
+        display_title: "alert stg 7f | Too slow",
+        run_number: 7,
+        event: "workflow_dispatch",
+        head_branch: "main",
+        head_repository: repository,
+        created_at: "2026-12-28T09:30:00Z",
+        html_url: "https://github.com/example/harbor/actions/runs/70",
+        conclusion,
+      };
+      const body = JSON.stringify({ action, workflow_run, repository });
+      const signature = createHmac("sha256", secret!).update(body).digest("hex");
+      const headers = { "x-github-event": "workflow_run", "x-hub-signature-256": `sha256=${signature}` };
+      return ((await (await SELF.fetch(url, { method: "POST", headers, body })).json()) as { result: string }).result;
+    };
+    // Both at once: one of them is planned again.
+    const [begun, ended] = await Promise.all([tell("requested", null), tell("completed", "failure")]);
+    expect(begun).toBe(ended);
+    expect(await tell("completed", "failure")).toBe(ended);
+    const made = (await ask(`/issues/${ended.split(" ")[1]}`)) as IssueDetail;
+    expect(made).toMatchObject({ title: "Too slow", labels: ["Alert"], author: "GitHub", by_agent: true });
+    expect(made.questions).toHaveLength(1);
   });
 
   step("forgets in the night what has been in the trash for a month", async () => {

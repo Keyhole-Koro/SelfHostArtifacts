@@ -69,7 +69,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
     ...summary!,
     body: row.body,
     author: row.author_name,
-    by_agent: row.author_device !== null && row.author_user === null,
+    by_agent: isByNobody(row),
     by_owner: maker!.role === "root",
     agent_of: row.author_user === null ? maker!.agent_of : null,
     started_at: row.started_at,
@@ -79,6 +79,13 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
   };
   return { issue, maker: maker!, refs, comments, history };
 }
+
+/**
+ * No person wrote it: an agent did, or GitHub, which is neither a person nor a computer of this site (runs.ts). What was
+ * brought from elsewhere is of neither too, but there somebody has written it.
+ */
+const isByNobody = (it: Pick<IssueRow, "author_user" | "author_device" | "source">): boolean =>
+  it.author_user === null && (it.author_device !== null || it.source === null);
 
 /** An issue that is linked with this one: it is a part or the parent of it, or at the other end of a link `to` or `from` it. */
 interface Neighbour {
@@ -132,7 +139,7 @@ const commentView = (comment: CommentBy): IssueCommentView => ({
   id: comment.id,
   reply_to: comment.reply_to,
   author: comment.author_name,
-  by_agent: comment.author_device !== null && comment.author_user === null,
+  by_agent: isByNobody(comment),
   by_owner: comment.role === "root",
   via: comment.author_user !== null ? comment.device_name : null,
   agent_of: comment.author_user === null ? comment.agent_of : null,

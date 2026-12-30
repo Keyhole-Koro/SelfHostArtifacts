@@ -266,6 +266,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Everybody signs in once more, as a browser keeps that for each address. The same holds for drafts: send yours
     before you move.
 - Answers and undoing take the place of "Are you sure?".
+- **Runs of a workflow on GitHub can make issues**, such as one that looks into an alert: the issue is there when the run
+  begins, and you are asked what is to be done when it has ended. `rolltop issue connect --workflow …` asks for it, and
+  you say yes in the browser: see [docs/issues.md](docs/issues.md#runs-of-a-workflow-make-them). A webhook that is there
+  already has to send "Workflow runs" too; as long as it does not, nothing changes.
 
 ### Better
 
