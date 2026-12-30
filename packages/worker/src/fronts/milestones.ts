@@ -1,5 +1,5 @@
 /** Blocks name milestones, which are renamed and deleted elsewhere. */
-import type { FrontBlock, Shape } from "@rolltop/shared";
+import type { FrontBlock, Shape } from "@codesk/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isKnownStep } from "./check.ts";

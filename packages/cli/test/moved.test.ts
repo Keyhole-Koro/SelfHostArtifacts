@@ -1,8 +1,8 @@
 /** The site is at another host now. What the command does at the old one, on its way, and at the new one. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER } from "@rolltop/shared";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@rolltop/testing";
+import { HOSTS_HEADER } from "@codesk/shared";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@codesk/testing";
 import { hostsNamed } from "../src/moved.ts";
 import { type CliFixture, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
@@ -16,10 +16,10 @@ beforeEach(async () => {
   t = await siteOnTwoHosts();
   ({ before, now } = t);
   useProfile(before);
-  process.env["ROLLTOP_PROJECT"] = "";
+  process.env["CODESK_PROJECT"] = "";
 });
 afterEach(async () => {
-  delete process.env["ROLLTOP_PROJECT"];
+  delete process.env["CODESK_PROJECT"];
   await t.close();
 });
 
@@ -127,8 +127,8 @@ describe("a site that has moved", () => {
 
   it("does not lead from the internet to a program on this computer", () => {
     const says = (hosts: string) => new Response(null, { headers: { [HOSTS_HEADER]: hosts } });
-    const [site, named] = ["https://pages.example.com", "rolltop.example.com, pages.example.com"];
-    expect(hostsNamed(says(named), site)).toEqual(["rolltop.example.com", "pages.example.com"]);
+    const [site, named] = ["https://pages.example.com", "codesk.example.com, pages.example.com"];
+    expect(hostsNamed(says(named), site)).toEqual(["codesk.example.com", "pages.example.com"]);
     expect(hostsNamed(says(`localhost:8787, ${named}`), site)).toEqual([]);
   });
 

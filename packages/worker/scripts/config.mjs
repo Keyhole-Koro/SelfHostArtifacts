@@ -34,7 +34,7 @@ export const hostsIn = (text = "") => [
  * predictable name in a shared temp directory can receive the values.
  */
 export function withSecretsFile(secrets, use) {
-  const dir = mkdtempSync(join(tmpdir(), "rolltop-secrets-"));
+  const dir = mkdtempSync(join(tmpdir(), "codesk-secrets-"));
   try {
     const file = join(dir, "secrets.json");
     writeFileSync(file, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
@@ -51,7 +51,7 @@ function check(name, value, pattern) {
 
 /** Others lead to `host` too: `former`, where the site was before, and `next`, where it is about to be (move.mjs). */
 export function renderConfig({ host, former = [], next, keep = "0", trash = "30", dbId }) {
-  if (!isHost(host)) throw new Error(`APP_HOST must be a host name such as "rolltop.example.com", got "${host}"`);
+  if (!isHost(host)) throw new Error(`APP_HOST must be a host name such as "codesk.example.com", got "${host}"`);
   const wrong = former.find((name) => !isHost(name));
   if (wrong !== undefined)
     throw new Error(`FORMER_HOSTS must be host names separated by commas, such as "pages.example.com", got "${wrong}"`);

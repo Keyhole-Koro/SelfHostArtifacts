@@ -1,5 +1,5 @@
-import type { FrontBlock, FrontStep, Region, Shape } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import type { FrontBlock, FrontStep, Region, Shape } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { type MoveTo, roomFor, stepsOf } from "../src/fronts/arranging.ts";
 import { differences, idsIn, movedIn, placeOf } from "../src/fronts/shape.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";

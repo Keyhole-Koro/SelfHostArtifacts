@@ -1,5 +1,5 @@
-import type { IssueDetail, RunRuleSummary } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { IssueDetail, RunRuleSummary } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { hex, randomId, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { all, first, run, sql } from "../src/core/sql.ts";

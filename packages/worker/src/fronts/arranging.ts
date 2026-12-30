@@ -6,7 +6,7 @@ import {
   REGIONS,
   type Region,
   type Shape,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import type { Lang } from "../ui/lang.ts";

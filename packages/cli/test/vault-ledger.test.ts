@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, expect, it } from "@codesk/testing";
 import { vaultDestroy, vaultLedger, vaultSecret, vaultSecrets } from "../src/vault/secrets.ts";
 import { vaultStatusAll } from "../src/vault/status.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";

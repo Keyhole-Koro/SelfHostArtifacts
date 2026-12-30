@@ -1,4 +1,4 @@
-import type { HookSummary, RunRuleSummary } from "@rolltop/shared";
+import type { HookSummary, RunRuleSummary } from "@codesk/shared";
 import { expectOk, type Session, session, signedFetch, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { localMinute } from "../format.ts";
@@ -14,7 +14,7 @@ import { each, usage } from "./line.ts";
 import { noIssuesIn, same, trackers } from "./projects.ts";
 
 /**
- * `rolltop issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
+ * `codesk issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
  * the owner says yes to that in the browser, and gh gives GitHub the webhook. With --workflow, the runs of a workflow make
  * issues too, which the owner is asked about in the same way.
  */
@@ -222,9 +222,7 @@ async function makeHook(
     notes.push(
       `GitHub has the webhook, but nothing it sent has arrived yet. What it tried: https://github.com/${repo}/settings/hooks`,
     );
-  notes.push(
-    `Pull requests from before today: \`rolltop issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`,
-  );
+  notes.push(`Pull requests from before today: \`codesk issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`);
   return hook;
 }
 
@@ -307,10 +305,10 @@ function runsFrom(o: {
 
 export const connect = command({
   name: "issue connect",
-  help: `  rolltop issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
+  help: `  codesk issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
                                     issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub
-  rolltop issue connect --workflow <file> --run-name <form> --ask <question> [--choice <c>]… [--labels <a,b>] […]
+  codesk issue connect --workflow <file> --run-name <form> --ask <question> [--choice <c>]… [--labels <a,b>] […]
                                     The runs of a workflow make issues too, such as one that looks into an alert; when one has ended,
                                     you are asked. --run-name: what they are called, as in "alert-check {env} {id} | {title}"`,
   words: [0, Infinity],

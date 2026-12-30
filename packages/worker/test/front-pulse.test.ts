@@ -1,6 +1,6 @@
 /** The words by which a screen that stays open notices that something is new. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { signedFetch } from "./support/helpers.ts";
 import { agent, begin, change, guest, issue, json, owner, page, see, send } from "./support/project.ts";
 import { env } from "./support/runtime.ts";

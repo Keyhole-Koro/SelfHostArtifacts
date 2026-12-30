@@ -1,4 +1,4 @@
-import { cpuTime, describe, expect, it } from "@rolltop/testing";
+import { cpuTime, describe, expect, it } from "@codesk/testing";
 import {
   commitIssues,
   issueCommentSchema,

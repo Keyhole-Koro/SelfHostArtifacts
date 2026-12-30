@@ -1,4 +1,4 @@
-# Publishes @keyhole-koro/rolltop to npm when the publish branch is pushed and its
+# Publishes @keyhole-koro/codesk to npm when the publish branch is pushed and its
 # packages/cli/package.json has a version that is not on npm yet. Otherwise it does nothing.
 #
 # Uses npm trusted publishing (OIDC): no npm token is stored anywhere, and the package gets a
@@ -32,7 +32,7 @@ jobs:
         run: |
           version=$(node -p "require('./packages/cli/package.json').version")
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          if npm view "@keyhole-koro/rolltop@${version}" version >/dev/null 2>&1; then
+          if npm view "@keyhole-koro/codesk@${version}" version >/dev/null 2>&1; then
             echo "new=false" >> "$GITHUB_OUTPUT"
             echo "${version} is already on npm; nothing to publish."
           else

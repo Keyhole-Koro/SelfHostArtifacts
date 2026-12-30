@@ -1,11 +1,11 @@
-import type { LabelRequest, LabelResponse, PageDetail } from "@rolltop/shared";
+import type { LabelRequest, LabelResponse, PageDetail } from "@codesk/shared";
 import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 
 export const labels = operation({
   name: "labels",
   command: {
-    help: `  rolltop labels <url> [add|remove <label>...]
+    help: `  codesk labels <url> [add|remove <label>...]
                                     A page's labels, or add and remove some`,
     words: [1, Infinity],
     usage: "labels <url> [add|remove <label>...]",

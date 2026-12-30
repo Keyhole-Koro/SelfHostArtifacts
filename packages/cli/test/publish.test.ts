@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { remove } from "../src/pages/delete.ts";
 import { publishPage } from "../src/pages/publish.ts";
 import { pause } from "../src/pause.ts";
@@ -29,7 +29,7 @@ beforeEach(async () => {
     return { json: page() };
   });
   useProfile(site);
-  process.env["ROLLTOP_PROJECT"] = "";
+  process.env["CODESK_PROJECT"] = "";
 });
 afterEach(() => site.close());
 

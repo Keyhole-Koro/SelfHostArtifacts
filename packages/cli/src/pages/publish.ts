@@ -8,7 +8,7 @@ import {
   type PageDetail,
   type PublishResponse,
   SET_FILE,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { withNote } from "../format.ts";
@@ -187,8 +187,8 @@ const formatPublished = (r: Published, more = "") =>
 export const publish = {
   command: command({
     name: "publish",
-    help: `  rolltop publish <file.html|dir>   Publish; publishing the same file again updates the same URL
-                                    A dir with rolltop-set.json publishes its pages as a set: one page each
+    help: `  codesk publish <file.html|dir>    Publish; publishing the same file again updates the same URL
+                                    A dir with codesk-set.json publishes its pages as a set: one page each
       --title <t> --description <d> --url <page url> --file <published=local> --allow-connect <host>
       --project <name>              A new page goes into the project named after this git repository unless given
                                     ("": into none)
@@ -231,16 +231,16 @@ export const publish = {
     description:
       "Publish a local HTML page as a private web page and return its URL. Publishing the same file_path again updates the same URL " +
       "(a new version). Pass url to update a page that was published from another file. A new page goes into the project named after the " +
-      "git repository you are working in; pass project only to choose another. A folder with an rolltop-set.json (written by a build " +
+      "git repository you are working in; pass project only to choose another. A folder with a codesk-set.json (written by a build " +
       "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
       "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. The result ends with what " +
       "the pages' bars say they were made from, read back from the site: check that it names the build you published. Before writing the page, call design " +
-      "for the user's own instructions and read the rolltop-design skill. Never put secrets, credentials or personal data in a page.",
+      "for the user's own instructions and read the codesk-design skill. Never put secrets, credentials or personal data in a page.",
     input: (z) => ({
       file_path: z
         .string()
         .describe(
-          "Absolute path of the .html page, or of a folder that has an index.html (its files are published with it; links and types that a page cannot have are left out, and named in the result) or an rolltop-set.json (a set of pages)",
+          "Absolute path of the .html page, or of a folder that has an index.html (its files are published with it; links and types that a page cannot have are left out, and named in the result) or a codesk-set.json (a set of pages)",
         ),
       files: z
         .record(z.string(), z.string())

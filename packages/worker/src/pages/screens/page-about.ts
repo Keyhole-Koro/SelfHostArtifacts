@@ -1,4 +1,4 @@
-import { madeFrom, type Source } from "@rolltop/shared";
+import { madeFrom, type Source } from "@codesk/shared";
 import type { Can, Restriction } from "../../access/restrictions.ts";
 import { card, copyLine, field, item, items, radios, select } from "../../ui/forms.ts";
 import { pagesAddress } from "../../ui/frame.ts";

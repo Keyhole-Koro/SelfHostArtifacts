@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTENT_HASH_HEADER, canonicalRequest, parseSignatureHeader } from "@rolltop/shared";
+import { CONTENT_HASH_HEADER, canonicalRequest, parseSignatureHeader } from "@codesk/shared";
 
 /**
  * A stand-in for the site on this computer, and a throwaway profile that is paired with it, in which the
@@ -22,7 +22,7 @@ export interface Ran {
   bytes: Buffer;
 }
 
-/** What stands before and behind the command, as in `a | rolltop … | b`. */
+/** What stands before and behind the command, as in `a | codesk … | b`. */
 export interface Around {
   input?: string | Uint8Array;
   /** Whoever reads what it prints leaves after so many bytes, as `head` does. */
@@ -68,8 +68,8 @@ export function runCli(args: string[], env: Record<string, string>, around: Arou
       env: {
         PATH: "/usr/bin:/bin",
         TMPDIR: tmpdir(),
-        ROLLTOP_KEYRING: "file",
-        ROLLTOP_BROWSER: "none",
+        CODESK_KEYRING: "file",
+        CODESK_BROWSER: "none",
         NODE_NO_WARNINGS: "1",
         ...env,
       },
@@ -96,8 +96,8 @@ export function runCli(args: string[], env: Record<string, string>, around: Arou
 
 /** A home directory with the profile of a computer that is paired with the site at `host`. */
 export function pairedHome(host: string): { work: string; profile: string; publicKey: KeyObject } {
-  const work = mkdtempSync(join(tmpdir(), "rolltop-cli-fixture-"));
-  const profile = join(work, "config", "rolltop", "default");
+  const work = mkdtempSync(join(tmpdir(), "codesk-cli-fixture-"));
+  const profile = join(work, "config", "codesk", "default");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   writeFileSync(join(profile, "key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
@@ -110,8 +110,8 @@ export function pairedHome(host: string): { work: string; profile: string; publi
 /** From here on, what a test calls in its own process uses the profile in such a home directory. */
 export function useProfile({ work }: { work: string }): void {
   process.env["XDG_CONFIG_HOME"] = join(work, "config");
-  process.env["ROLLTOP_KEYRING"] = "file";
-  delete process.env["ROLLTOP_PROFILE"];
+  process.env["CODESK_KEYRING"] = "file";
+  delete process.env["CODESK_PROFILE"];
 }
 
 /** The site asks for a signature wherever its API is called, but not of a computer that is being paired. */

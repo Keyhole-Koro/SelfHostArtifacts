@@ -8,7 +8,7 @@ import { vaultInit, vaultRecover } from "./owner.ts";
 
 export const init = command({
   name: "vault init",
-  help: "  rolltop vault init                Make this computer's key and the owner key; prints the recovery key once",
+  help: "  codesk vault init                 Make this computer's key and the owner key; prints the recovery key once",
   run: () => vaultInit(),
   text: (r) => {
     const device = `This computer: member ${r.device.member_id}, key fingerprint ${r.device.fingerprint} (kept in the ${r.device.store === "keyring" ? "OS keyring" : "profile directory"}).`;
@@ -20,12 +20,12 @@ export const init = command({
 
 export const key = command({
   name: "vault key",
-  help: `  rolltop vault key [--replace]     Make (if needed) and show this computer's key fingerprint. --replace makes a new
+  help: `  codesk vault key [--replace]      Make (if needed) and show this computer's key fingerprint. --replace makes a new
                                     key, which opens no collection until each is granted or recovered again`,
   options: { replace: flag },
   run: ({ options: { replace } }) => vaultKey({ replace }),
   text: (r, { options: { replace } }) => {
-    const made = `\nThe key is new and opens nothing yet: run \`rolltop vault grant <collection> ${r.member_id}\` on a computer that can open the collection, for each of them, or \`rolltop vault recover\` here.`;
+    const made = `\nThe key is new and opens nothing yet: run \`codesk vault grant <collection> ${r.member_id}\` on a computer that can open the collection, for each of them, or \`codesk vault recover\` here.`;
     return `This computer: member ${r.member_id}, key fingerprint ${r.fingerprint} (${r.store === "keyring" ? "OS keyring" : "file in the profile directory"}).${replace ? made : ""}`;
   },
 });
@@ -33,7 +33,7 @@ export const key = command({
 export const devices = operation({
   name: "vault devices",
   command: {
-    help: "  rolltop vault devices             Computers with a vault key, with fingerprints",
+    help: "  codesk vault devices              Computers with a vault key, with fingerprints",
     input: () => ({}),
   },
   tool: {
@@ -51,20 +51,20 @@ export const devices = operation({
           (m) =>
             `${m.id}  ${m.kind === "owner" ? "owner" : (m.device_name ?? m.device_id ?? "")}${m.revoked_at ? "  (revoked)" : ""}  ${m.fingerprint}`,
         )
-        .join("\n") || "No vault keys yet. Run `rolltop vault init`.",
+        .join("\n") || "No vault keys yet. Run `codesk vault init`.",
     agent: (r) =>
       r
         .map(
           (m) =>
             `${m.id}: ${m.kind === "owner" ? "owner key" : (m.device_name ?? m.device_id ?? "device")}${m.revoked_at ? " (revoked)" : ""} — fingerprint ${m.fingerprint}`,
         )
-        .join("\n") || "No vault keys yet. The user runs `rolltop vault init` once.",
+        .join("\n") || "No vault keys yet. The user runs `codesk vault init` once.",
   },
 });
 
 export const recover = command({
   name: "vault recover",
-  help: `  rolltop vault recover (--recovery-key <k> | --recovery-key-file <f>)
+  help: `  codesk vault recover (--recovery-key <k> | --recovery-key-file <f>)
                                     With the recovery key, let this computer read every collection`,
   usage: "vault recover --recovery-key <key> (or --recovery-key-file <file>, or the key on standard input)",
   options: { "recovery-key": value, "recovery-key-file": value },

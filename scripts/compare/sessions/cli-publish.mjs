@@ -79,7 +79,7 @@ export default async function publish(open, version) {
   at.write({ "quay/index.html": html("The quay"), "quay/crane.html": html("The crane") });
   await at.run("publish index.html");
   for (const page of ["index.html", "crane.html"])
-    await at.run(`publish ${page}`, { env: { ROLLTOP_PROJECT: "Quay works" } });
+    await at.run(`publish ${page}`, { env: { CODESK_PROJECT: "Quay works" } });
   at.repository("dock", "main", "https://github.com/my-org/dry-dock.git/");
   at.write({ "dock/index.html": html("The dock"), "boats.git/boats.html": html("The boats") });
   await at.run("publish index.html");
@@ -91,12 +91,12 @@ export default async function publish(open, version) {
   await site.noteTables("at the end");
 }
 
-/** A folder with rolltop-set.json, as a build writes it again and again. */
+/** A folder with codesk-set.json, as a build writes it again and again. */
 async function sets(at, other) {
   at.repository("atlas");
   const build = (commit, pages, more) =>
     at.write({
-      "atlas/out/rolltop-set.json": JSON.stringify({
+      "atlas/out/codesk-set.json": JSON.stringify({
         set: "atlas",
         title: "The atlas",
         source: { repo: "my-org/atlas", commit, generator: "make atlas", dirty: commit === "0000002" },

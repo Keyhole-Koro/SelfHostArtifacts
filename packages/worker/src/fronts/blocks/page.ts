@@ -1,4 +1,4 @@
-import type { FrontBlock } from "@rolltop/shared";
+import type { FrontBlock } from "@codesk/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";

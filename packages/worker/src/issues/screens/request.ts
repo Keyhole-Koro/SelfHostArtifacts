@@ -1,4 +1,4 @@
-import { issueRef } from "@rolltop/shared";
+import { issueRef } from "@codesk/shared";
 import type { Context } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { findIssue, mayChange } from "../issues.ts";

@@ -1,4 +1,4 @@
-import type { Noted } from "@rolltop/shared";
+import type { Noted } from "@codesk/shared";
 
 /** What several commands tell, in the same words. */
 

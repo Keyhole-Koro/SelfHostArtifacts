@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { resolve } from "node:path";
-import { formatVaultTarget, type VaultTargetSpec } from "@rolltop/shared";
+import { formatVaultTarget, type VaultTargetSpec } from "@codesk/shared";
 import { CommandError } from "../../error.ts";
 import { runProgram } from "../../program.ts";
 import { toolFailed } from "../printed.ts";

@@ -73,7 +73,7 @@ export default async function delivery(open, version) {
     "wrangler secret list": JSON.stringify([{ name: "MAIL" }]),
   });
   const env = {
-    ROLLTOP_GCLOUD: "gcloud",
+    CODESK_GCLOUD: "gcloud",
     CIRCLECI_TOKEN: "the token of CircleCI",
     CIRCLECI_API_BASE: "https://circleci.com/api/v2/",
   };

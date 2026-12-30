@@ -6,7 +6,7 @@ import {
   type VaultTarget,
   type VaultTargetCreate,
   type VaultTargetSpec,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { destinationOf } from "./destinations/kinds.ts";
@@ -68,7 +68,7 @@ export async function vaultTargetRemove(
   const target = targets.find((t) => t.id === wanted || t.address === wanted);
   if (!target)
     throw new CommandError(
-      `"${addressOrId}" is not a target of ${collection}/${name}. \`rolltop vault target list ${collection} ${name}\` shows them.`,
+      `"${addressOrId}" is not a target of ${collection}/${name}. \`codesk vault target list ${collection} ${name}\` shows them.`,
       "not_found",
     );
   const path = `${targetsPath(collection, name)}/${target.id}`;

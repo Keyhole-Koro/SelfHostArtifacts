@@ -1,5 +1,5 @@
 /** The place in a page and in its editor: each opens where one was on the other, for they show the same words. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
 import { expect, inside, open, TABLET } from "./browser.ts";

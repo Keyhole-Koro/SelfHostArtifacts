@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER } from "@rolltop/shared";
+import { HOSTS_HEADER } from "@codesk/shared";
 import type { ProfileConfig } from "../src/profile.ts";
 import { type Answer, type CliFixture, cliFixture, type Reply } from "./cli-fixture.ts";
 

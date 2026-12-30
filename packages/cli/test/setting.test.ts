@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "@rolltop/testing";
+import { expect, it } from "@codesk/testing";
 
 const PACKAGE = join(import.meta.dirname, "..");
 
@@ -11,9 +11,9 @@ it("docs/command.md names everything that the command reads from the environment
     .join("\n");
   const read = [
     ...[...sources.matchAll(/process\.env(?:\.|\[")([A-Z_]+)/g)].map(([, name]) => name!),
-    ...[...sources.matchAll(/\bsetting\("([A-Z_]+)"/g)].map(([, name]) => `ROLLTOP_${name}`),
+    ...[...sources.matchAll(/\bsetting\("([A-Z_]+)"/g)].map(([, name]) => `CODESK_${name}`),
   ];
-  expect(read).toEqual(expect.arrayContaining(["LINEAR_API_KEY", "ROLLTOP_KEYRING"]));
+  expect(read).toEqual(expect.arrayContaining(["LINEAR_API_KEY", "CODESK_KEYRING"]));
   const told = readFileSync(join(PACKAGE, "../../docs/command.md"), "utf8");
   // PATH is where every command finds its programs.
   expect(read.filter((name) => name !== "PATH" && !new RegExp(`\`${name}\\b`).test(told))).toEqual([]);

@@ -1,4 +1,4 @@
-import type { Shape } from "@rolltop/shared";
+import type { Shape } from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
 import { ideaOf, onlyAdds, overlap, type Part } from "./ideas.ts";
 import { factsOn, newPlaces } from "./shape.ts";

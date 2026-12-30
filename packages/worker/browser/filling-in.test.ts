@@ -1,5 +1,5 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import { expect, hold, inside, mayLog, open, signIn } from "./browser.ts";
 import { strip } from "./page.ts";
 import { left, said } from "./project.ts";

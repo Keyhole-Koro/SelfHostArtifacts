@@ -14,21 +14,21 @@ import { printable } from "./words.ts";
 
 const mcp = command({
   name: "mcp",
-  help: "  rolltop mcp                       Run the stdio MCP server (agents start this themselves)",
+  help: "  codesk mcp                        Run the stdio MCP server (agents start this themselves)",
   // Loaded only now: the server and what it checks its input with are most of the program.
   run: async () => (await import("./mcp.ts")).serveMcp(),
 });
 
 const help = command({
   name: "help",
-  help: "  rolltop help [command]            This text, or the part of it on a command, as with --help",
+  help: "  codesk help [command]             This text, or the part of it on a command, as with --help",
   words: [0, Infinity],
   run: async ({ words }) => console.log(helpOn(words)),
 });
 
 const version = command({
   name: "version",
-  help: "  rolltop version                   The version of this command, as with --version",
+  help: "  codesk version                    The version of this command, as with --version",
   run: async () => console.log(VERSION),
 });
 
@@ -65,10 +65,10 @@ function commandOf(words: string[]): { command: Command; words: string[] } {
     const group = words.slice(0, n);
     const next = named.filter(({ name }) => group.every((word, i) => word === name[i])).map(({ name }) => name[n]);
     if (!next.length) continue;
-    const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `rolltop help`.";
-    throw badArgs(`Usage: rolltop ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`);
+    const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `codesk help`.";
+    throw badArgs(`Usage: codesk ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`);
   }
-  throw badArgs(`Unknown command "${words[0]}". Run \`rolltop help\`.`);
+  throw badArgs(`Unknown command "${words[0]}". Run \`codesk help\`.`);
 }
 
 /** What a command line asks for. Whatever is wrong with it is told here, before anything happens. */
@@ -96,7 +96,7 @@ export async function runCommand(args: string[]): Promise<void> {
 
   const { command, line } = readLine(args);
   const { profile, json } = line.options;
-  if (typeof profile === "string") process.env["ROLLTOP_PROFILE"] = profile;
+  if (typeof profile === "string") process.env["CODESK_PROFILE"] = profile;
   const result = await command.run(line);
   if (command.failed?.(result)) process.exitCode = 1;
   if (!command.text) return;

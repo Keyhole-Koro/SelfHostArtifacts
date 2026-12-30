@@ -1,5 +1,5 @@
 /** What is said on an issue: comments, the questions among them, and what the owner decided. */
-import { type IssueCommentEdit, type IssueCommentInput, isAChoice, isClosed, NO_CHOICE } from "@rolltop/shared";
+import { type IssueCommentEdit, type IssueCommentInput, isAChoice, isClosed, NO_CHOICE } from "@codesk/shared";
 import type { Role } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";

@@ -1,5 +1,5 @@
-import { MAX_TEXT_CHARS } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import { MAX_TEXT_CHARS } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { fromTemplatePage } from "../src/pages/templates.ts";
 import { includedId, type MacroData, macroAt, macrosIn } from "../src/render/macros.ts";
 import {

@@ -1,4 +1,4 @@
-import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@rolltop/shared";
+import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@codesk/shared";
 import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";

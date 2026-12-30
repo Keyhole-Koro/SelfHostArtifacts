@@ -1,5 +1,5 @@
-import { MAX_VAULT_VALUE_BYTES } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import { MAX_VAULT_VALUE_BYTES } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { fromUtf8 } from "../src/bytes.ts";
 import { readValue } from "../src/vault/value.ts";
 

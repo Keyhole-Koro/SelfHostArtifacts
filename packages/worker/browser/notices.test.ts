@@ -1,5 +1,5 @@
 /** Hearing of what others did: the activity on every page, and the notifications of one person. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
 import { expect, open, PHONE } from "./browser.ts";
 import { said } from "./project.ts";

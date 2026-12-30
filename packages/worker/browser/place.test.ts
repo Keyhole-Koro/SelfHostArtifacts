@@ -1,5 +1,5 @@
 /** The place is kept: the lines that one was at stay in sight when the page gets another width, or comes again. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { expect, inside, mayLog, onPaper, open, PHONE, paper, TABLET } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";

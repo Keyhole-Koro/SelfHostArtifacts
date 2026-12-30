@@ -4,7 +4,7 @@ import {
   type PairPollResponse,
   type PairStartResponse,
   pairStartSchema,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { jsonBody } from "../core/request.ts";

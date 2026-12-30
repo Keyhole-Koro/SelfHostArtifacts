@@ -47,7 +47,7 @@ async function pages({ call }, at, laptop) {
     "harbor/tides/index.html": html("Tide tables"),
     "harbor/tides/data.json": "[4.1]\n",
     "harbor/oil.md": "# Oil\n",
-    "harbor/atlas/rolltop-set.json": JSON.stringify({
+    "harbor/atlas/codesk-set.json": JSON.stringify({
       set: "atlas",
       source: { repo: "my-org/atlas", commit: "0000001" },
       pages: [
@@ -113,7 +113,7 @@ async function pages({ call }, at, laptop) {
     { set: "", pages: [] },
   ];
   for (const wrong of [...sets.map((set) => JSON.stringify(set)), "{ no JSON"]) {
-    at.write({ "harbor/atlas/rolltop-set.json": wrong });
+    at.write({ "harbor/atlas/codesk-set.json": wrong });
     await call("publish", { file_path: file("atlas") });
   }
 

@@ -1,5 +1,5 @@
 /** Signing in after the site has moved: with the passkeys that were made for the host where it was before. */
-import { beforeEach, describe, expect, it } from "@rolltop/testing";
+import { beforeEach, describe, expect, it } from "@codesk/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
 import { browserGet, browserPost, followLink, ORIGIN } from "./support/helpers.ts";
@@ -221,7 +221,7 @@ describe("the screen for signing in", () => {
     const there = await SELF.fetch("https://next.example.com/a/x", { redirect: "manual" });
     expect([there.status, there.headers.get("location")]).toEqual([302, `${ORIGIN}/a/x`]);
     const api = await SELF.fetch(`${ORIGIN}/api/v1/artifacts`);
-    expect(api.headers.get("x-rolltop-hosts")).toBe("localhost:8787, next.example.com");
+    expect(api.headers.get("x-codesk-hosts")).toBe("localhost:8787, next.example.com");
     expect((await post(ORIGIN, `${LOGIN}?of=next.example.com`, {})).status).toBe(400);
     env.FORMER_HOSTS = FORMER;
     expect((await screen()).buttons).toEqual([OF_FORMER, OF_PRESENT]);
@@ -346,10 +346,10 @@ describe("a new passkey for the present host", () => {
     };
     const { APP_HOST } = env;
     try {
-      const said = await at("rolltop.example.com");
-      expect(said).toContain("Create a passkey for rolltop.example.com You signed in");
+      const said = await at("codesk.example.com");
+      expect(said).toContain("Create a passkey for codesk.example.com You signed in");
       expect(said).not.toMatch(/\b(new|old|former) address/i);
-      expect(await at("rolltop.example.com")).toBe("/a/x");
+      expect(await at("codesk.example.com")).toBe("/a/x");
       const ja = await at("third.example.com", { "accept-language": "ja" });
       expect(ja).toContain("third.example.com のパスキーを作りませんか");
       expect(ja).toContain(`third.example.com のパスキーを作っておくと、${FORMER} がなくなっても困りません。`);

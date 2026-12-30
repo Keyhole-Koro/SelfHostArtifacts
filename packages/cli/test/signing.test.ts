@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { issues } from "../src/issues/list.ts";
 import { activity } from "../src/pages/activity.ts";
 import { instructionsFor } from "../src/pages/design.ts";

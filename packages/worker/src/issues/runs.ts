@@ -8,7 +8,7 @@
  * GitHub may tell of a run twice, late, in the wrong order or not at all. Whatever comes first makes the issue, and
  * issue_runs keeps, by the id in the name of the run, that it is there and that the owner was asked.
  */
-import { isClosed, type Run, type RunName, runNamed, runSchema } from "@rolltop/shared";
+import { isClosed, type Run, type RunName, runNamed, runSchema } from "@codesk/shared";
 import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";
 import { allOf, batchIf, first, type Sql, sql } from "../core/sql.ts";

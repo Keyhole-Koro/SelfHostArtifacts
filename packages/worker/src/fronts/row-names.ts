@@ -5,7 +5,7 @@ import {
   type IssueState,
   OPEN_STATES,
   type Where,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import type { Lang } from "../ui/lang.ts";
 import { KIND_WORDS, type KindWords } from "../ui/words.ts";
 import { FRONT_WORDS } from "./words.ts";

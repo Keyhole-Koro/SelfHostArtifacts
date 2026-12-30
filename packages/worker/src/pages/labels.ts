@@ -1,4 +1,4 @@
-import { MAX_LABELS } from "@rolltop/shared";
+import { MAX_LABELS } from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, batch, type Sql, sql } from "../core/sql.ts";
 import { purged } from "./trash.ts";

@@ -4,7 +4,7 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 agent to "make an issue for this", or in a repository:
 
 ```bash
-rolltop issue new "Search is slow" --key HAR   # the key once per project: HAR-1, HAR-2, …
+codesk issue new "Search is slow" --key HAR    # the key once per project: HAR-1, HAR-2, …
 ```
 
 Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
@@ -19,8 +19,8 @@ An agent that cannot go on without you asks in the issue, with answers to choose
 or write one. Then the agent goes on.
 
 ```bash
-rolltop issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
-rolltop issue answer HAR-12 "That"             # your decision, in your name
+codesk issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
+codesk issue answer HAR-12 "That"              # your decision, in your name
 ```
 
 ## Agents
@@ -29,11 +29,11 @@ They find the issues of the repository they are in, start one on their branch (w
 it), tick boxes as they go, and write down what they found.
 
 ```bash
-rolltop issue list                             # the open ones of this repository's project
-rolltop issue HAR-12                           # one of them, whole
-rolltop issue start HAR-12
-rolltop issue done HAR-12
-rolltop issue --help                           # everything else
+codesk issue list                              # the open ones of this repository's project
+codesk issue HAR-12                            # one of them, whole
+codesk issue start HAR-12
+codesk issue done HAR-12
+codesk issue --help                            # everything else
 ```
 
 ## Where an issue is worked on
@@ -41,15 +41,15 @@ rolltop issue --help                           # everything else
 A program that shows your conversations with agents, such as Agent Deck, can tell the site which of them work on which
 issue, and how each stands: it asks you something, waits for you, works, or lies idle. The issue then says on which
 computer it is worked on, by which agent and on which branch. This changes nothing of the issue, and an agent does not
-do it itself: it takes an issue up with `rolltop issue start`. The program runs these on every change of a conversation:
+do it itself: it takes an issue up with `codesk issue start`. The program runs these on every change of a conversation:
 
 ```bash
-rolltop issue work HAR-12 --session claude:1a2b --state working --name "Search is slow" \
+codesk issue work HAR-12 --session claude:1a2b --state working --name "Search is slow" \
   --agent claude --branch fix/har-12-search --deck https://deck.example.com --json
-rolltop issue work HAR-12 --session claude:1a2b --state ended      # the conversation is over
-rolltop issue work --all --file sessions.json --json               # all of this computer at once
-rolltop issue work --json                                          # those of all computers
-rolltop issue deck https://deck.example.com                        # where your other devices open this computer's Deck
+codesk issue work HAR-12 --session claude:1a2b --state ended       # the conversation is over
+codesk issue work --all --file sessions.json --json                # all of this computer at once
+codesk issue work --json                                           # those of all computers
+codesk issue deck https://deck.example.com                         # where your other devices open this computer's Deck
 ```
 
 - A conversation is of the computer that told of it, and is known by `--session`, the name that the program has for it:
@@ -70,11 +70,11 @@ rolltop issue deck https://deck.example.com                        # where your 
   file is refused as a whole, or one in which a conversation lacks its `key` or its `session`.
 - A computer has at most 40 conversations on issues. One of which nothing was heard for 13 hours is marked `stale`, and
   after 7 days it is gone. Taking a computer away in Settings takes its conversations away.
-- `rolltop issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the
+- `codesk issue deck` is what "Start in Agent Deck" on an issue goes by: it opens `<deck>/#s=new&issue=<key>` on the
   computer you choose. Settings → Computers shows the address of each computer's Deck, and takes it off. Only you see
   these, and the way into a conversation; people you invited see the computer, the agent and the branch.
-- `rolltop issue pulse --json` has a value `w` beside `v`: it changes when a conversation on an issue begins, ends or
-  changes, and `v` does not. `rolltop issue list --json` and `rolltop issue show --json` have the conversations of each
+- `codesk issue pulse --json` has a value `w` beside `v`: it changes when a conversation on an issue begins, ends or
+  changes, and `v` does not. `codesk issue list --json` and `codesk issue show --json` have the conversations of each
   issue under `work`.
 - These commands wait 15 seconds for the site and no longer.
 
@@ -94,9 +94,9 @@ line made no sense; the others are the site's.
 A draft puts the issue In Progress. What you set by hand stays until something new happens to a pull request. Those from
 forks count for nothing, as anybody can open one.
 
-`rolltop issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the
+`codesk issue connect` in a repository lets GitHub tell the site about them: say yes in the browser, and it makes the
 webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
-the settings of a project. Without a webhook, `rolltop issue sync` asks `gh`.
+the settings of a project. Without a webhook, `codesk issue sync` asks `gh`.
 
 ## Runs of a workflow make them
 
@@ -104,7 +104,7 @@ A workflow on GitHub may look into something by itself: an alert, a nightly chec
 came of each is written down and waits for you:
 
 ```bash
-rolltop issue connect --workflow alert-check.yml --run-name "alert-check {env} {id} | {title}" \
+codesk issue connect --workflow alert-check.yml --run-name "alert-check {env} {id} | {title}" \
   --labels Alert --ask "What now?" --choice "Look into it" --choice "Wait" --choice "Leave it"
 ```
 
@@ -127,8 +127,8 @@ yes the ones before stay. To end it, open the settings of the project.
 ## Coming from Linear
 
 ```bash
-rolltop issue import linear --team HAR --dry-run   # says what would come
-rolltop issue import linear --team HAR
+codesk issue import linear --team HAR --dry-run    # says what would come
+codesk issue import linear --team HAR
 ```
 
 Issues come with their numbers, states, labels, comments, links and pictures. It only reads there. Run it again to take in

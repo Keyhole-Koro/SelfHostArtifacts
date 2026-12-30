@@ -15,7 +15,7 @@ const OPTIONS = {
   agent: "  --agent <a,b>      Limit setup/install-skills/uninstall to codex, gemini, claude",
   json: "  --json             Machine-readable output",
   browser: `  --browser <name>   Browser for login and open: chrome, firefox, edge, safari, a command, or none
-                     (default: $ROLLTOP_BROWSER, then $BROWSER, then the system default)`,
+                     (default: $CODESK_BROWSER, then $BROWSER, then the system default)`,
   "no-browser": "  --no-browser       Only print the URL",
 };
 
@@ -41,7 +41,7 @@ export function helpFor(all: readonly Section[], words: readonly string[]): stri
       .filter((s) => s.commands.length);
     if (found.length) return helpAbout(found);
   }
-  return `rolltop ${VERSION} — private pages, issues and secrets on your own Cloudflare account\n\n${helpAbout(all)}\n`;
+  return `codesk ${VERSION} — private pages, issues and secrets on your own Cloudflare account\n\n${helpAbout(all)}\n`;
 }
 
 /**

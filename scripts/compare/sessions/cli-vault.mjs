@@ -90,7 +90,7 @@ export default async function vault(open, version) {
     vault destroy harbor-prod TOKEN
     vault show harbor-prod SMTP`);
   await other.run("vault key --replace");
-  const config = readFileSync(join(other.home, ".config/rolltop/default/config.json"), "utf8");
+  const config = readFileSync(join(other.home, ".config/codesk/default/config.json"), "utf8");
   await alex.post(`/settings/devices/${JSON.parse(config).device_id}/revoke`, {});
   await at.run("vault devices");
   await site.noteTables("at the end");

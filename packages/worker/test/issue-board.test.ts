@@ -1,5 +1,5 @@
 /** Issues on a board: a column for each state, from which they are carried to the next one. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { sessionCookie } from "./support/helpers.ts";
 import {
   begin,

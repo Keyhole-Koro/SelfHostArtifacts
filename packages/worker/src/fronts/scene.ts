@@ -1,4 +1,4 @@
-import type { FrontBlock, FrontKind, Region, Shape, Where } from "@rolltop/shared";
+import type { FrontBlock, FrontKind, Region, Shape, Where } from "@codesk/shared";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
 import type { Html, Piece } from "../ui/html.ts";
 import { hueOf, projectSign } from "../ui/looks.ts";

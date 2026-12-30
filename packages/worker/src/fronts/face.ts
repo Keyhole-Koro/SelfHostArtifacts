@@ -1,4 +1,4 @@
-import type { Fact, Shape } from "@rolltop/shared";
+import type { Fact, Shape } from "@codesk/shared";
 import { visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";

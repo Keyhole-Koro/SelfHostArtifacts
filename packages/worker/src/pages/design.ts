@@ -7,7 +7,7 @@
  * last is left out.
  */
 
-import { DESIGN_LABEL, type VersionFile } from "@rolltop/shared";
+import { DESIGN_LABEL, type VersionFile } from "@codesk/shared";
 import { all, sql } from "../core/sql.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { isBrowser, nameOfPerson } from "./store.ts";

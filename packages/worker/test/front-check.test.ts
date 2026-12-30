@@ -1,5 +1,5 @@
-import { MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import { MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { check, checkChange, type Known } from "../src/fronts/check.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 

@@ -1,4 +1,4 @@
-import { expect, it } from "@rolltop/testing";
+import { expect, it } from "@codesk/testing";
 import { isRunName, runNamed } from "../src/index.ts";
 
 const ALERT = "alert-check {env} {id} | {title}";

@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER } from "@rolltop/shared";
+import { HOSTS_HEADER } from "@codesk/shared";
 import type { Session } from "./client.ts";
 import {
   changeConfig,

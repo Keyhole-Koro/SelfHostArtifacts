@@ -1,5 +1,5 @@
 /** Pictures in a text: pasted, dropped or picked. A mark stands in the text until a picture has arrived. */
-import { MAX_ISSUE_FILE_BYTES } from "@rolltop/shared/issue-limits";
+import { MAX_ISSUE_FILE_BYTES } from "@codesk/shared/issue-limits";
 import { pictureLink, pictureName } from "../../core/pictures.ts";
 import { all, elementOf, find } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";

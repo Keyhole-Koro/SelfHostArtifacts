@@ -1,7 +1,7 @@
 /** A secret on its way from an agent's computer to one browser, and to no other. */
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { SECRET_INFO, SECRET_SHARE_INFO } from "@rolltop/shared";
-import { describe, it } from "@rolltop/testing";
+import { SECRET_INFO, SECRET_SHARE_INFO } from "@codesk/shared";
+import { describe, it } from "@codesk/testing";
 import type { Page, Route } from "playwright";
 import { base64url, fromBase64url } from "../src/core/encoding.ts";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";

@@ -1,7 +1,7 @@
-import { type PageDetail, type Source, sourceText } from "@rolltop/shared";
+import { type PageDetail, type Source, sourceText } from "@codesk/shared";
 import { pageIdFrom, session, signedJson } from "../client.ts";
 
-/** A page as `rolltop status <url>` shows it. */
+/** A page as `codesk status <url>` shows it. */
 interface PageStatus {
   id: string;
   url: string;

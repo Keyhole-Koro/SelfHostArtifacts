@@ -9,13 +9,13 @@ import { join } from "node:path";
 import playwright, { type Browser } from "playwright";
 import { env, serveSecurely, siteAt } from "../test/support/runtime.ts";
 
-export const NOW = "rolltop.example.com";
+export const NOW = "codesk.example.com";
 export const BEFORE = "pages.example.com";
 export const inChromium = { skip: (process.env.TEST_BROWSER ?? "chromium") !== "chromium" };
 
 /** A key and a certificate for both names, which nobody keeps. */
 function certificate(): { key: string; cert: string } {
-  const folder = mkdtempSync(join(tmpdir(), "rolltop-certificate-"));
+  const folder = mkdtempSync(join(tmpdir(), "codesk-certificate-"));
   try {
     const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
     const names = `subjectAltName=DNS:${NOW},DNS:${BEFORE}`;

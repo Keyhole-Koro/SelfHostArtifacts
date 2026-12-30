@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import type { SecretShareEnvelope } from "../src/secret.ts";
 import { fingerprint, linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "../src/secret-crypto.ts";
 

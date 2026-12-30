@@ -1,5 +1,5 @@
 /** The conversations that work on issues, as a screen that stays open follows them, and as the keys reach them. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { createDevice, signedJson, type TestDevice } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";

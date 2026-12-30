@@ -1,5 +1,5 @@
 /** A project as an agent fills it and as people see it in their browsers. */
-import type { FrontStep } from "@rolltop/shared";
+import type { FrontStep } from "@codesk/shared";
 import {
   browserGet,
   browserPost,

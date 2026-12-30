@@ -1,5 +1,5 @@
 /** What an issue has to do with other issues: links between two of them, and the one that it is a part of. */
-import type { IssueUpdate } from "@rolltop/shared";
+import type { IssueUpdate } from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
 import { all, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";

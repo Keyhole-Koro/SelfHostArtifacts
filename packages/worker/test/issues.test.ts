@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";

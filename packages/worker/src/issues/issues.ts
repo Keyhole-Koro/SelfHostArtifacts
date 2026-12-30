@@ -1,5 +1,5 @@
 /** The issue that somebody means. To somebody who may not see it there is no such issue. */
-import { type IssueRef, issueRef } from "@rolltop/shared";
+import { type IssueRef, issueRef } from "@codesk/shared";
 import { isOwner, projectChangeableBy } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";

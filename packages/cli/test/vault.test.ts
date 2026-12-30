@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@rolltop/shared";
-import { beforeEach, describe, expect, it } from "@rolltop/testing";
+import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@codesk/shared";
+import { beforeEach, describe, expect, it } from "@codesk/testing";
 import { fromUtf8, utf8 } from "../src/bytes.ts";
 import {
   deriveKey,
@@ -79,15 +79,15 @@ describe("vault crypto", () => {
 
 describe("keystore (file fallback)", () => {
   beforeEach(() => {
-    process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "rolltop-vault-test-"));
-    process.env["ROLLTOP_KEYRING"] = "file";
+    process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "codesk-vault-test-"));
+    process.env["CODESK_KEYRING"] = "file";
   });
 
   it("keeps the device key in a 0600 file when there is no keyring", async () => {
     expect(await loadVaultKeys()).toEqual({ keys: [] });
     const json = JSON.stringify((await generateKeyPair()).privateJwk);
     expect(await saveVaultKey(json)).toBe("file");
-    const path = join(process.env["XDG_CONFIG_HOME"]!, "rolltop", "default", "vault-key.json");
+    const path = join(process.env["XDG_CONFIG_HOME"]!, "codesk", "default", "vault-key.json");
     expect(readFileSync(path, "utf8")).toBe(json);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(await loadVaultKeys()).toEqual({ keys: [{ json, store: "file" }] });

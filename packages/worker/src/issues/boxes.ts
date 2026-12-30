@@ -1,5 +1,5 @@
 /** Task boxes in the description of an issue. */
-import { setBoxes, taskBoxes, withBox } from "@rolltop/shared";
+import { setBoxes, taskBoxes, withBox } from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import type { IssueRow } from "./rows.ts";

@@ -1,5 +1,5 @@
 /** A page on its own screen: what stands around it, who finds what there, what can be done, and what the site says of it. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { D1 } from "./support/d1.ts";
 import { ORIGIN, publicLinkOf, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
 import {

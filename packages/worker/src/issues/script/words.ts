@@ -1,4 +1,4 @@
-import { MAX_ISSUE_FILE_BYTES } from "@rolltop/shared/issue-limits";
+import { MAX_ISSUE_FILE_BYTES } from "@codesk/shared/issue-limits";
 import { inLanguages } from "../../ui/lang.ts";
 
 const MOST = MAX_ISSUE_FILE_BYTES / 1048576;

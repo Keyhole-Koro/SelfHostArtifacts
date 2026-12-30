@@ -1,6 +1,6 @@
 /** The screen of a project: working on it, changing it, and answering what agents propose. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { signedFetch } from "../test/support/helpers.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";

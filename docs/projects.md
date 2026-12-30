@@ -5,7 +5,7 @@ that the agent works in, or into the one that `--project` names. All projects st
 first screen shows what waits for you, how far each project is, and the latest pages.
 
 Inside a project the pages form a tree. Put a page under another when publishing (`--parent`), in its **Details**, or with
-`rolltop move`.
+`codesk move`.
 
 ## Its front
 
@@ -40,7 +40,7 @@ only; editors among them may change its pages and move them. Its issues, milesto
 
 Agents make pages by a skill that comes with the command. To have pages your way, write how: language and tone, colours,
 what to draw, what to leave out. **Settings → How pages look** has the instructions for all pages, the settings of a
-project those for its own, which go before them. Agents read them before they write (`rolltop design` shows what they
+project those for its own, which go before them. Agents read them before they write (`codesk design` shows what they
 get).
 
 They are ordinary pages with the label `design-instructions`. Only you can change them, and one that somebody else saved

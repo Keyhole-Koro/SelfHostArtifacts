@@ -1,5 +1,5 @@
 /** The frame that a page is shown in: whom the site hears from it, and what it shows when the person comes back. */
-import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
+import { afterEach, beforeAll, describe, it, mock } from "@codesk/testing";
 import type { Page } from "playwright";
 import { browserPost, contentSrc } from "../test/support/helpers.ts";
 import { expect, hold, inside, mayLog, open } from "./browser.ts";

@@ -1,4 +1,4 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind } from "@rolltop/shared";
+import { FRONT_FIELDS, type FrontField, type FrontKind } from "@codesk/shared";
 import type { Look } from "./kinds.ts";
 
 /** The orders of all pages: as they are read, or the latest first. */

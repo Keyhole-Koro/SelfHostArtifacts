@@ -1,7 +1,7 @@
 /**
  * The cryptography of a secret on its way to somebody, as the recipient's browser does it; secret.ts tells what the
  * envelopes are. It is Web Crypto only, so the browser, Node and the Worker run the same code, and an entry of its own
- * (@rolltop/shared/secret-crypto), because the rest of this package brings zod along.
+ * (@codesk/shared/secret-crypto), because the rest of this package brings zod along.
  */
 import type { SecretEnvelope, SecretPlaintext, SecretShareEnvelope } from "./secret.ts";
 

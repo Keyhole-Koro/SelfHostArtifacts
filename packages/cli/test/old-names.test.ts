@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { profileDir, profileName } from "../src/profile.ts";
 import { detectProject } from "../src/project.ts";
 import { installSkills, uninstallSkills } from "../src/setup/skills.ts";
@@ -21,20 +21,20 @@ describe("a computer that was set up by the command of the old name", () => {
   });
 
   it("keeps its folder, and a new one gets the new folder", () => {
-    expect(profileDir("work")).toBe(join(base, "rolltop", "work"));
+    expect(profileDir("work")).toBe(join(base, "codesk", "work"));
     mkdirSync(join(base, "artifact"));
     expect(profileDir("work")).toBe(join(base, "artifact", "work"));
-    mkdirSync(join(base, "rolltop"));
-    expect(profileDir("work")).toBe(join(base, "rolltop", "work"));
+    mkdirSync(join(base, "codesk"));
+    expect(profileDir("work")).toBe(join(base, "codesk", "work"));
   });
 
   it("may still have its settings by the old names, and those by the new ones go before them", () => {
     process.env["ARTIFACT_PROFILE"] = "old";
     expect(profileName()).toBe("old");
-    process.env["ROLLTOP_PROFILE"] = "new";
+    process.env["CODESK_PROFILE"] = "new";
     expect(profileName()).toBe("new");
     expect(detectProject(base, { ARTIFACT_PROJECT: "Harbor" })).toBe("Harbor");
-    expect(detectProject(base, { ARTIFACT_PROJECT: "Harbor", ROLLTOP_PROJECT: "" })).toBeUndefined();
+    expect(detectProject(base, { ARTIFACT_PROJECT: "Harbor", CODESK_PROJECT: "" })).toBeUndefined();
   });
 
   it("gets rid of the skills with the old names, but not of somebody else's", () => {
@@ -46,10 +46,10 @@ describe("a computer that was set up by the command of the old name", () => {
     skill("artifact-design", ".installed-by-artifact");
     skill("selfhost-artifact-publish", "SKILL.md");
     const { installed, removedLegacy } = installSkills(base);
-    expect(installed).toEqual(["rolltop-design", "rolltop-publish"]);
+    expect(installed).toEqual(["codesk-design", "codesk-publish"]);
     expect(removedLegacy).toEqual(["selfhost-artifact-design", "artifact-design"]);
     expect(existsSync(join(base, "selfhost-artifact-design"))).toBe(false);
-    expect(uninstallSkills(base)).toEqual(["rolltop-design", "rolltop-publish"]);
+    expect(uninstallSkills(base)).toEqual(["codesk-design", "codesk-publish"]);
     expect(existsSync(join(base, "selfhost-artifact-publish", "SKILL.md"))).toBe(true);
   });
 });
@@ -75,7 +75,7 @@ describe("a set of pages whose build writes artifact-set.json", () => {
     writeFileSync(join(dir, "index.html"), "<h1>Atlas</h1>");
     writeFileSync(join(dir, "artifact-set.json"), set("Old atlas"));
     expect(await f.run(["publish", dir])).toMatchObject({ code: 0, stderr: "" });
-    writeFileSync(join(dir, "rolltop-set.json"), set("Atlas"));
+    writeFileSync(join(dir, "codesk-set.json"), set("Atlas"));
     expect(await f.run(["publish", dir])).toMatchObject({ code: 0, stderr: "" });
     const sent = f.bodies.filter((body) => body.includes('"set"') || body.includes('"pages"'));
     expect(sent.map((body) => (JSON.parse(body) as { title: string }).title)).toEqual(["Old atlas", "Atlas"]);

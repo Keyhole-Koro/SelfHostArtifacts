@@ -1,7 +1,7 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
 
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, DESK, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {

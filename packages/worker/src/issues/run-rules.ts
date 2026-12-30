@@ -1,9 +1,9 @@
 /**
  * Which runs of a workflow on GitHub make issues (runs.ts), and what the owner is asked about each. A computer asks for it
- * with `rolltop issue connect --workflow …`, and the owner says yes to all of it: until then no run counts. GitHub tells of
+ * with `codesk issue connect --workflow …`, and the owner says yes to all of it: until then no run counts. GitHub tells of
  * runs through the hook that tells of pull requests (hooks.ts); a rule opens no other way in.
  */
-import type { RunRule } from "@rolltop/shared";
+import type { RunRule } from "@codesk/shared";
 import { audit } from "../core/audit.ts";
 import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";

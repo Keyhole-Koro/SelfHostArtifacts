@@ -1,4 +1,4 @@
-import type { IssueListResponse } from "@rolltop/shared";
+import type { IssueListResponse } from "@codesk/shared";
 import type { Converted } from "./convert.ts";
 
 /** What the site says of the issues that are not here as they are at Linear. */

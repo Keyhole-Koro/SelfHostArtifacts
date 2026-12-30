@@ -1,5 +1,5 @@
 /** The site has moved to another host. What it answers at the one where it was before. */
-import { beforeAll, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, beforeEach, describe, expect, it } from "@codesk/testing";
 import { base64url, hex, sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { hookSecret } from "../src/issues/webhook.ts";
 import { type SignOptions, signedFetch, signedRequest } from "./support/helpers.ts";
@@ -93,7 +93,7 @@ describe("an address from before", () => {
     env.FORMER_HOSTS = "";
     expect((await ask("/")).status).toBe(421);
     expect((await ask("/.well-known/webauthn")).status).toBe(421);
-    expect((await signedFetch(agent, "GET", "/api/v1/artifacts")).headers.get("x-rolltop-hosts")).toBeNull();
+    expect((await signedFetch(agent, "GET", "/api/v1/artifacts")).headers.get("x-codesk-hosts")).toBeNull();
   });
 });
 
@@ -169,7 +169,7 @@ describe("programs at the former address", () => {
       await signed("GET", "/api/v1/artifacts/0000000000000000"),
       await ask("/api/v1/artifacts"),
     ])
-      expect([res.status, res.headers.get("x-rolltop-hosts")]).toEqual([res.status, hosts]);
+      expect([res.status, res.headers.get("x-codesk-hosts")]).toEqual([res.status, hosts]);
   });
 
   it("have a request taken once, whichever address it goes to", async () => {

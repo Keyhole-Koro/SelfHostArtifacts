@@ -11,7 +11,7 @@ import {
   type PublishResponse,
   pageIdSchema,
   projectSchema,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";

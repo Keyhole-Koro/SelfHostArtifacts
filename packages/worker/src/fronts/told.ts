@@ -1,4 +1,4 @@
-import type { Fact, FrontBlock, Shape } from "@rolltop/shared";
+import type { Fact, FrontBlock, Shape } from "@codesk/shared";
 import type { FactsRow } from "./blocks/facts.ts";
 import type { AnyRows, Filled, Rows } from "./blocks/index.ts";
 import { pageIn } from "./blocks/page.ts";

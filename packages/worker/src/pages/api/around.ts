@@ -1,4 +1,4 @@
-import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchResponse } from "@rolltop/shared";
+import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchResponse } from "@codesk/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { limitOf } from "../../core/request.ts";

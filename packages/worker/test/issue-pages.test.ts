@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueSummary } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { IssueDetail, IssueSummary } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import {
   browserGet,

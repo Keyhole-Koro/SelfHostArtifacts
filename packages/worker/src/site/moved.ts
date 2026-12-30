@@ -4,7 +4,7 @@
  * elsewhere, and the key to a secret is in a browser under the old address. Everything else came from a tab that was open
  * when the site moved. Nobody is signed in here any more, so it is told that nothing was done, and where to go.
  */
-import { HOSTS_HEADER } from "@rolltop/shared";
+import { HOSTS_HEADER } from "@codesk/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { pageSecurity } from "../core/security.ts";

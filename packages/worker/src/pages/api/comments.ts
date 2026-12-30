@@ -1,4 +1,4 @@
-import type { CommentListResponse } from "@rolltop/shared";
+import type { CommentListResponse } from "@codesk/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";

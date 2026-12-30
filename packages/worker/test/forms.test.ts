@@ -1,4 +1,4 @@
-import { expect, it } from "@rolltop/testing";
+import { expect, it } from "@codesk/testing";
 import { run, sql } from "../src/core/sql.ts";
 import { app } from "../src/index.ts";
 import { createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";

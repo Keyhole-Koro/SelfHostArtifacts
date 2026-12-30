@@ -6,7 +6,7 @@ import {
   REGIONS,
   type Region,
   type Shape,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
 import { listed, notOne } from "./check.ts";
 import { blocksOf, differences, idsIn, movedIn, placeOf, tidy, written } from "./shape.ts";

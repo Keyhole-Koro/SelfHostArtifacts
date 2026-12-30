@@ -1,5 +1,5 @@
-import { DESIGN_LABEL } from "@rolltop/shared";
-import { describe, expect, it } from "@rolltop/testing";
+import { DESIGN_LABEL } from "@codesk/shared";
+import { describe, expect, it } from "@codesk/testing";
 import { changeableBy, projectChangeableBy, projectVisibleTo, visibleTo, whoSees } from "../src/access/access.ts";
 import { all, batch, type Sql, sql } from "../src/core/sql.ts";
 import type { Actor } from "../src/core/work.ts";

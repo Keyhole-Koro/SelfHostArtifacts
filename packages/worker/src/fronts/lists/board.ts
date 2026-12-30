@@ -1,4 +1,4 @@
-import { type IssueState, isClosed } from "@rolltop/shared";
+import { type IssueState, isClosed } from "@codesk/shared";
 import { projectChangeableBy } from "../../access/access.ts";
 import { joined, type Sql, sql } from "../../core/sql.ts";
 import { asset } from "../../ui/assets.ts";

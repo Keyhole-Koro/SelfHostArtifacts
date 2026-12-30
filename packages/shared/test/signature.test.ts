@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "../src/signature.ts";
 
 describe("signature header", () => {

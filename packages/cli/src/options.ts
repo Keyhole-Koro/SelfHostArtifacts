@@ -72,7 +72,7 @@ export function lineOf<O extends Options, Least extends number>(
   { values: options, tokens }: ReturnType<typeof parseLine>,
   instead?: (option: string) => string | undefined,
 ): Line<O, Least> {
-  const name = `rolltop ${command.name}`;
+  const name = `codesk ${command.name}`;
   const takes: Options = { ...EVERY_COMMAND, ...command.options };
   const seen = new Set<string>();
   for (const token of tokens) {
@@ -95,7 +95,7 @@ export function lineOf<O extends Options, Least extends number>(
     throw badArgs(
       `\`${name}\` takes ${["no word", "one word"][most] ?? `${most} words`} after it, not ${words.length}. \`${name} --help\` shows which.`,
     );
-  const usage = () => badArgs(`Usage: rolltop ${command.usage ?? command.name}`);
+  const usage = () => badArgs(`Usage: codesk ${command.usage ?? command.name}`);
   // An empty word is as good as none.
   if (words.slice(0, least).filter(Boolean).length < least) throw usage();
   // They were read by these very options, and as many words as it needs are there.

@@ -7,12 +7,12 @@ import { setting } from "../setting.ts";
  * Where the device's vault key (a P-256 private key as JWK JSON) lives: the operating system's
  * keyring when there is one (GNOME Keyring / KWallet through libsecret, the macOS Keychain, the
  * Windows Credential Manager, via @napi-rs/keyring), else a 0600 file in the profile directory.
- * `ROLLTOP_KEYRING=file` forces the file, for servers without a keyring and for tests.
+ * `CODESK_KEYRING=file` forces the file, for servers without a keyring and for tests.
  */
 
 export type KeyStore = "keyring" | "file";
 
-/** The name from before the command was called Rolltop: the keys that are there are found by it. */
+/** The name from before the command was called CoDesk: the keys that are there are found by it. */
 const SERVICE = "artifact";
 const account = () => `${profileName()}/vault-key`;
 export const vaultKeyFile = () => join(profileDir(), "vault-key.json");
@@ -29,7 +29,7 @@ interface KeyringLibrary {
 /** Loaded only when it is needed; a test puts its own in place. */
 export const keyringLibrary = { load: () => import("@napi-rs/keyring") as Promise<KeyringLibrary> };
 
-/** Set by `ROLLTOP_KEYRING=file`: the keyring is neither read nor written. */
+/** Set by `CODESK_KEYRING=file`: the keyring is neither read nor written. */
 export const keyringOff = (): boolean => setting("KEYRING") === "file";
 
 /**

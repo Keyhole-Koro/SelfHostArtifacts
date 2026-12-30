@@ -3,7 +3,7 @@
  * page in Markdown (edit-text.ts), or one of the files of a page in HTML (edit-code.ts). Each stands there in a field that
  * can be saved as it is, until a script puts something better in its place (../editor/).
  */
-import type { VersionFile } from "@rolltop/shared";
+import type { VersionFile } from "@codesk/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { fromForm, fromScript, passkeyed, stillPasskeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

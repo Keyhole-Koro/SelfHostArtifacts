@@ -1,4 +1,4 @@
-import type { FrontKind, Region } from "@rolltop/shared";
+import type { FrontKind, Region } from "@codesk/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Pane } from "../ui/screen.ts";

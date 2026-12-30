@@ -1,5 +1,5 @@
 /** A project that is there to be read: from one page to the next, and back to where one goes on. */
-import { beforeAll, it } from "@rolltop/testing";
+import { beforeAll, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { env } from "../test/support/runtime.ts";
 import { expect, open, PHONE } from "./browser.ts";

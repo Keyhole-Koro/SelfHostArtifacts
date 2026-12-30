@@ -3,7 +3,7 @@
  * project, or else that something about the project is worth a thought. An agent that never asks for the front would hear
  * of neither. Only the API gives such answers, and whoever signs a request to it works for the owner.
  */
-import { type Noted, STANDARD_IS_FOR } from "@rolltop/shared";
+import { type Noted, STANDARD_IS_FOR } from "@codesk/shared";
 import { attempt } from "../core/attempt.ts";
 import { daysBefore } from "../core/days.ts";
 import { first, run, type Sql, sql } from "../core/sql.ts";
@@ -51,7 +51,7 @@ async function noteIn({ db, later }: Work, project: string, to: "change" | "list
   const now = new Date();
   const { wish, ...row } = (await first(db, noteQuery(project, now)))!;
   if (wish)
-    return `The user left a wish for the front of ${project}: “${shortened(wish, 120)}”. front_read shows it (rolltop front read in a shell).`;
+    return `The user left a wish for the front of ${project}: “${shortened(wish, 120)}”. front_read shows it (codesk front read in a shell).`;
   // Programs that show issues read lists all day long, and would use up a hint that nobody sees.
   const hint = to === "change" ? hintIn(project, row) : undefined;
   if (hint)
@@ -65,7 +65,7 @@ function hintIn(project: string, { standard, fits, typed }: Omit<NoteRow, "wish"
   if (!standard) return undefined;
   // Once somebody has changed the front, or found that it is good as it is, that holds.
   if (fits && fits !== standard)
-    return `${project} still has the front for ${STANDARD_IS_FOR[standard]} that it began with, though the one for ${STANDARD_IS_FOR[fits]} may fit better by now. front_read tells how to judge that (rolltop front read --guide in a shell).`;
+    return `${project} still has the front for ${STANDARD_IS_FOR[standard]} that it began with, though the one for ${STANDARD_IS_FOR[fits]} may fit better by now. front_read tells how to judge that (codesk front read --guide in a shell).`;
   if (typed === MANY)
     return `In ${project}, ${MANY} or more questions wait for the user with no choices to tap (issue_list with waiting). Where an answer can be picked, give yours some: issue_comment with edit, choices and recommended.`;
   return undefined;

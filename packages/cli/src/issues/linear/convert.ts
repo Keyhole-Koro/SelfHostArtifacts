@@ -6,7 +6,7 @@ import {
   MAX_ISSUE_BODY,
   MAX_ISSUE_LABELS,
   stateFrom,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import type { Attachment, LinearIssue, LinearProject, LinearTeam } from "./read.ts";
 import { decoded, slug, textFrom } from "./text.ts";
 

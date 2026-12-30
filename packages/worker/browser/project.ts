@@ -1,5 +1,5 @@
 /** What the tests of a project's screen have in common: a project to look at, and the names of what is on its screen. */
-import type { FrontStep } from "@rolltop/shared";
+import type { FrontStep } from "@codesk/shared";
 import type { Locator, Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
 import { answered, hold, TABLET } from "./browser.ts";
