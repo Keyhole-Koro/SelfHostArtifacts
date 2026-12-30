@@ -52,7 +52,7 @@ describe("the screen for signing in", () => {
     it("asks for a passkey, and says how to get one", async () => {
       const screen = await look("/auth/login?next=/p/Harbor%20Pilots");
       expect(screen).toMatchObject({ sheet: "ログイン パスキーでログイン", buttons: ["パスキーでログイン"] });
-      expect(screen.under).toMatch(/^この端末にパスキーがないとき 招待された人は、.*「アカウント」でQRコードを表示し/);
+      expect(screen.under).toMatch(/^パスキーが見つからないとき 招待された人は、.*「アカウント」でQRコードを表示し/);
       expect(screen.html).toContain(
         `data-verify="/auth/passkey/login/verify?next=${encodeURIComponent("/p/Harbor%20Pilots")}"`,
       );

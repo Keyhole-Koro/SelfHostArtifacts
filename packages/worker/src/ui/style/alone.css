@@ -117,11 +117,15 @@
 .alone .soft [open] > summary svg {
   transform: rotate(180deg);
 }
-.alone .soft details > p {
+.alone .soft details > p,
+.alone .soft details > form {
   margin-top: 8px;
 }
+.alone .soft .btn {
+  color: var(--ink);
+}
 /* A way on, on a line of its own that a finger can hit */
-.alone .soft p > br + a {
+.alone .soft p > a {
   display: inline-block;
   padding: 10px 0;
   color: var(--ink);

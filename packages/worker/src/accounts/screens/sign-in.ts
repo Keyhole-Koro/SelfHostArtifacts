@@ -9,13 +9,13 @@ import { formFields, jsonBody } from "../../core/request.ts";
 import { aloneScreen } from "../../ui/alone.ts";
 import { field } from "../../ui/forms.ts";
 import { type Html, html } from "../../ui/html.ts";
-import { icon } from "../../ui/icons.ts";
 import { title, withCommand } from "../../ui/parts.ts";
 import { inTheirWords } from "../../ui/refused.ts";
 import { type Visit, visitOf } from "../../ui/screen.ts";
 import { FROM_PUBLIC, signInAddress } from "../../ui/sign-in-address.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { acceptInvite, inviteBehind } from "../invites.ts";
+import { notedHost, noteHost } from "../last-passkey.ts";
 import { linkBehind, linkToPresent, useLink } from "../login-links.ts";
 import {
   authenticationOptions,
@@ -30,8 +30,8 @@ import { currentViewer, endSession, fromForm, sameOrigin, signedIn, startSession
 import { firstOwner } from "../store.ts";
 import { makeOwner, nameFrom, newUserId } from "../users.ts";
 import { ACCOUNT_REFUSED, COMING_IN } from "../words.ts";
-import { formerScreens, goingOnTo, passkeyButtons } from "./former.ts";
-import { PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
+import { formerScreens, passkeyButtons } from "./former.ts";
+import { noPasskey, PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
 
 /**
  * How somebody comes in: with a passkey, or with a link (login-links.ts), at /auth. Whoever has an invite makes an
@@ -119,16 +119,19 @@ auth.get("/login", async (c) => {
   const looking = viewer?.sessionKind === "device";
   // Most readers of a public page have nothing to sign in with: for them the button is there, and no more. For all others
   // it is what the screen is for, and has the keys.
-  const { says, forms, elsewhere, reaches } = await passkeyButtons(work, visit, next, fromPublic);
-  c.set("reaches", reaches);
+  const buttons = await passkeyButtons(work, visit, { next, isQuiet: fromPublic, noted: notedHost(c) });
+  c.set("reaches", buttons.reaches);
   const why = fromPublic
     ? html`<p>${title(t.ledInside)}</p><p class="soft">${title(t.ifAccount)}</p>`
     : looking && html`<p>${title(t.onlyLooking)}</p>`;
   return c.html(
     aloneScreen(visit, {
       heading: fromPublic ? t.notPublic : t.signIn,
-      inner: html`${why}${says}${forms}`,
-      under: html`<details id="no-passkey"><summary>${t.noPasskey}${icon("down", 16)}</summary><p>${title(t.ifInvited)}</p><p>${title(t.ifKnown)}</p>${elsewhere}</details>`,
+      inner: html`${why}${buttons.first}`,
+      under: noPasskey(
+        visit,
+        html`${buttons.others}<p>${title(t.ifInvited)}</p><p>${title(t.ifKnown)}</p>${buttons.elsewhere}`,
+      ),
       scripts: [PASSKEY_SCRIPT],
     }),
   );
@@ -154,9 +157,10 @@ auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
   const { response } = await jsonBody(c, authenticationSchema, NOT_VERIFIED);
   const { work, config } = c.var;
   const passkey = await verifyAuthentication(work, ceremony, response);
-  const next = await goingOnTo(work, passkey, safeNext(c.req.query("next"), config.origin));
+  const next = safeNext(c.req.query("next"), config.origin);
   // Nobody is signed in at a former host: a link leads them to the present one.
   if (isFormer(config)) return c.json({ next: await linkToPresent(work, passkey, next) });
+  noteHost(c, passkey);
   await signIn(c, passkey.user_id, "full", "passkey");
   return c.json({ next });
 });
@@ -283,6 +287,7 @@ invites.post("/:token/verify", forScript, sameOrigin, async (c) => {
   const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
   const passkey = await verifyRegistration(c.var.work, ceremony, response);
   await acceptInvite(c.var.work, invite, ceremony.name, passkey);
+  noteHost(c, passkey);
   await startSession(c, ceremony.userId, "full");
   return c.json({ next: "/" });
 });

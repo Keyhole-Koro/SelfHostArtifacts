@@ -70,7 +70,11 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await page.goto(`https://${NOW}/auth/login`);
   },
   "Signing in, no passkey found": async (page) => {
-    await SCREENS["Signing in"]!(page);
+    await window.clearCookies();
+    await withPasskeys(BEFORE, "older.example.com", NOW);
+    move();
+    env.FORMER_HOSTS = `${BEFORE}, older.example.com`;
+    await page.goto(`https://${NOW}/auth/login`);
     await page.locator("#no-passkey summary").click();
   },
   "Signing in, the old address is silent": async (page) => {
@@ -82,12 +86,6 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await page.locator("form[data-passkey] button").first().click();
     await expect(page.locator(".trouble").first()).not.toBeEmpty();
   },
-  "Signing in with a new passkey": async (page) => {
-    await window.clearCookies();
-    await withPasskeys(BEFORE, NOW);
-    move();
-    await page.goto(`https://${NOW}/auth/login`);
-  },
   "Signing in out of a public page": async (page) => {
     await window.clearCookies();
     await withPasskeys(BEFORE);
@@ -97,11 +95,6 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
   "Signing in at the old address": (page) => {
     move();
     return page.goto(`https://${BEFORE}/auth/former`);
-  },
-  "Told of a new passkey": async (page) => {
-    await withPasskeys(BEFORE);
-    move();
-    await page.goto(`https://${NOW}/auth/passkey-here?next=/`);
   },
   "The account": async (page) => {
     await withPasskeys(BEFORE, NOW, "older.example.com");

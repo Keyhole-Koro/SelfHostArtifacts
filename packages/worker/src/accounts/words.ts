@@ -15,7 +15,7 @@ export const COMING_IN = inLanguages({
     withPasskey: "Sign in with a passkey",
     noOwner: ["This site has no owner yet. Open the link for the owner that ", " has printed."],
     onlyLooking: "You came in by a link from a computer, with which you can only look. For this, use your passkey.",
-    noPasskey: "No passkey on this device?",
+    noPasskey: "Passkey not found?",
     ifInvited: "If you were invited, open the link that you were sent. There you create a passkey.",
     ifKnown:
       "If you are signed in on another device, show a QR code there, under Account in the settings, and read it with this one.",
@@ -24,20 +24,13 @@ export const COMING_IN = inLanguages({
       "The page that you were reading is public. This link leads on into the site, and the site is only for people who are signed in. If you need to see more, ask the person who sent you the page.",
     ifAccount: "If you have an account here, sign in.",
 
+    looksFor: (host: string) =>
+      `The button above looks for a passkey that was made at ${host}. If yours was made at another address of this site, use it here.`,
     withPasskeyOf: (host: string) => `Use a passkey of ${host}`,
-    alsoAt: (hosts: string[]) =>
-      hosts.length === 1
-        ? `This site also has the address ${hosts[0]}. A passkey made there signs you in here too.`
-        : `This site also has the addresses ${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1)}. A passkey made at any of them signs you in here too.`,
-    ifMadeAt: (host: string) =>
-      `If your passkey was made at ${host} and this browser does not find it, use it there. You come back here signed in.`,
+    ifMade:
+      "If you have one and this browser does not find it, sign in at the address where it was made. You come back here signed in.",
     signInAt: (host: string) => `Sign in at ${host}`,
     isFormer: (present: string) => `This is another address of the site. With your passkey you go on to ${present}.`,
-    newPasskey: (present: string) => `Create a passkey for ${present}`,
-    usedFormer: (host: string) =>
-      `You signed in with a passkey made at ${host}. It goes on working as long as that address leads here.`,
-    whyNew: (present: string, host: string) => `With one for ${present} you no longer depend on ${host}.`,
-    later: "Later",
 
     becomeOwner: "Become the owner of this site",
     ownerMay: "The owner invites people, connects the computers of agents, and changes the settings.",
@@ -72,7 +65,7 @@ export const COMING_IN = inLanguages({
     noOwner: ["このサイトには、まだオーナーがいません。", "が表示した、オーナー用のリンクを開いてください。"],
     onlyLooking:
       "パソコンからのリンクで入っているので、いまは見ることしかできません。続けるには、パスキーでログインしてください。",
-    noPasskey: "この端末にパスキーがないとき",
+    noPasskey: "パスキーが見つからないとき",
     ifInvited: "招待された人は、届いたリンクを開いてください。そこでパスキーを作れます。",
     ifKnown:
       "別の端末でログインしている人は、その端末の設定にある「アカウント」でQRコードを表示し、この端末で読み取ってください。",
@@ -81,18 +74,12 @@ export const COMING_IN = inLanguages({
       "読んでいたページは公開されています。このリンクの先はサイトの中で、ログインした人だけが見られます。見る必要があるときは、ページを送ってくれた人に頼んでください。",
     ifAccount: "アカウントのある人は、ここからログインできます。",
 
+    looksFor: (host) =>
+      `上のボタンは、${host} で作ったパスキーを探します。ほかのアドレスで作ったものは、ここから使えます。`,
     withPasskeyOf: (host) => `${host} のパスキーを使う`,
-    alsoAt: (hosts) =>
-      `このサイトには ${hosts.join(" と ")} というアドレスもあります。そこで作ったパスキーでも、ここにログインできます。`,
-    ifMadeAt: (host) =>
-      `${host} で作ったパスキーがこのブラウザで見つからないときは、そちらで使えます。ログインすると、ここに戻ります。`,
+    ifMade: "作ってあるのに見つからないときは、作ったアドレスでログインできます。終わると、ここに戻ります。",
     signInAt: (host) => `${host} でログイン`,
     isFormer: (present) => `ここは、このサイトの別のアドレスです。パスキーでログインすると、${present} に進みます。`,
-    newPasskey: (present) => `${present} のパスキーを作りませんか`,
-    usedFormer: (host) =>
-      `いまのログインには、${host} で作ったパスキーを使いました。そのアドレスがここにつながっている間は、これからも使えます。`,
-    whyNew: (present, host) => `${present} のパスキーを作っておくと、${host} がなくなっても困りません。`,
-    later: "あとで",
 
     becomeOwner: "このサイトのオーナーになる",
     ownerMay: "オーナーは、人を招待し、エージェントのいるパソコンをつなぎ、設定を変えられます。",
