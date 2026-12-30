@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,7 @@ esac
 `;
 /**
  * The hosts of the last deploy answer, but those named in the file `asleep`; those in `slow` keep whoever asks waiting
- * for 10 seconds, in vain. Nobody waits here: only the clock goes on.
+ * for 10 seconds, in vain. Nobody waits here: only the clock goes on. That in `rolltop` has the name of before 2026-12-30.
  */
 const INTERNET = `
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -59,8 +60,9 @@ globalThis.fetch = async (address) => {
   if (!hosts.includes(host)) throw new TypeError("fetch failed");
   if (names("broken", host)) return new Response("The server failed.", { status: 500 });
   // As on the site: a refusal of the API names the hosts too, when there is more than one.
+  const header = names("rolltop", host) ? "x-rolltop-hosts" : "x-codesk-hosts";
   if (pathname.startsWith("/api/v1/"))
-    return new Response(null, { status: 401, headers: hosts.length > 1 ? { "x-codesk-hosts": hosts.join(", ") } : {} });
+    return new Response(null, { status: 401, headers: hosts.length > 1 ? { [header]: hosts.join(", ") } : {} });
   if (host === hosts[0]) return new Response("ok");
   return new Response(null, { status: 302, headers: { location: "https://" + of("APP_HOST") + pathname } });
 };
@@ -304,6 +306,9 @@ describe("deploying from GitHub", () => {
     expect(await check(OLD)).toMatchObject({ code: 0, said: "" });
     await deploy(NEW);
     expect(await check(NEW, OLD)).toMatchObject({ code: 0, said: "" });
+    writeFileSync(join(folder, "rolltop"), NEW);
+    expect(await check(NEW, OLD), "it has the name before still").toMatchObject({ code: 0, said: "" });
+    rmSync(join(folder, "rolltop"));
     await deploy("", ["yes"], "--give-up", OLD);
     expect(await check(NEW), "it was given up from a terminal").toMatchObject({ code: 0, said: "" });
     // One that has failed is mended by the next.

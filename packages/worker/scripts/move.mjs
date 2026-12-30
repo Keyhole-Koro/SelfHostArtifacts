@@ -21,10 +21,14 @@ async function placeIn(answer, host) {
 /** The host at which the site is that answers at `host`. Undefined: none answers. */
 export const standsAt = async (host) => placeIn(await askAt(host, "/health"), host);
 
-/** The other hosts of the site that is at `host`, as it names them itself with every answer of its API, also a refusal. */
+/**
+ * The other hosts of the site that is at `host`, as it names them itself with every answer of its API, also a refusal.
+ * The site that is there may be from the days when this was called Rolltop, and be about to get its new name.
+ */
 async function othersOf(host) {
   const answer = await askAt(host, "/api/v1/artifacts");
-  return answer && hostsIn(answer.headers.get("x-codesk-hosts") ?? "").filter((name) => name !== host);
+  const named = answer?.headers.get("x-codesk-hosts") ?? answer?.headers.get("x-rolltop-hosts") ?? "";
+  return answer && hostsIn(named).filter((name) => name !== host);
 }
 
 /** Waits until `host` leads to `present`. False: it did not in all that time. */

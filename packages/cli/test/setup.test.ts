@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, mock } from "@codesk/testing";
 import { runCommand } from "../src/commands.ts";
@@ -167,6 +167,36 @@ describe("telling the agents of the MCP server", () => {
       '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__codesk__…\n',
     );
     expect(await says()).not.toContain("allowed");
+  });
+
+  it("has the agents start this command, also where another program is called codesk", async () => {
+    const script = process.argv[1]!;
+    const { PATH: path, HOME: home } = process.env;
+    program("lib/cli.js", "");
+    program("bin/codesk", "");
+    symlinkSync(join(f.work, "lib/cli.js"), join(f.work, "bin/artifact"));
+    useProfile(f);
+    const log = mock.method(console, "log", () => undefined);
+    const starts = async () => {
+      await runCommand(["setup", "--agent", "claude", "--skip-login"]);
+      return /-- (.*)/.exec(
+        registered()
+          .split("\n")
+          .findLast((line) => line.startsWith("mcp add")) ?? "",
+      )?.[1];
+    };
+    try {
+      process.argv[1] = join(f.work, "bin/artifact");
+      Object.assign(process.env, { PATH: env["PATH"], HOME: f.work });
+      expect(await starts(), "that is not ours").toBe("artifact mcp");
+      rmSync(join(f.work, "bin/codesk"));
+      symlinkSync(join(f.work, "lib/cli.js"), join(f.work, "bin/codesk"));
+      expect(await starts()).toBe("codesk mcp");
+    } finally {
+      log.mock.restore();
+      process.argv[1] = script;
+      Object.assign(process.env, { PATH: path, HOME: home });
+    }
   });
 
   it("asks to install the command when npx runs it, before anything else happens", async () => {

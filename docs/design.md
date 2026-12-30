@@ -85,7 +85,7 @@ example.com なら `APP_HOST = "codesk.example.com"`。
 | 開いたままのタブのスクリプトと、書き込み | 410、`x-refused: moved`、`x-moved: <今の origin>`。何もしていない |
 
 - 転送先はいつも「今の origin + 届いたパスとクエリ」で、ほかのサイトへは行かない。前のホストではセッションを読まず、始めず、終わらせない
-- `/api/v1` の答えには、どのホストでも `x-codesk-hosts: codesk.example.com, pages.example.com`（今のホストが先頭）が付く。`FORMER_HOSTS` がなければ付かない
+- `/api/v1` の答えには、どのホストでも `x-codesk-hosts: codesk.example.com, pages.example.com`（今のホストが先頭）が付く。`FORMER_HOSTS` がなければ付かない。`move.mjs` だけは、12-30 より前のサイトが付ける `x-rolltop-hosts` も読む（読まないと、名前を替える最初のデプロイが「知らないアドレスがある」と止まる）
 - 署名はパスを対象にし、ホストを含まない。だから同じ鍵がどちらのホストでも通る。nonce は両方で合わせて 1 回だけ
 - 保存してある文章は書き換えない。リンクを読む所（`pageLinks`、`markdownLinks`、`pageIdsIn`、課題のリンク）は `origins` の全部を自分のアドレスとして扱い、描くときは今のアドレスにする。HTML のページの中のリンクは、押したときに枠のスクリプトが今のアドレスに直す（`render/frame/link.browser.ts`）
 - 課題につないだページは `issue_refs.page_id` で同じものと分かる。同じページを前と今のアドレスで書いても 1 つ
@@ -1791,7 +1791,8 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/codesk`）。sk
 
 ## 決定事項
 
-- 名前（1.0 から。2026-12-27 に決めた）: CoDesk。ロールトップデスクのこと: 書類の仕切り（ページ）、机の上の仕事（課題）、下ろして鍵をかける蛇腹のふた（鍵）。npm パッケージ `@keyhole-koro/codesk`、コマンド `codesk`、MCP サーバー `codesk`、skill `codesk-design`・`codesk-publish`
+- 名前（1.0 から。2026-12-30 に決めた）: CoDesk。co（一緒に）と desk（机）で、人とエージェントが一緒に使う机のこと。機能ではなく関係を言うので、役割が増えても外れない。npm パッケージ `@keyhole-koro/codesk`、コマンド `codesk`、MCP サーバー `codesk`、skill `codesk-design`・`codesk-publish`
+  - 12-27 から 12-30 までの main では Rolltop だった。サイトだけがその名前で動き、npm には出していないので、コマンドはその名前を読まない
   - 0.10 までは SelfHostArtifacts、`@keyhole-koro/artifacts`、`artifact` だった。使っている人が一度に全部を変えなくてよいように、前の名前も読む: コマンド `artifact`、環境変数 `ARTIFACT_*`、`artifact-set.json`。`~/.config/artifact` がある端末は、そこを使い続ける
   - 外と約束した名前と、データの名前は変えない: API のパス（`/api/v1/artifacts`）、ページの中の `!artifact/`、署名のヘッダー、Cookie、暗号に混ぜる文字列（`artifact-secret v1` など。変えると、前に暗号化したものが開かない）、D1 の表、Cloudflare の Worker・D1・R2・Vectorize の名前（変えると、次のデプロイで空のサイトがもう 1 つできる）
 - ライセンス: MIT（Keyhole-Koro）

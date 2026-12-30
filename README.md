@@ -4,8 +4,8 @@ A place for what you and your coding agents make together: private pages, the is
 go with them. It runs on your own Cloudflare account. Claude Code, Codex CLI and Gemini CLI publish a page with one tool
 call and give you an address that only you, and the people you invite, can open.
 
-It is named after the roll-top desk: pigeonholes for papers, a top for the work at hand, and a shutter that comes down and
-locks. Until 1.0 this was SelfHostArtifacts; what was set up under that name [goes on working](CHANGELOG.md).
+The name is *co* and *desk*: one desk, at which you and your agents work together. Until 1.0 this was SelfHostArtifacts;
+what was set up under that name [goes on working](CHANGELOG.md).
 
 ![A project: at the top what waits for a decision, with three answers to press, below it the issues in review and in progress, at the left its latest pages](docs/images/project.png)
 

@@ -46,6 +46,9 @@ Keys and notes are in `~/.config/codesk/<profile>` (`XDG_CONFIG_HOME` puts them 
 called `artifact`: that name still runs it, `ARTIFACT_…` is read where `CODESK_…` is not set, and a computer that has
 `~/.config/artifact` goes on using it.
 
+There are other programs called `codesk`. Where one of them is found first on your `PATH`, type `artifact`, and run
+`artifact setup --skip-login` once: your agents then start this command by that name, too.
+
 ## When the site has moved
 
 A site that has [moved to another address](deploy.md#moving-to-another-address) tells the command so, whatever you run next. The
