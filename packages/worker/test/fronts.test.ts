@@ -439,6 +439,8 @@ describe("what the blocks show", () => {
 
   it("can be any field that a front can name", async () => {
     await page("Quay", "Chart", { labels: ["guide"] });
+    // By this one picks once an issue is reviewed.
+    await env.DB.prepare("update issues set reviewed_at = created_at where project = 'Quay' and state = 'todo'").run();
     for (const [of, all] of Object.entries(FRONT_FIELDS) as [FrontKind, Record<string, FrontField>][]) {
       const fields = Object.keys(all);
       const [row] = await look("Quay", { show: "list", of, fields });

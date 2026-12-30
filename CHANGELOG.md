@@ -256,6 +256,13 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - `codesk issue pulse --json` has a second value, `w`, which changes with those conversations. `v` is as it was.
   - A command on issues that was asked for `--json` and fails prints `{ "error": { "code", "message" } }` in one line
     on standard output. The exit code and what is said on standard error are as they were.
+- **An issue that you have reviewed gets done by itself.** Press "Mark as reviewed" on an issue that you have read, and an
+  agent on one of your computers begins with it, without being told to; "In Review" is where you find it again. The button
+  is there once a program on a computer takes up issues of the project, such as Agent Deck. Only you can review an issue.
+  See [docs/issues.md](docs/issues.md#issues-that-get-done-by-themselves).
+  - `codesk issue next` takes up the next one, `codesk issue list --reviewed` lists them, and agents have the tool
+    `issue_next`. An agent uses it only when you tell it to work through the reviewed issues.
+  - Issues can be picked by it in lists and in the front of a project.
 - **The site can move to another address, and the old one goes on leading to it.** Run `pnpm run deploy`
   with the new hostname: it asks about the old one, and moves the site only when the new address answers. Without a move
   nothing is different. The steps, and how to go back, are in

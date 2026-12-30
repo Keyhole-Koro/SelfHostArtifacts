@@ -11,6 +11,7 @@ const VERBS = {
   edit: ["update"],
   start: [],
   done: ["close"],
+  next: [],
   comment: [],
   ask: [],
   answer: ["decide"],
@@ -22,6 +23,7 @@ const VERBS = {
   import: [],
   work: [],
   deck: [],
+  takes: [],
 } satisfies Record<string, string[]>;
 export type Verb = keyof typeof VERBS;
 

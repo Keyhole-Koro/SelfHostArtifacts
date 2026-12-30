@@ -1,6 +1,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { IssueDetail } from "@codesk/shared";
+import type { Agent } from "../agent.ts";
 import { command, tool } from "../operation.ts";
 import { flag } from "../options.ts";
 import { formatIssue, USER } from "./format.ts";
@@ -10,6 +12,15 @@ import { onlyIssue } from "./line.ts";
 import { savePictures } from "./pictures.ts";
 
 const pictureFolder = () => mkdtempSync(join(tmpdir(), "codesk-issue-"));
+
+/** An issue as an agent reads it, with its pictures. From then on the agent knows its description. */
+export async function readTo(agent: Agent, d: IssueDetail, all?: boolean): Promise<string> {
+  agent.pictures ??= pictureFolder();
+  const text = formatIssue(d, { who: USER, all, pictures: await savePictures(d, agent.pictures) });
+  // Only now: what the agent was not shown it has not read.
+  agent.descriptions.set(d.key, d.body);
+  return text;
+}
 
 export const show = {
   command: command({
@@ -36,13 +47,6 @@ export const show = {
       issue: key(z),
       all_comments: z.boolean().optional().describe("Also the oldest ones, when there are very many"),
     }),
-    run: async ({ issue: named, all_comments: all }, agent) => {
-      const d = await issue(named);
-      agent.pictures ??= pictureFolder();
-      const text = formatIssue(d, { who: USER, all, pictures: await savePictures(d, agent.pictures) });
-      // Only now: what the agent was not shown it has not read.
-      agent.descriptions.set(d.key, d.body);
-      return text;
-    },
+    run: async ({ issue: named, all_comments: all }, agent) => readTo(agent, await issue(named), all),
   }),
 };

@@ -17,6 +17,9 @@ import type { Actor } from "../core/work.ts";
 export const isOwner = (who: Actor): boolean =>
   who.type === "device" || who.type === "system" || (who.type === "user" && who.role === "root");
 
+/** The owner themselves, signed in at a screen, and no agent of theirs: what only they can say for themselves. */
+export const isOwnerInPerson = (who: Actor): boolean => who.type === "user" && who.role === "root";
+
 /** They see the project whose name is in `column`; null stands for no project, which is open to all who are signed in. */
 export function projectVisibleTo(who: Actor, column: Sql): Sql {
   if (isOwner(who)) return sql`true`;

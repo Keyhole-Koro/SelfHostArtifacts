@@ -27,7 +27,8 @@ const STALE_HOURS = 13;
 /** After so many days of silence a record goes with the daily cleanup. */
 const FORGOTTEN_DAYS = 7;
 
-const staleBefore = (now: Date): string => new Date(now.getTime() - STALE_HOURS * HOUR).toISOString();
+/** What was told last at this time or before is not known to hold any more. */
+export const staleBefore = (now: Date): string => new Date(now.getTime() - STALE_HOURS * HOUR).toISOString();
 
 /** A record as whoever asks is told it. */
 interface WorkRow {

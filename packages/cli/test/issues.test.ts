@@ -45,6 +45,7 @@ const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
   labels: [],
   decision_since: null,
   questions: [],
+  reviewed_at: null,
   milestone: null,
   parent: null,
   branch: null,
@@ -384,7 +385,7 @@ describe("codesk issue", () => {
       [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks one."],
       [
         ["list", "--priority", "urgent"],
-        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
+        "`codesk issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --reviewed, --since, --limit.",
       ],
       [["start", "DEC-1", "--state", "todo"], "`codesk issue start` does not take --state"],
       [["ask", "DEC-1", "Which?", "--as-me"], "`codesk issue ask` does not take --as-me"],
@@ -643,6 +644,7 @@ describe("issues for agents", () => {
     expect(tools.map((t) => t.name)).toEqual([
       "issue_list",
       "issue_read",
+      "issue_next",
       "issue_create",
       "issue_update",
       "issue_comment",

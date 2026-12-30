@@ -1,4 +1,4 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind } from "@codesk/shared";
+import { FRONT_FIELDS, type FrontField, type FrontKind, isYesOrNo } from "@codesk/shared";
 import type { Look } from "./kinds.ts";
 
 /** The orders of all pages: as they are read, or the latest first. */
@@ -73,7 +73,7 @@ function pickedIn(asked: URLSearchParams): Look["picked"] {
       .getAll(name)
       .filter((value) => (known ? known.includes(value) : value))
       .slice(0, 20)
-      .map((value) => (field === "waiting" ? value === "true" : value));
+      .map((value) => (isYesOrNo(field) ? value === "true" : value));
     if (values.length) picked[kind] = { ...picked[kind], [field]: values.length > 1 ? values : values[0]! };
   }
   return picked;

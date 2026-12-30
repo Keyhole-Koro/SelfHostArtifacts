@@ -67,7 +67,7 @@ describe("what is wrong with a front", () => {
 
   it("is told with the place, what there is instead, and what was probably meant", () => {
     expect(wrong({ ...work, group: "status" })).toEqual([
-      'centre.work: group: There is no field "status". Did you mean "state"? There are state, priority, milestone, waiting, opened and updated.',
+      'centre.work: group: There is no field "status". Did you mean "state"? There are state, priority, milestone, waiting, reviewed, opened and updated.',
     ]);
     expect(wrong({ ...work, where: { milestone: "Lunch", priority: "hihg" } })).toEqual([
       'centre.work: where.milestone: There is no value "Lunch". There are Launch and Moorings.',

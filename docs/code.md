@@ -60,8 +60,9 @@ What runs in the frame, beside the page's own scripts, is in `render/`.
 **`issues/`**: every change goes through `writing.ts`, which plans it from the issue as it was read and writes it in one
 batch. `changes.ts`, `comments.ts` and `questions.ts` say what is changed, `links.ts`, `refs.ts` and `milestones.ts` what an
 issue has to do with other things. `rows.ts` has what the queries share. `lists.ts` and `summaries.ts` read many issues,
-`detail.ts` all of one, and `pane.ts` the one that is open beside a list. `trackers.ts` is about the projects that keep
-issues and their keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts` and `runs.ts` about GitHub.
+`detail.ts` all of one, and `pane.ts` the one that is open beside a list. `reviewed.ts` is about the issues that the owner
+has reviewed, and which of them an agent takes up next. `trackers.ts` is about the projects that keep issues and their
+keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts` and `runs.ts` about GitHub.
 
 **`fronts/`**: a front is what stands first on the screen of a project. Its `shape` is JSON: which blocks are in which region
 (header, left, centre, right, footer). Both words, and what a block can be, are in `packages/shared/src/front.ts`. A `step`

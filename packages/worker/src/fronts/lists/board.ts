@@ -59,7 +59,7 @@ export function issueBoard(it: ListPlace): IssueWay<CardRow> {
     id: "all",
     show: "list",
     of: "issues",
-    fields: ["title", "key", "waiting", "priority", ...milestone, "label", "blocked", "boxes", "pulls"],
+    fields: ["title", "key", "waiting", "reviewed", "priority", ...milestone, "label", "blocked", "boxes", "pulls"],
     group: "state",
   }) as ListBlock;
   const mayCarry = it.screen.viewer.sessionKind === "full" ? projectChangeableBy(actor, sql`i.project`) : sql`0`;
@@ -72,7 +72,7 @@ export function issueBoard(it: ListPlace): IssueWay<CardRow> {
     query: shownOf<CardRow>(block, shown, joined(COLUMNS.map(firstIn), " union all "), sql`${mayCarry} as may`),
     scripts: [BOARD_SCRIPT],
     draw(rows, scene, add) {
-      const takeOffs = drawTakeOffs(it, "issues", ["milestone", "label", "priority", "waiting"], scene);
+      const takeOffs = drawTakeOffs(it, "issues", ["milestone", "label", "priority", "reviewed", "waiting"], scene);
       const chips = takeOffs.length > 0 && html`<div class="chips">${takeOffs}</div>`;
       const board = (inner: Piece) =>
         html`<section class="board" data-block="all" aria-label="${LIST_WORDS[scene.screen.lang].asBoard}">${inner}</section>`;

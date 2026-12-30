@@ -315,6 +315,8 @@ export const COMPUTER_WORDS = inLanguages({
       " on it.",
     ],
     knows: (sources: string) => `It knows the secret of ${sources}: connect GitHub again afterwards.`,
+    /** Of which projects it takes up issues by itself. */
+    takes: (projects: readonly string[]) => `Starts on reviewed issues of ${projects.join(", ")} by itself`,
     deck: "Agent Deck",
     takeOff: "Take off",
     /** Which one, for whoever hears the button and does not see what it stands beside. */
@@ -341,6 +343,7 @@ export const COMPUTER_WORDS = inLanguages({
       "を実行します。",
     ],
     knows: (sources: string) => `GitHubの${sources}のSecretを知っているので、外したあとでつなぎ直してください。`,
+    takes: (projects) => `${projects.join("、")}のレビュー済みの課題を自分で始める`,
     deck: "Agent Deck",
     takeOff: "Deckを外す",
     theDeckOf: (name) => `（${name}）`,
