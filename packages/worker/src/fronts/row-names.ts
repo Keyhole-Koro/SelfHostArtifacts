@@ -18,7 +18,8 @@ export function nameOfRows(lang: Lang, of: FrontKind, where: Where = {}): string
   const t = FRONT_WORDS[lang];
   const words = (field: string) => [where[field] ?? []].flat().map(String);
   const priorities = words("priority").map((name) => t.priorities[name as keyof KindWords["priorities"]] ?? name);
-  const by = [...words("milestone"), ...words("label"), ...priorities];
+  const reviewed = [where["reviewed"] ?? []].flat().map((value) => nameOfValue(lang, "reviewed", value));
+  const by = [...words("milestone"), ...words("label"), ...priorities, ...reviewed];
   const are = where["waiting"] === true ? t.waiting : nameOfStates(lang, words("state") as IssueState[]);
   if (are || by.length) return t.narrowed(are, by);
   return where["waiting"] === false ? t.notWaiting : KIND_WORDS[lang][of];
@@ -59,5 +60,6 @@ export function nameOfValue(lang: Lang, field: string, value: string | boolean):
   if (field === "state") return states[value as IssueState] ?? String(value);
   if (field === "priority") return priorities[value as keyof typeof priorities] ?? String(value);
   if (field === "waiting") return value ? t.waiting : t.notWaiting;
+  if (field === "reviewed") return value ? t.reviewed : t.notReviewed;
   return String(value);
 }

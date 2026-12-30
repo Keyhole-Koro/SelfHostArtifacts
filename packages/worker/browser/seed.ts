@@ -1,6 +1,7 @@
 /** Who and what is on the site before a test begins. */
 import { base64url } from "../src/core/encoding.ts";
 import {
+  browserGet,
   browserPost,
   createDevice,
   createTestUser,
@@ -80,6 +81,19 @@ export async function issue(title: string, more: object = {}): Promise<string> {
 export async function changed(key: string, change: object): Promise<void> {
   const response = await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, change);
   if (!response.ok) throw new Error(await response.text());
+}
+
+/** The laptop takes up the issues of these projects by itself, once their owner has reviewed them. */
+export async function takesUp(...projects: string[]): Promise<void> {
+  await signedJson(await agent(), "POST", "/api/v1/issues/takes", { projects });
+}
+
+/** The owner has read an issue, as it is now. */
+export async function reviewed(key: string, owner: Person): Promise<void> {
+  const read = await (await browserGet(`/issues/${key}`, owner.cookie)).text();
+  const [, version = ""] = /name="version" value="(\d+)"/.exec(read) ?? [];
+  const { status } = await browserPost(`/issues/${key}/reviewed`, owner.cookie, { csrf: owner.csrf, version });
+  if (status !== 303) throw new Error(`${key} was not reviewed: ${status}`);
 }
 
 /** An agent asks the question of an issue in other words. */

@@ -8,14 +8,18 @@ import {
   type IssueCommentResponse,
   type IssueDetail,
   type IssueListResponse,
+  type IssueNextResponse,
   type IssuePulse,
   type IssueState,
+  type IssueTakesResponse,
   issueCommentEditSchema,
   issueCommentSchema,
   issueCreateSchema,
   issueDeckSchema,
   issueFileSchema,
   issueImportSchema,
+  issueNextSchema,
+  issueTakesSchema,
   issueUpdateSchema,
   issueWorkAllSchema,
   issueWorkSchema,
@@ -30,7 +34,7 @@ import {
 } from "@codesk/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { setDeck } from "../accounts/store.ts";
+import { setDeck, setTakes } from "../accounts/store.ts";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
@@ -47,6 +51,7 @@ import { listIssues, pulse } from "./lists.ts";
 import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { tellAllWork, tellWork } from "./reports.ts";
+import { takeNext } from "./reviewed.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
 import { pictureResponse } from "./screens/files.ts";
 import { asItIs, findComment } from "./store.ts";
@@ -94,6 +99,7 @@ issuesApi.get("/", async (c) => {
       milestone: q["milestone"] === "none" ? null : q["milestone"],
       parent: parent?.id,
       deciding: q["deciding"] === "1",
+      reviewed: q["reviewed"] === undefined ? undefined : q["reviewed"] === "1",
       text: q["q"],
       since: q["since"],
     },
@@ -133,6 +139,22 @@ issuesApi.post("/deck", async (c) => {
   const { id, name } = c.var.device;
   await setDeck(c.var.work.db, id, url);
   return c.json({ computer: name, deck: url });
+});
+
+/** The next issue that the owner has reviewed. From now on it is the work of whoever asks. */
+issuesApi.post("/next", async (c) => {
+  const { work } = c.var;
+  const { taken, waiting } = await takeNext(work, await jsonBody(c, issueNextSchema));
+  const issue = taken ? (await wholeIssue(work, taken)).issue : null;
+  return c.json<IssueNextResponse>({ issue, waiting });
+});
+
+/** That this computer asks for the next one by itself, again and again. It says so once more while it does. */
+issuesApi.post("/takes", async (c) => {
+  const { projects } = await jsonBody(c, issueTakesSchema);
+  const { id, name } = c.var.device;
+  await setTakes(c.var.work.db, id, projects, new Date().toISOString());
+  return c.json<IssueTakesResponse>({ computer: name, projects });
 });
 
 const trackerView = (c: C, { project, key, open, deciding, milestones, labels }: Tracker): TrackerSummary => ({

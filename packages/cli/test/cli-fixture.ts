@@ -158,6 +158,9 @@ export async function cliFixture(answer: Answer = () => undefined, same?: CliFix
       const type = picture ? "image/png" : text === undefined ? "application/json" : "text/html; charset=utf-8";
       res.writeHead(status ?? (location ? 302 : 200), {
         "content-type": type,
+        // Nothing stays open between two tests. fetch() sets a timer for it, and does not get rid of that one when the
+        // next test has the clock in its hands: it goes off 4 seconds later, and the file fails.
+        connection: "close",
         ...(location && { location }),
         ...headers,
       });

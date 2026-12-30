@@ -1,5 +1,5 @@
 import type { IssueState, Where } from "@codesk/shared";
-import { projectChangeableBy } from "../../access/access.ts";
+import { isOwner, projectChangeableBy } from "../../access/access.ts";
 import { NOTHING, type Sql, sql } from "../../core/sql.ts";
 import type { AskedRow } from "../../issues/asked.ts";
 import { issuesCookie } from "../../ui/cookies.ts";
@@ -28,7 +28,7 @@ export interface IssueWay<Row extends ListRow | AskedRow = ListRow | AskedRow>
   draw(rows: Row[] | undefined, scene: Scene, add: ((state?: IssueState) => string) | undefined): Piece;
 }
 
-type Rows = [ListRow | AskedRow, milestones: PickRow, labels: PickRow, may: { changeable: number }];
+type Rows = [ListRow | AskedRow, milestones: PickRow, labels: PickRow, reviewed: PickRow, may: { changeable: number }];
 
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
@@ -45,16 +45,19 @@ export function issueList(it: ListPlace): FullList<Rows> {
       // Two projects can have a milestone of the same name, which are not one.
       look.project ? pickQuery(pick("milestone"), shown) : NOTHING,
       pickQuery(pick("label"), shown),
+      isOwner(look.reader.actor) ? pickQuery(pick("reviewed"), shown) : NOTHING,
       sql`select exists (select 1 from issue_trackers k where ${look.project ? sql`k.project = ${look.project}` : sql`true`}
         and ${projectChangeableBy(look.reader.actor, sql`k.project`)}) as changeable`,
     ],
-    draw([rows, milestones, labels, may], scene) {
+    draw([rows, milestones, labels, reviewed, may], scene) {
       const t = LIST_WORDS[screen.lang];
       const menu = drawMenu(
         { ...scene, region: "right" },
         [
           { block: pick("milestone"), rows: milestones },
           { block: pick("label"), rows: labels },
+          // Most lists have none that is reviewed: nobody misses it when the database has given out.
+          { block: pick("reviewed"), rows: reviewed ?? [] },
         ],
         it.mayChange && look.project && more(`${settingsAddress(look.project)}#issues`, t.settings),
       );

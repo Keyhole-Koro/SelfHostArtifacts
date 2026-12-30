@@ -34,6 +34,7 @@ const TOOLS = [
   "secret_delete",
   "issue_list",
   "issue_read",
+  "issue_next",
   "issue_create",
   "issue_update",
   "issue_comment",

@@ -304,6 +304,13 @@ describe("what a request asks of the database", () => {
     await cost("work: list", await told(desk, "GET", ""), 200);
     await cost("work: list of 200", await told(desk, "GET", "?state=all&limit=200"), 200);
     await cost("work: one", await told(desk, "GET", "/LIM-1"), 200);
+    // A computer that takes up reviewed issues by itself asks for the next one whenever something has changed.
+    await env.DB.prepare("update issues set reviewed_at = ? where project = ? and state = 'todo' and number > 20")
+      .bind(T(5), P)
+      .run();
+    await cost("next: say that it takes them up", await told(desk, "POST", "/takes", { projects: [P] }), 200);
+    await cost("next: an issue to take up", await told(desk, "POST", "/next", { projects: [P] }), 200);
+    await cost("next: none of these projects", await told(desk, "POST", "/next", { projects: ["Alpha"] }), 200);
     for (const [who, session] of [
       ["owner", owner],
       ["viewer", viewer],

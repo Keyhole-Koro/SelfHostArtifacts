@@ -56,7 +56,10 @@ export type Happening =
   | "comment_deleted"
   | "unanswered"
   | "waiting"
-  | "settled";
+  | "settled"
+  | "reviewed"
+  | "unreviewed"
+  | "taken";
 
 const COLUMNS = sql`id, issue_id, at, actor_user, actor_device, actor_name, kind, detail`;
 

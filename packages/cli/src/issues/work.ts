@@ -23,8 +23,8 @@ import { given, orNone, usage } from "./line.ts";
  * conversation takes an issue up with `codesk issue start`, and that it works on it is told by the program around it.
  */
 
-/** A program that waits for the command waits no longer than this for the site. */
-const SECONDS = 15;
+/** A program that waits for a command waits no longer than so many seconds for the site. */
+export const PROGRAM_WAITS = 15;
 
 const STATES = [...WORK_STATES, WORK_ENDED].join("|");
 const ONE = `work <key> --session <id> --state ${STATES}`;
@@ -89,7 +89,7 @@ export const work = command({
   options: { ...OF_ONE, all: flag, file: value },
   optionsTold: true,
   run: async ({ words, options: o }): Promise<Answer> => {
-    const limit = within(SECONDS);
+    const limit = within(PROGRAM_WAITS);
     const [named, ...more] = words;
     const { all, file } = o;
     const forOne = Object.keys(OF_ONE).some((name) => o[name as keyof typeof OF_ONE] !== undefined);
@@ -140,7 +140,7 @@ export const deck = command({
       "POST",
       "/api/v1/issues/deck",
       body,
-      within(SECONDS),
+      within(PROGRAM_WAITS),
     );
   },
   text: (r) =>

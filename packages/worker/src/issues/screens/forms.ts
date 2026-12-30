@@ -12,6 +12,7 @@ import { setBoxAt } from "../boxes.ts";
 import { updateIssue } from "../changes.ts";
 import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
 import { checkOwner, nothingToDecide } from "../questions.ts";
+import { review, unreview } from "../reviewed.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
 import { trashIssue } from "../trash.ts";
@@ -98,6 +99,15 @@ issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   const box = { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" };
   await setBoxAt(c.var.work, issue, box);
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
+});
+
+/** The owner has reviewed it, as it was when they read it (`version`), or takes that back. */
+issueForms.post(`${KEY}/reviewed`, onlyOwner, fromForm, async (c) => {
+  const issue = await itsIssue(c);
+  const f = await formFields(c);
+  if (f.one("take_back")) await unreview(c.var.work, issue);
+  else await review(c.var.work, issue, Number(f.one("version")));
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 
 /** Leads to the list that it was in, which has the way to bring it back. */

@@ -36,6 +36,49 @@ codesk issue done HAR-12
 codesk issue --help                            # everything else
 ```
 
+## Issues that get done by themselves
+
+When you have read an issue and want it done, press "Mark as reviewed" on it. An agent then begins with it by itself: the
+most urgent first, and of those that are as urgent the one that you reviewed first. You need not tell anybody.
+
+The button is there once a computer takes up issues of that project, which a program on it does, such as Agent Deck. An
+issue that you have reviewed says which computer will begin with it, or what has to come first: your answer to a question,
+another issue, its parts. Until somebody has begun, "Take back" ends it.
+
+- **Only you can review an issue**, in your browser. No agent can, and nobody whom you invited.
+- **It counts for what you have read.** When somebody else writes the title or the description anew, it is not reviewed any
+  more. A comment changes nothing: the agent goes by the title, the description and what you said yourself.
+- **It counts once.** What an agent cannot do it puts back, and says why. No agent takes it up again before you have
+  reviewed it once more.
+- **You say when it is done.** The agent puts it in "In Review", with a comment on what it did, how it tested that and what
+  is left. What only you can decide it asks on the issue. It also asks before it pushes, publishes, deletes or spends
+  anything, unless the description or the rules of the repository allow that.
+
+You can also send an agent through them yourself, in a repository: "Work through the issues that I have reviewed." It
+has a tool for that (`issue_next`), or runs the command:
+
+```bash
+codesk issue list --reviewed                   # which are reviewed and not begun
+codesk issue next                              # takes up the next one, shows it whole, and says how to go about it
+```
+
+For a program that does it all day:
+
+```bash
+codesk issue takes Harbor Lighthouse           # this computer takes up issues of these projects; none: of no project
+codesk issue next --project Harbor --project Lighthouse --request 7f3a --json
+```
+
+- `next` begins the issue: it is In Progress from then on, on the branch that it has, or on one with its key and the words
+  of its title. When several computers ask at the same moment, each issue goes to one of them.
+- With `--json` it prints `{ "issue": …, "how": "…", "waiting": […] }`: the issue as `show --json` has it, or `null`; what
+  to tell the agent that does it; and the issues that are reviewed and have to wait for something.
+- `--request` is any name for the question. When the answer is lost on the way, ask again with the same name: you are given
+  the same issue, and not the one after it.
+- `takes` puts the button on the issues of those projects, and the computer's name beside it. Say it again every 6 hours: a
+  computer that says nothing for 13 hours is taken to be asleep or off, and the issue says so.
+- `codesk issue pulse` changes when an issue is reviewed. A program asks for the next one only then.
+
 ## Where an issue is worked on
 
 A program that shows your conversations with agents, such as Agent Deck, can tell the site which of them work on which

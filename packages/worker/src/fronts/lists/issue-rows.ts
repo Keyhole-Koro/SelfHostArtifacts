@@ -55,7 +55,10 @@ export function issueRows(it: ListPlace): IssueWay {
     id: "all",
     show: "list",
     of: "issues",
-    fields: ["title", "key", "waiting", "priority", ...milestone, "label", "blocked", "boxes", "pulls", "updated"],
+    fields: [
+      ...["title", "key", "waiting", "reviewed", "priority", ...milestone],
+      ...["label", "blocked", "boxes", "pulls", "updated"],
+    ],
     limit: size,
     ...(named.length !== 1 && { group: "state" }),
   }) as ListBlock;
@@ -97,7 +100,7 @@ export function issueRows(it: ListPlace): IssueWay {
       });
     const there = STATES.map((state) => ({ state, n: counted.find((row) => row.state === state)?.n ?? 0 }));
     // The other chips show a state, and those that wait.
-    const others = ["milestone", "label", "priority", ...(asks ? [] : ["waiting"])];
+    const others = ["milestone", "label", "priority", "reviewed", ...(asks ? [] : ["waiting"])];
     return html`<div class="chips" role="group" aria-label="${t.states}">${[
       ...drawTakeOffs(it, "issues", others, scene),
       // Where the closed ones stand in for them, it would lead to these again.

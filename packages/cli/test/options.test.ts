@@ -30,6 +30,15 @@ const commands = SECTIONS.slice(0, -1)
     takes: Object.keys(options).map((option) => `--${option}`),
   }));
 
+describe("an option that one command takes several times and others once", () => {
+  it("is a list for the one, and for the others a value that is given once", () => {
+    expect(read(["issue", "next", "--project", "Deck"])["project"]).toEqual(["Deck"]);
+    expect(read(["issue", "next", "--project", "Deck", "--project", "Pier"])["project"]).toEqual(["Deck", "Pier"]);
+    expect(read(["issue", "list", "--project", "Deck"])["project"]).toBe("Deck");
+    expect(() => read(["issue", "list", "--project", "Deck", "--project", "Pier"])).toThrow("--project is there twice");
+  });
+});
+
 describe("the options in the help", () => {
   for (const { name, words, options } of commands)
     it(`are all taken by codesk ${name}`, () => {

@@ -194,6 +194,21 @@ export type IssueWorkAll = z.infer<typeof issueWorkAllSchema>;
 /** Where one starts work on an issue on this computer: its Deck's address, or null for none. */
 export const issueDeckSchema = z.object({ url: deck.nullable() });
 
+/** So many projects can be named at a time. */
+const projects = z.array(projectSchema).min(1).max(100);
+
+/**
+ * Of which projects the next issue may be; of any, when it does not say. `request`: a name for the question, of the
+ * computer's own making. Asked again under the same name, as the answer was lost, it is given the same issue.
+ */
+export const issueNextSchema = z.object({
+  projects: projects.optional(),
+  request: z.string().min(1).max(100).optional(),
+});
+
+/** Of which projects a computer takes up reviewed issues by itself; null: of none. */
+export const issueTakesSchema = z.object({ projects: projects.nullable() });
+
 /** What a webhook of GitHub's listens to: a repository ("my-org/app", or its address), or all those of an owner ("my-org"). */
 export const hookSourceSchema = z
   .string()

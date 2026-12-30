@@ -29,6 +29,7 @@ export const gist = (text: string): string => {
 function about(i: IssueSummary, who: string): string[] {
   return [
     ...(i.decision_since ? [`waits for ${who === "you" ? "your" : `${who}'s`} decision`] : []),
+    ...(i.reviewed_at ? ["reviewed"] : []),
     ...(i.priority ? [PRIORITY_NAMES[i.priority]!] : []),
     ...i.labels,
     ...(i.milestone ? [`in ${i.milestone}`] : []),
@@ -46,7 +47,7 @@ export function issueLine(i: IssueSummary, who = "you"): string {
   return `${i.key} [${STATE_NAMES[i.state]}] ${i.title}${more.length ? `  (${more.join("; ")})` : ""}`;
 }
 
-export function formatIssues(r: IssueListResponse, who = "you"): string {
+export function formatIssues(r: Pick<IssueListResponse, "issues" | "more">, who = "you"): string {
   return [
     ...r.issues.map((i) => issueLine(i, who)),
     ...(r.more ? [`… and more: narrow it down, or raise the limit above ${r.issues.length}.`] : []),
@@ -90,7 +91,11 @@ const TALK = 40_000;
 /** An issue whole: what it says, what it hangs together with, and the talk under it. */
 export function formatIssue(
   d: IssueDetail,
-  { who = "you", all = false, pictures = [] as { path: string; file: string }[] } = {},
+  {
+    who = "you",
+    all = false,
+    pictures = [],
+  }: { who?: string; all?: boolean | undefined; pictures?: { path: string; file: string }[] } = {},
 ): string {
   const list = (name: string, items: string[]) =>
     items.length
@@ -108,6 +113,9 @@ export function formatIssue(
       ? [
           `Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${localMinute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
         ]
+      : []),
+    ...(d.reviewed_at
+      ? [`Reviewed by ${who} ${localMinute(d.reviewed_at)}: an agent may take it up without being told to`]
       : []),
     ...list("Labels", d.labels.length ? [d.labels.join(", ")] : []),
     ...list("Milestone", d.milestone ? [d.milestone] : []),

@@ -1,9 +1,10 @@
-import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@codesk/shared";
+import { type FRONT_FIELDS, type FrontKind, isYesOrNo, PRIORITY_NAMES, type Where } from "@codesk/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { saysAll } from "../issues/filter.ts";
-import { CLOSED, OPEN } from "../issues/rows.ts";
+import { blockersOfRow } from "../issues/links.ts";
+import { NOT_BEGUN, OPEN } from "../issues/rows.ts";
 import { workOfRow } from "../issues/work.ts";
 import { OPEN_THREADS } from "../pages/comments.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
@@ -68,7 +69,7 @@ const priorityOf = (name: SqlValue): number => (PRIORITY_NAMES as readonly SqlVa
 /** A value as a row has it, in the word that a `where` and an address have for it. */
 export function wordOf(field: string, value: string | number): string | boolean {
   if (field === "priority") return PRIORITY_NAMES[Number(value)] ?? "none";
-  return field === "waiting" ? !!value : String(value);
+  return isYesOrNo(field) ? !!value : String(value);
 }
 
 const ISSUES: Complete<"issues"> = {
@@ -90,10 +91,9 @@ const ISSUES: Complete<"issues"> = {
     milestone: sql`(select name from issue_milestones where id = i.milestone)`,
     label: sql`(select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label))`,
     waiting: sql`i.decision_at is not null`,
-    blocked: sql`(select json_group_array(key) from (select k.key || '-' || b.number as key from issue_links l
-      join issues b on b.id = l.from_id join issue_trackers k on k.project = b.project
-      where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ${CLOSED}
-        and ${projectVisibleTo(actor, sql`b.project`)} order by k.key, b.number))`,
+    // Of one that somebody has begun, nobody asks any more.
+    reviewed: sql`case when i.state in ${NOT_BEGUN} then i.reviewed_at is not null end`,
+    blocked: blockersOfRow({ actor }),
     boxes: sql`case when i.boxes then json_array(i.boxes_done, i.boxes) end`,
     // The open ones first, then what was merged, the newest before the others.
     pulls: sql`(select json_group_array(json_object('url', url, 'title', title, 'state', state)) from (select url, title, state
@@ -111,6 +111,7 @@ const ISSUES: Complete<"issues"> = {
     label: (values) =>
       sql`exists (select 1 from issue_labels l where l.issue_id = i.id and l.label in ${among(values)})`,
     waiting: (values) => sql`(i.decision_at is not null) in ${among(values)}`,
+    reviewed: (values) => sql`(i.state in ${NOT_BEGUN} and (i.reviewed_at is not null) in ${among(values)})`,
   },
   rank: {
     state: STATE_RANK,
@@ -118,6 +119,7 @@ const ISSUES: Complete<"issues"> = {
     // The one that is due first, then those without a day; last what is in none.
     milestone: sql`coalesce((select coalesce(due, '~') || created_at from issue_milestones where id = i.milestone), '~~')`,
     waiting: sql`i.decision_at is null`,
+    reviewed: sql`i.reviewed_at is null`,
     opened: sql`i.created_at`,
     updated: CHANGED,
   },
