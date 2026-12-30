@@ -1,4 +1,4 @@
-import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@codesk/shared";
+import type { LabelRequest, MoveRequest } from "@codesk/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
 import { type AuditAction, type AuditMetadata, audit, lastNoted } from "../core/audit.ts";
@@ -8,6 +8,7 @@ import type { Work } from "../core/work.ts";
 import { projectNamed, spellingStays } from "../projects/projects.ts";
 import { peopleWhoCanSee } from "../projects/store.ts";
 import { changeLabels } from "./labels.ts";
+import { refuseOwnersLabels } from "./owners.ts";
 import { mayChange, pageToSee } from "./pages.ts";
 import { checkParent, conflict } from "./publish.ts";
 import { indexLater } from "./semantic.ts";
@@ -106,12 +107,7 @@ export async function unlistPerson(work: Work, page: PageRecord, user: string): 
 
 /** Changes a page's labels, and returns those that it has then. */
 export async function relabel(work: Work, page: PageRecord, change: LabelRequest): Promise<string[]> {
-  if (change.add?.includes(DESIGN_LABEL) && !isOwner(work.actor))
-    throw new Refusal(
-      403,
-      "only_owner",
-      `Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`,
-    );
+  if (!isOwner(work.actor)) refuseOwnersLabels(change.add);
   const labels = await changeLabels(work.db, page.id, change);
   await noted(work, "artifact.labels", page.id, { labels: labels.length });
   return labels;

@@ -138,7 +138,8 @@ export function keepPlace(stage: Stage): void {
   let files = 0;
   /**
    * The frame is on its way to the file of another step. What the file before it has said last may be heard only now, and
-   * is not about this step. So long, at the most: whatever is in the frame then is what the reader has.
+   * is not about this step. So long, at the most: whatever is in the frame then is what the reader has. A frame that is
+   * about to give way to a new one is not heard at all before that has come, unless it is at the file of this step itself.
    */
   let ledUntil = 0;
   const isLed = () => Date.now() < ledUntil;
@@ -149,7 +150,12 @@ export function keepPlace(stage: Stage): void {
    */
   const lead = () => {
     const { base, entry, frame } = stage.open;
-    if (stage.about.canFill) return void stage.showLatest();
+    if (stage.about.canFill) {
+      ledUntil = Infinity;
+      // It may not come, as when the site cannot be reached: then the reader goes on with the frame that there is.
+      void stage.showLatest().finally(() => (ledUntil = 0));
+      return;
+    }
     ledUntil = Date.now() + SAYS_SO_WITHIN;
     frame.contentWindow?.location.replace((file === undefined ? entry : base + file) + stage.hash);
   };

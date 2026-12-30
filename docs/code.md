@@ -17,7 +17,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `site/` | Lists of the whole site, and what every screen has around it that is about no project |
 | `settings/` | The settings: the list of them, the trash and the log. What belongs to one thing is in the folder of that |
 | `pages/` | Pages, their versions and their tree, comments, labels, activity, search |
-| `render/` | What the frame of a page shows: Markdown, macros, PDF files, and `/c/…`, which serves it |
+| `render/` | What the frame of a page shows: Markdown, macros, diagrams, PDF files, and `/c/…`, which serves it |
 | `issues/` | Issues, what GitHub tells about them, the import from Linear |
 | `vault/` | The vault |
 | `secrets/` | Secrets handed over by a link |
@@ -179,6 +179,14 @@ next without loading a page: it fetches the HTML of the next one and changes wha
 - a script hears what happens on the document (`on()` in `ui/dom.browser.ts`) and keeps no element of a screen for later;
 - `turned` is said on the document when another screen is there, or something new on the same one;
 - what an element with `data-own` holds belongs to the script that filled it, and stays;
+- a diagram in a text (`ui/diagrams.browser.ts`) is a picture, and stays as long as its text does. No library from elsewhere
+  runs in our own screens: hidden frames with the policy of a page draw for them (`render/diagrams.ts`). Another language is
+  a name in `LANGUAGES` (`ui/diagrams.ts`) and what reads it (`READERS` in `render/diagrams/draw.browser.ts`). Our own one
+  is taken apart in `render/diagrams/sketch.ts`, which says how it is written, and looks as `sketch.css` says. A kind that
+  the owner has added (`pages/diagram-kinds.ts`) has a script on the site, which writes one of ours; it runs in a thread of
+  its own, in the sandbox (`render/diagrams/kind.browser.ts`). Screenshots
+  and the like come into a diagram when it has been drawn (`ui/diagram-pictures.browser.ts`): what draws it only hears how
+  large they are;
 - a list has its keys (`data-key`, or the address of a row), so that a row that has moved is still the same one;
 - a link is a step in the history of the browser, unless it only changes what a step shows: one in a switch (`.seg`), one
   that closes (`data-close`) or gives up (`data-give-up`), any to the same path while something stands beside the centre,

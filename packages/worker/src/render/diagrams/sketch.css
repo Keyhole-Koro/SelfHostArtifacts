@@ -1,0 +1,468 @@
+/*
+ * How a sketch looks (sketch.browser.ts). It is laid out with this and then copied (trace.browser.ts): the ground, the edge
+ * and the words of each element come into the picture, and nothing else that a style can do.
+ */
+:host {
+  all: initial;
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+.sketch {
+  width: fit-content;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+/* What would stand side by side if there was more room need not be as narrow as its words: on a phone it takes all of the
+   width that the text around it has. */
+.sketch.tight {
+  min-width: min(100%, 420px);
+}
+
+/* ---- What holds other parts ---- */
+.column,
+.row,
+.grid,
+.box,
+.inside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row,
+.grid {
+  gap: 10px;
+}
+/* The parts of a row and of a grid stand side by side as long as there is room for that. */
+.row.beside {
+  flex-direction: row;
+}
+.row.beside > :not(.line, .arrows) {
+  flex: 1 1 auto;
+}
+.row.beside > .line {
+  align-self: center;
+}
+/* Below each other, columns are told apart by what is between them. */
+:is(.row, .grid):not(.beside) > .column + .column {
+  margin-top: 10px;
+}
+/* What an arrow leads to is as high as its own words, if something beside it holds other parts and is much higher. */
+.row.beside:has(> .arrows):has(> * > :is(.box, .row, .column, .grid))
+  > .box:not(:has(> :is(.box, .row, .column, .grid))) {
+  align-self: center;
+}
+.grid.beside {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), 1fr);
+}
+/* While it is measured how much room they need at least */
+.least .beside {
+  flex: none;
+  width: min-content;
+}
+
+.box {
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.box.light {
+  background: var(--surface);
+}
+/* One that is nothing but its name */
+.box > .title:only-child {
+  margin-block: auto;
+  font-weight: 500;
+  text-align: center;
+}
+.screen {
+  min-width: 200px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.screen > .title {
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--text-2);
+}
+.screen > .inside {
+  padding: 14px;
+}
+.edge {
+  height: 1px;
+  background: var(--border-strong);
+}
+
+/* ---- Lines ---- */
+.title,
+.subheading {
+  font-weight: 600;
+}
+.heading {
+  font-size: 17px;
+  font-weight: 600;
+}
+.number {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.small,
+.label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.listed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+:is(.least, .arranged) .listed {
+  grid-template-columns: auto 1fr;
+}
+.listed > .inside {
+  gap: 4px;
+}
+.sign {
+  color: var(--text-3);
+}
+.listed:not(.item) > .sign {
+  align-self: start;
+  width: 20px;
+  border-radius: 10px;
+  background: var(--border);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--text-2);
+}
+/* Something in it takes all the room that is left. */
+.spread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* ---- Within a line ---- */
+.strong {
+  font-weight: 600;
+}
+.code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace;
+  font-size: 12.5px;
+}
+.link {
+  color: var(--accent);
+}
+.button,
+.main {
+  display: inline-block;
+  padding: 3px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.tag {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text);
+}
+.tick,
+.choice {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 3px;
+  background: var(--surface);
+  vertical-align: -2px;
+  color: var(--accent-text);
+}
+.choice {
+  border-radius: 7px;
+}
+.tick.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.choice.on {
+  border: 4.5px solid var(--accent);
+}
+.field {
+  flex: 1 1 auto;
+  min-width: 90px;
+  min-height: 29px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+}
+.bar {
+  flex: 1 1 auto;
+  min-width: 80px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+}
+.full {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.space {
+  flex: 1 1 auto;
+}
+.picture {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--border);
+  vertical-align: middle;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.picture > i {
+  width: 22px;
+  height: 18px;
+}
+.picture > span {
+  display: none;
+}
+/* One that has its line for itself */
+:is(.alone, .shot) > .picture {
+  display: flex;
+  width: auto;
+  min-width: 130px;
+  height: 96px;
+}
+:is(.alone, .shot) > .picture > span {
+  display: inline;
+}
+/* ---- Pictures that there are, and what is said of them ---- */
+.figure,
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.figure {
+  gap: 10px;
+}
+.shot {
+  position: relative;
+  max-width: 100%;
+}
+.shot:has(> .photo) {
+  align-self: start;
+}
+.photo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+.photo.small {
+  display: inline-block;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+/* The frame of a picture is as wide as that. */
+.screen:has(> .shot > .photo) {
+  align-self: start;
+  min-width: 0;
+}
+.screen > .shot > :first-child {
+  border: 0;
+  border-radius: 0 0 10px 10px;
+}
+.screen > .shot:first-child > :first-child {
+  border-radius: 10px;
+}
+/* What is said of it below it makes it no wider. */
+.figure:not(.beside) > .notes {
+  width: 0;
+  min-width: max(100%, 160px);
+}
+/* An arrow points to the middle of it. */
+:is(.column, .row:not(.beside)):has(> .arrows) > .figure {
+  align-self: center;
+}
+/* Or it stands beside it. */
+.figure.beside {
+  gap: 20px;
+}
+.figure.beside > :first-child {
+  flex: 0 1 auto;
+}
+.figure.beside > .notes {
+  flex: 1 1 0;
+}
+/* The marks have a colour that is seen on any picture, by day and by night. */
+.pin,
+.mark > .sign:first-child {
+  background: #d92d3a;
+  font-weight: 600;
+  color: #fff;
+}
+.pin {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
+.area {
+  position: absolute;
+  border: 4px solid #ffffffd9;
+  border-radius: 6px;
+}
+.area > div {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #d92d3a;
+  border-radius: 5px;
+}
+
+/* All of them need more room beside them than a word does. */
+.gap {
+  word-spacing: 4px;
+}
+.words + :is(.button, .main, .tag, .picture, .photo),
+:is(.button, .main, .tag, .picture, .photo) + .words {
+  margin-left: 4px;
+}
+:is(.tick, .choice):not(:first-child) {
+  margin-left: 10px;
+}
+
+/* ---- Tables ---- */
+.table {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), auto);
+  column-gap: 16px;
+}
+.table > .line {
+  padding-block: 5px;
+  font-size: 13px;
+}
+.table > .head {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.table > .edge {
+  grid-column: 1 / -1;
+  background: var(--border);
+}
+
+/* ---- Arrows: down, with their words at the right ---- */
+.arrows {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 20px;
+}
+.arrow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.shaft {
+  grid-area: 1 / 2;
+  width: 10px;
+  height: 100%;
+  min-height: 28px;
+  color: var(--text-2);
+}
+.label {
+  grid-area: 1 / 3;
+  padding-inline: 8px;
+}
+/* Of several, the first has its words on its other side. */
+.arrow:not(:only-child) {
+  grid-template-columns: auto auto 1fr;
+}
+.arrow:first-child:not(:only-child) {
+  grid-template-columns: 1fr auto auto;
+}
+.arrow:first-child:not(:only-child) > .label {
+  grid-area: 1 / 1;
+  text-align: right;
+}
+/* Words that an arrow leads to, or comes from */
+:is(.column, .row:not(.beside)) > .line:is(:has(+ .arrows), .arrows + *) {
+  text-align: center;
+}
+
+/* ---- Between the parts of a row: to the right, with their words above ---- */
+.beside > .arrows {
+  grid-auto-flow: row;
+  align-self: center;
+  gap: 6px;
+  margin-inline: -3px;
+}
+.beside > .arrows > .arrow {
+  grid-template: 1fr auto 1fr / auto;
+}
+.beside > .arrows > .arrow > .shaft {
+  grid-area: 2 / 1;
+  width: 100%;
+  min-width: 36px;
+  height: 10px;
+  min-height: 0;
+}
+.beside > .arrows > .arrow > .label {
+  grid-area: 1 / 1;
+  align-self: end;
+  padding: 0 10px 2px;
+  text-align: center;
+}
+.beside > .arrows > .arrow:not(:only-child) {
+  grid-template-rows: auto auto auto;
+}
+.beside > .arrows > .arrow:not(:first-child) > .label {
+  grid-area: 3 / 1;
+  padding-block: 2px 0;
+}

@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@codesk/shared";
+import { OWNERS_LABELS } from "@codesk/shared";
 import { isOwner } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
@@ -102,10 +102,8 @@ async function startingFromPage(work: Work, id: string, title: string, project: 
   if (text === undefined)
     throw new Refusal(400, "bad_template", "That template is not a Markdown page of this project.");
   const labels = (await labelsOf(work.db, [id])).get(id) ?? [];
-  return {
-    markdown: fromTemplatePage(text, title),
-    labels: labels.filter((label) => label !== TEMPLATE_LABEL && label !== DESIGN_LABEL),
-  };
+  const left: readonly string[] = [TEMPLATE_LABEL, ...OWNERS_LABELS];
+  return { markdown: fromTemplatePage(text, title), labels: labels.filter((label) => !left.includes(label)) };
 }
 
 /** A template page's text for a new page: its first heading becomes the new title. */

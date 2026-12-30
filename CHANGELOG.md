@@ -169,6 +169,15 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - With Japanese input on, the wide signs begin what the narrow ones do (`ー`, `１。`, `［　］`, `＃`, `＞`), once the
     conversion is confirmed. The Enter that confirms a conversion only confirms it, in every field, in Safari too.
   - Tab stays in the text (Escape, then Tab, leads out), and the arrows go up and down the rows of a table.
+- **Diagrams in Markdown.** Some blocks of code are shown as what they describe, on Markdown pages, in issues and in
+  comments: flows, plans and the like in `mermaid`, charts of data in `vega-lite`, boxes and drafts of screens in `sketch`,
+  which is a few signs of our own, and pictures that are drawn freely in `svg`. They have the colours of the site by day
+  and by night, can be read on a phone, and say what is wrong where they cannot be drawn. See
+  [docs/pages.md](docs/pages.md#diagrams).
+  - Screenshots and other pictures can stand in a `sketch` and in `svg`. In a sketch they can have marks with numbers, and
+    the words for each below: `@620,80 Press here`.
+  - Where a kind is missing, an agent adds it: a page labeled `diagram-kind` says how such a diagram is written, and a script
+    beside it draws it, in every page, issue and comment from then on. Settings and `codesk design` list them.
 - **What you have to decide** can have choices to press, and says which one the agent would take.
 - **Comments on a passage open at the passage.** The words have a small marker; a press on them opens what is said in a
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.

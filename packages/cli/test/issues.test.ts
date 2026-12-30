@@ -581,6 +581,12 @@ describe("codesk issue", () => {
     expect(body.replace(at, "HERE")).toBe(`![a](HERE) and ![b](${other}) and ![c](/etc/hostname)`);
     expect(sent.filter((x) => x.path.startsWith("/blobs/") && x.method === "PUT")).toHaveLength(1);
     sent = [];
+    // In the drawing of a diagram, too
+    await run("comment", "DEC-1", '<image href="other.png" width="700"/>', "--picture", other);
+    expect((changes().at(-1)!.body as { body: string }).body.replace(at, "HERE")).toBe(
+      '<image href="HERE" width="700"/>',
+    );
+    sent = [];
     await run("edit", "DEC-1", "--picture", other);
     expect(changes().at(-1)!.body).toEqual({
       body: expect.stringMatching(

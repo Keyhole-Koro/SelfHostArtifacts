@@ -77,6 +77,25 @@ describe("the user's design instructions", () => {
     expect(asked).toEqual(["Deck", "", "Other/one"]);
   });
 
+  it("come with the kinds of diagram that the site has besides its own", async () => {
+    const url = "https://site/a/x";
+    const kinds = [
+      { name: "tides", url, title: "Tides", description: "The sea by the hour" },
+      { name: "moon", url, title: "The moon", description: null },
+    ];
+    answer = { pages: [], left_out: [], diagrams: { kinds, left_out: [{ url: "https://site/a/y", why: "script" }] } };
+    expect(
+      formatInstructions(await instructionsFor())
+        .split("\n")
+        .slice(1),
+    ).toEqual([
+      "Kinds of diagram that this site has besides mermaid, vega-lite, svg and sketch:",
+      "- ```tides: The sea by the hour (how it is written: https://site/a/x)",
+      "- ```moon: The moon (how it is written: https://site/a/x)",
+      expect.stringMatching(/^Draws nothing, because .* no script .*: https:\/\/site\/a\/y \(labeled diagram-kind\)$/),
+    ]);
+  });
+
   it("are none on a site that has none, or is older than them", async () => {
     expect(formatInstructions(await instructionsFor())).toBe(
       "The user has written no design instructions for every page or for Deck: follow the codesk-design skill.",

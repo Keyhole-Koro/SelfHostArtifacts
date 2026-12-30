@@ -19,7 +19,8 @@ import { readText, storeText } from "./blobs.ts";
 import { isPutIn } from "./editor/text/picture-paths.ts";
 import { homeOf } from "./lists.ts";
 import { mergeFiles, mergeFilled, mergeMarkdown, refuseMarks } from "./merging.ts";
-import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
+import { ownersAlone } from "./owners.ts";
+import { mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { entriesOfOthers } from "./sets.ts";
 import { getPage, getVersion, type NewVersion, type PageRecord, savedByWhom, type VersionRow } from "./store.ts";
@@ -290,9 +291,9 @@ async function saveIfNew(
   const same =
     Object.keys(files).length === Object.keys(version.files).length &&
     Object.entries(files).every(([path, { sha256 }]) => version.files[path]?.sha256 === sha256);
-  // Design instructions get their version even so: agents follow what someone else wrote there once the owner has
-  // saved it (design.ts).
-  if (same && title === page.title && !(await instructsAgents(work.db, page.id))) return version.version;
+  // What is the owner's alone gets its version even so: what someone else wrote there counts once the owner has saved it
+  // (owners.ts).
+  if (same && title === page.title && !(await ownersAlone(work.db, page.id))) return version.version;
   const { entry, allow_connect } = version;
   const description = page.description ?? undefined;
   const made = await saveVersion(

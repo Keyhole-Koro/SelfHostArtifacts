@@ -3,7 +3,7 @@ import type { FrontStep } from "@codesk/shared";
 import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { signedFetch } from "../test/support/helpers.ts";
-import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { DESK, drawn, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import {
   askAtTheRight,
@@ -105,6 +105,7 @@ describe("a screen that stays open", () => {
 
     const reading = centre(page).getByRole("link", { name: "Barrel 5" });
     await reading.scrollIntoViewIfNeeded();
+    await drawn(page); // It is told that somebody has scrolled, after which nothing moves for a moment.
     const { y } = (await reading.boundingBox())!;
     await issue("Hoist the flag", { project: "Quay", key: "QUA", state: "in_progress" });
     await halfAMinute(page);

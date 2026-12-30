@@ -23,7 +23,7 @@ afterwards. `codesk uninstall` takes both away.
 | `codesk comments`, `comment`, `labels`, `move`, `delete` | Work with a page |
 | `codesk issue …` | Issues ([issues.md](issues.md)) |
 | `codesk front read`, `front change` | What a project shows first ([projects.md](projects.md)) |
-| `codesk design` | Your design instructions, as agents get them |
+| `codesk design` | Your design instructions, as agents get them, and the kinds of diagram that you have added |
 | `codesk vault …`, `codesk secret …` | Secrets ([secrets.md](secrets.md)) |
 | `codesk status`, `open`, `login`, `setup`, `uninstall` | This computer and the site. `open` opens the site in the browser, to look at only |
 

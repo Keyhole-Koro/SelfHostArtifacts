@@ -2,8 +2,11 @@
  * Shows a page that is written in Markdown (doc.html, which ../doc.ts makes): draws its text, puts in what its macros
  * show, and lets those who may change the page fill in its fields.
  */
+import { diagrams } from "../../ui/diagrams.browser.ts";
 import { all, find, make } from "../../ui/dom.browser.ts";
 import { isJapanese, type Lang } from "../../ui/lang.ts";
+import { draw as drawDiagram } from "../diagrams/draw.browser.ts";
+import { write } from "../diagrams/kind.browser.ts";
 import { textOf } from "../frame/file.browser.ts";
 import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
 import { leadToPresent, urlOf } from "../frame/link.browser.ts";
@@ -36,7 +39,12 @@ async function show(): Promise<void> {
   }
   const fields = draw(main, md, { folder: file.slice(0, file.lastIndexOf("/") + 1) });
   nameSections();
+  // The text waits for no diagram.
+  const scriptsOf = async (names: string[]) => JSON.parse(await textOf(`diagrams.json?kinds=${names.join()}`));
+  const showDiagrams = diagrams({ draw: drawDiagram, write, scriptsOf });
+  showDiagrams();
   await showMacros(main, draw);
+  showDiagrams(); // those of a page that it embeds
   openOtherSitesInTabs();
   const title = main.querySelector("h1")?.textContent;
   if (title && !document.title) document.title = title;

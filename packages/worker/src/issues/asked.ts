@@ -1,5 +1,6 @@
 import { NOTHING, type Sql, sql } from "../core/sql.ts";
 import { renderMarkdown } from "../render/markdown.ts";
+import { LANGUAGES } from "../ui/diagrams.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
@@ -161,7 +162,13 @@ export function folded(markdown: string, drawn: Html, lang: Lang): Html {
   }`;
 }
 
-/** Whether a text takes more than some seven lines, where a line has room for so many letters of full width. */
+/** The code of a diagram. It ends at the next line with such marks, however many: so no text makes this slow. */
+const DIAGRAM = new RegExp(String.raw`^ {0,3}(\`{3}|~{3})[\`~]* *(?:${LANGUAGES.join("|")})\b.*?^ {0,3}\1`, "gims");
+
+/**
+ * Whether a text takes more than some seven lines, where a line has room for so many letters of full width. A diagram
+ * counts as nothing: whoever asks about one wants all of it to be seen.
+ */
 function isLong(markdown: string, room: number): boolean {
   const width = (text: string) => [...text].reduce((sum, letter) => sum + (letter < "\u2e80" ? 0.5 : 1), 0);
   const height = (line: string) => {
@@ -169,5 +176,6 @@ function isLong(markdown: string, room: number): boolean {
     if (/^\s*[|#]/.test(line)) return 1.8; // The rows of a table and headings stand further apart.
     return Math.ceil(width(line.replace(/\]\([^)]*\)/g, "]")) / room); // Nobody sees the address of a link.
   };
-  return markdown.split("\n").reduce((sum, line) => sum + height(line), 0) > 7;
+  const lines = markdown.replace(DIAGRAM, "").split("\n");
+  return lines.reduce((sum, line) => sum + height(line), 0) > 7;
 }
