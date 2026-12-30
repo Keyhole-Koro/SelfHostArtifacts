@@ -1,4 +1,4 @@
-import type { IssueListResponse } from "@rolltop/shared";
+import type { IssueListResponse } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { withNote } from "../format.ts";
 import { command, tool } from "../operation.ts";
@@ -45,7 +45,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
 export const list = {
   command: command({
     name: "issue list",
-    help: `  rolltop issue list [words…] [--project <name> | --everywhere] [--state open|closed|all|<state,…>] [--label <l>]…
+    help: `  codesk issue list [words…] [--project <name> | --everywhere] [--state open|closed|all|<state,…>] [--label <l>]…
                       [--milestone <m>|none] [--parent <key>] [--waiting] [--since <time>] [--limit n]
                                     The issues of this git repository's project; --waiting: those that wait for your decision`,
     words: [0, Infinity],

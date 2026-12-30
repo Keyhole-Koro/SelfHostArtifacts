@@ -18,7 +18,7 @@ import { alone } from "./lock.ts";
 import { setting } from "./setting.ts";
 
 /**
- * What the command keeps on this computer is in a folder for each profile, ~/.config/rolltop/<profile>/:
+ * What the command keeps on this computer is in a folder for each profile, ~/.config/codesk/<profile>/:
  *   config.json                   the site's host and its other ones, this device's id, and its public key for the vault
  *   config.lock                   there while a command changes that
  *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
@@ -38,7 +38,7 @@ export interface ProfileConfig {
   other_hosts?: string[];
   device_id?: string;
   device_name?: string;
-  /** The vault member id and encryption public key registered for this device (`rolltop vault key`). */
+  /** The vault member id and encryption public key registered for this device (`codesk vault key`). */
   vault_member_id?: string;
   vault_public_key?: string;
 }
@@ -62,7 +62,7 @@ interface State {
  */
 function configRoot(): string {
   const base = process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
-  const [now, before] = [join(base, "rolltop"), join(base, "artifact")];
+  const [now, before] = [join(base, "codesk"), join(base, "artifact")];
   return !existsSync(now) && existsSync(before) ? before : now;
 }
 
@@ -107,7 +107,7 @@ export function loadConfig(): ProfileConfig | undefined {
   return readJson<ProfileConfig>(
     paths.config(),
     ({ host, other_hosts: others = [] }) => Array.isArray(others) && [host, ...others].every(hasAddress),
-    "delete it and run `rolltop setup --host <host>`, which pairs this computer again, as a new device.",
+    "delete it and run `codesk setup --host <host>`, which pairs this computer again, as a new device.",
   );
 }
 
@@ -128,7 +128,7 @@ export function loadState(): State {
     readJson<State>(
       paths.state(),
       (s) => typeof s.files === "object" && s.files !== null,
-      "delete it: it only notes which file was published as which page, and `rolltop publish <file> --url <page>` notes that again.",
+      "delete it: it only notes which file was published as which page, and `codesk publish <file> --url <page>` notes that again.",
     ) ?? { files: {} }
   );
 }

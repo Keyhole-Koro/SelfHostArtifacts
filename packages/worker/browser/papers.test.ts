@@ -1,5 +1,5 @@
 /** Papers: a link in a page opens the other page inside it, beside what the person is reading. */
-import { beforeAll, describe, it } from "@rolltop/testing";
+import { beforeAll, describe, it } from "@codesk/testing";
 import { signedJson, uploadBlob } from "../test/support/helpers.ts";
 import {
   DESK,

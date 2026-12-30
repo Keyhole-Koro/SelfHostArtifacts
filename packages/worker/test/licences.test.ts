@@ -1,5 +1,5 @@
 /** The libraries that our pages bring to a browser may be passed on with their licences. */
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import code from "../src/pages/editor/code/edit.browser.ts?script";
 import text from "../src/pages/editor/text/edit.browser.ts?script";
 import pip from "../src/pages/papers/paper-in-paper.browser.ts?script";

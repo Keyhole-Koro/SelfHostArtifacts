@@ -1,6 +1,6 @@
 /**
  * Whom the site listens to about pull requests (webhook.ts). The owner makes a hook in the settings, or a computer asks for
- * one with `rolltop issue connect` and the owner says yes: until then nothing that is sent there counts.
+ * one with `codesk issue connect` and the owner says yes: until then nothing that is sent there counts.
  */
 import { audit } from "../core/audit.ts";
 import { daysBefore } from "../core/days.ts";

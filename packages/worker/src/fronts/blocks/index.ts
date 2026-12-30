@@ -1,4 +1,4 @@
-import type { FrontBlock, Shape } from "@rolltop/shared";
+import type { FrontBlock, Shape } from "@codesk/shared";
 import { attempt } from "../../core/attempt.ts";
 import { all, allOf, type Queries, type SomeAnswers, type Sql } from "../../core/sql.ts";
 import type { AskedRow } from "../../issues/asked.ts";

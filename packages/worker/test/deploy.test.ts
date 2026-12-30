@@ -15,10 +15,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "@rolltop/testing";
+import { beforeEach, describe, expect, it } from "@codesk/testing";
 
 const HOME = join(import.meta.dirname, "..");
-const [NEW, OLD, OLDER] = ["rolltop.example.com", "pages.example.com", "notes.example.com"];
+const [NEW, OLD, OLDER] = ["codesk.example.com", "pages.example.com", "notes.example.com"];
 const ID = "00000000-1111-2222-3333-444444444444";
 
 /** What `npx wrangler …` says. It keeps each file that is deployed. */
@@ -60,7 +60,7 @@ globalThis.fetch = async (address) => {
   if (names("broken", host)) return new Response("The server failed.", { status: 500 });
   // As on the site: a refusal of the API names the hosts too, when there is more than one.
   if (pathname.startsWith("/api/v1/"))
-    return new Response(null, { status: 401, headers: hosts.length > 1 ? { "x-rolltop-hosts": hosts.join(", ") } : {} });
+    return new Response(null, { status: 401, headers: hosts.length > 1 ? { "x-codesk-hosts": hosts.join(", ") } : {} });
   if (host === hosts[0]) return new Response("ok");
   return new Response(null, { status: 302, headers: { location: "https://" + of("APP_HOST") + pathname } });
 };
@@ -68,7 +68,7 @@ globalThis.fetch = async (address) => {
 
 let folder: string;
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "rolltop-deploy-"));
+  folder = mkdtempSync(join(tmpdir(), "codesk-deploy-"));
   copyFileSync(join(HOME, "wrangler.toml"), join(folder, "wrangler.toml"));
   mkdirSync(join(folder, "bin"));
   writeFileSync(join(folder, "bin", "npx"), NPX);
@@ -127,7 +127,7 @@ describe("a site that stays where it is", () => {
       expect(code, said).toBe(0);
       expect(said).not.toMatch(/moves|leads|FORMER_HOSTS/);
       expect(said).toContain(`Deployed: https://${OLD}\n`);
-      expect(said).toContain(`rolltop setup --host ${OLD}`);
+      expect(said).toContain(`codesk setup --host ${OLD}`);
     }
     expect(deployed()).toEqual([AT_OLD, AT_OLD]);
     expect(lines("fetched")).toEqual([]);
@@ -150,7 +150,7 @@ describe("a site that moves", () => {
     expect(lines("fetched")).toEqual([NEW]);
     expect(said).toContain(`Deployed: https://${NEW}\nhttps://${OLD} leads there.\n`);
     expect(said).toContain("Computers that are paired already need nothing");
-    expect(said).not.toContain("rolltop setup --host");
+    expect(said).not.toContain("codesk setup --host");
     expect(said).toMatch(new RegExp(`APP_HOST +${NEW}\\n +FORMER_HOSTS +${OLD}\\n`));
     expect(lines("asked").filter((line) => line.includes("migrations apply"))).toHaveLength(2);
   });
@@ -233,7 +233,7 @@ describe("a site that moves", () => {
     );
     expect(deployed().slice(1)).toEqual([PREPARED, { at: NEW, former: undefined, routes: [NEW] }]);
     expect(said).not.toContain("leads there");
-    expect(said).toContain(`rolltop setup --host ${NEW}`);
+    expect(said).toContain(`codesk setup --host ${NEW}`);
   });
 
   it("counts everybody with a passkey where it is not noted yet for which address each was made", async () => {
@@ -265,7 +265,7 @@ describe("a site that moves", () => {
 
   it("refuses what is no hostname before anything happens", async () => {
     const asked = lines("asked").length;
-    const wrong = ["https://rolltop.example.com", "rolltop", "a..example.com", "-a.example.com", "xn--a.example.com"];
+    const wrong = ["https://codesk.example.com", "codesk", "a..example.com", "-a.example.com", "xn--a.example.com"];
     for (const host of wrong)
       expect(await deploy(host)).toMatchObject({ code: 1, said: expect.stringContaining(`Not a hostname: ${host}`) });
     expect(

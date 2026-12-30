@@ -1,4 +1,4 @@
-import type { VaultTargetSpec } from "@rolltop/shared";
+import type { VaultTargetSpec } from "@codesk/shared";
 import { fromUtf8 } from "../../bytes.ts";
 import { session } from "../../client.ts";
 import { CommandError } from "../../error.ts";

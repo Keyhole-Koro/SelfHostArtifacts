@@ -1,11 +1,11 @@
-import { SECRET_INFO, type SecretEnvelope } from "@rolltop/shared";
+import { SECRET_INFO, type SecretEnvelope } from "@codesk/shared";
 import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
 
 const P256 = { name: "ECDH", namedCurve: "P-256" } as const;
 
 /**
  * Envelope v1 for a recipient's public key, the same as the CLI's encryptForRecipient (see
- * @rolltop/shared secret.ts): one-time ECDH P-256 → HKDF-SHA256 → AES-256-GCM. The Worker uses it
+ * @codesk/shared secret.ts): one-time ECDH P-256 → HKDF-SHA256 → AES-256-GCM. The Worker uses it
  * in share mode to wrap the inner envelope, which it cannot read, for the browser that opened the link.
  */
 export async function sealForRecipient(

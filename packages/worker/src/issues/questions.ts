@@ -2,7 +2,7 @@
  * What the owner has to decide. It is asked in a comment, and each question is settled by itself. The issue's decision_at
  * tells since when it waits for them, so that "waiting for you" cannot go stale the way a label does.
  */
-import { type IssueState, isClosed, STATE_NAMES } from "@rolltop/shared";
+import { type IssueState, isClosed, STATE_NAMES } from "@codesk/shared";
 import type { Role } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, first, type Sql, sql } from "../core/sql.ts";

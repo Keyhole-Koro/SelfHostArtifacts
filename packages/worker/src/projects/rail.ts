@@ -1,4 +1,4 @@
-import type { ProjectLook } from "@rolltop/shared";
+import type { ProjectLook } from "@codesk/shared";
 import { isOwner, projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";

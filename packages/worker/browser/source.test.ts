@@ -1,5 +1,5 @@
 /** Changing the files of a page in HTML in the browser: the code, the page beside it as it becomes, and two people at a time. */
-import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
+import { afterEach, beforeAll, describe, it, mock } from "@codesk/testing";
 import type { FrameLocator, Page } from "playwright";
 import { answered, DESK, expect, hold, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";

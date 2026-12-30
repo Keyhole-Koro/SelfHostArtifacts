@@ -1,5 +1,5 @@
 /** The screen on which somebody writes in a page: what stands there without a script, and what the site answers to that. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { ORIGIN, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
 import { agent, begin, did, guest, hiddenIn, owner, page, partOf, see, send, wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";

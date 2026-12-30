@@ -1,4 +1,4 @@
-# Rolltop
+# CoDesk
 
 A place for what you and your coding agents make together: private pages, the issues of your projects, and the keys that
 go with them. It runs on your own Cloudflare account. Claude Code, Codex CLI and Gemini CLI publish a page with one tool
@@ -10,7 +10,7 @@ locks. Until 1.0 this was SelfHostArtifacts; what was set up under that name [go
 ![A project: at the top what waits for a decision, with three answers to press, below it the issues in review and in progress, at the left its latest pages](docs/images/project.png)
 
 ```
-Agent ──stdio MCP──▶ rolltop (on your computer) ──signed HTTPS──▶ Worker ── D1 + R2
+Agent ──stdio MCP──▶ codesk (on your computer) ──signed HTTPS──▶ Worker ── D1 + R2
                                                                   │
                     Browser ◀── passkey, pages in a sandbox ──────┘
 ```
@@ -30,8 +30,8 @@ It asks for a hostname, makes what it needs on Cloudflare, and ends with a link 
 and the site is yours. Then, on each computer whose agents should publish:
 
 ```bash
-npm i -g @keyhole-koro/rolltop
-rolltop setup --host rolltop.example.com
+npm i -g @keyhole-koro/codesk
+codesk setup --host codesk.example.com
 ```
 
 Say yes in the browser, start your agents again, and ask one for something to look at: "turn this CSV into a dashboard
@@ -68,7 +68,7 @@ without the agent seeing them; and links that hand a password to somebody, for o
 </tr>
 </table>
 
-The pages in these pictures are in [`examples/`](examples). Publish one with `rolltop publish examples/cost-estimate`.
+The pages in these pictures are in [`examples/`](examples). Publish one with `codesk publish examples/cost-estimate`.
 
 ## How it is kept safe
 

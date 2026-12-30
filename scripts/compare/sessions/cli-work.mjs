@@ -45,10 +45,10 @@ async function connect(site, alex, at) {
   ];
   const nothing = ["GET /api/v1/issues/hooks", () => {}];
   const hello = ["GET /api/v1/issues/hooks", () => site.gitHub(id, "ping", { zen: "Keep it simple." })];
-  await at.run(command, { env: { ROLLTOP_BROWSER: "" }, meanwhile: [decide("refuse")] });
+  await at.run(command, { env: { CODESK_BROWSER: "" }, meanwhile: [decide("refuse")] });
   await at.run(command);
   await at.run("issue connect", {
-    env: { ROLLTOP_BROWSER: "" },
+    env: { CODESK_BROWSER: "" },
     opens: "xdg-open",
     meanwhile: [decide("approve"), nothing, hello],
   });

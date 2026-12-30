@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { D1 } from "./support/d1.ts";
 import { signedFetch, uploadBlob } from "./support/helpers.ts";
 import { agent, begin, front, issue, json, owner, page, send } from "./support/project.ts";
@@ -19,7 +19,7 @@ const noteIn = async (project: string, more: object = {}): Promise<string | unde
 
 describe("a wish that waits", () => {
   const told =
-    "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (rolltop front read in a shell).";
+    "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (codesk front read in a shell).";
   let key: string;
   let sheet: string;
 
@@ -65,7 +65,7 @@ describe("a wish that waits", () => {
     expect(await noteIn("Harbor"), "the oldest comes first").toBe(told);
     await judge("Harbor", { wish: first });
     expect(await noteIn("Harbor")).toBe(
-      `The user left a wish for the front of Harbor: “${"🌊".repeat(119)}…”. front_read shows it (rolltop front read in a shell).`,
+      `The user left a wish for the front of Harbor: “${"🌊".repeat(119)}…”. front_read shows it (codesk front read in a shell).`,
     );
     const [{ wish: second }] = (await front("Harbor")).wishes;
     await judge("Harbor", { wish: second });
@@ -95,7 +95,7 @@ describe("a hint", () => {
     await page("Mole", "Stones");
     expect((await front("Mole")).standard).toBe("read");
     const told =
-      "Mole still has the front for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that (rolltop front read --guide in a shell).";
+      "Mole still has the front for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that (codesk front read --guide in a shell).";
     expect(await noteIn("Mole", { key: "MOL" })).toBe(told);
     expect(await noteIn("Mole")).toBeUndefined();
     await daysLater("Mole", 13);

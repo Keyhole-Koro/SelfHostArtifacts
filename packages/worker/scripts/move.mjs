@@ -24,7 +24,7 @@ export const standsAt = async (host) => placeIn(await askAt(host, "/health"), ho
 /** The other hosts of the site that is at `host`, as it names them itself with every answer of its API, also a refusal. */
 async function othersOf(host) {
   const answer = await askAt(host, "/api/v1/artifacts");
-  return answer && hostsIn(answer.headers.get("x-rolltop-hosts") ?? "").filter((name) => name !== host);
+  return answer && hostsIn(answer.headers.get("x-codesk-hosts") ?? "").filter((name) => name !== host);
 }
 
 /** Waits until `host` leads to `present`. False: it did not in all that time. */

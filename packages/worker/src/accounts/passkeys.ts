@@ -59,7 +59,7 @@ export async function registrationOptions(
   const hasMoved = config.signInOrigins.length > 1;
   const known = (await listPasskeys(db, user.id)).filter(({ rp_id }) => !hasMoved || rp_id === config.rpId);
   return generateRegistrationOptions({
-    rpName: "Rolltop",
+    rpName: "CoDesk",
     rpID: config.rpId,
     userName: user.name,
     userDisplayName: user.name,

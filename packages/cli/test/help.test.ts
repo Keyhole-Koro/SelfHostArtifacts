@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { helpOn } from "../src/commands.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
@@ -12,26 +12,26 @@ describe("asking a command for help", () => {
   it("prints the part about it and does nothing else, wherever the word stands", async () => {
     const url = `${f.origin}/a/x7k2m9q4p1r8t3v6`;
     const asked: [args: string[], line: string][] = [
-      [["delete", url, "--help"], "  rolltop delete <url> "],
-      [["delete", "-h", url], "  rolltop delete <url> "],
-      [["--help", "--profile", "default", "delete", url], "  rolltop delete <url> "],
-      [["vault", "destroy", "demo-prod", "API_KEY", "--help"], "  rolltop vault destroy <collection> <name> "],
+      [["delete", url, "--help"], "  codesk delete <url> "],
+      [["delete", "-h", url], "  codesk delete <url> "],
+      [["--help", "--profile", "default", "delete", url], "  codesk delete <url> "],
+      [["vault", "destroy", "demo-prod", "API_KEY", "--help"], "  codesk vault destroy <collection> <name> "],
       [
         ["vault", "destroy", "demo-prod", "API_KEY", "--version", "--help"],
-        "  rolltop vault destroy <collection> <name> ",
+        "  codesk vault destroy <collection> <name> ",
       ],
-      [["vault", "push", "demo-prod", "-h"], "  rolltop vault push <collection> "],
-      [["secret", "delete", "x7k2m9q4p1r8t3v6", "--help"], "  rolltop secret delete <id> "],
-      [["issue", "close", "APP-1", "--help"], "  rolltop issue done <key> "],
-      [["issue", "APP-1", "-h", "--state", "done"], "  rolltop issue <key> "],
-      [["publish", "missing.html", "--no-such-option", "--help"], "  rolltop publish <file.html|dir> "],
+      [["vault", "push", "demo-prod", "-h"], "  codesk vault push <collection> "],
+      [["secret", "delete", "x7k2m9q4p1r8t3v6", "--help"], "  codesk secret delete <id> "],
+      [["issue", "close", "APP-1", "--help"], "  codesk issue done <key> "],
+      [["issue", "APP-1", "-h", "--state", "done"], "  codesk issue <key> "],
+      [["publish", "missing.html", "--no-such-option", "--help"], "  codesk publish <file.html|dir> "],
     ];
     const ran = await Promise.all(asked.map(([args]) => f.run(args)));
     expect(f.requests).toEqual([]);
     ran.forEach((r, i) => {
       const [args, line] = asked[i]!;
       expect(r, args.join(" ")).toMatchObject({ code: 0, stderr: "" });
-      expect(r.stdout.split("\n").filter((l) => l.startsWith("  rolltop "))).toEqual([expect.stringContaining(line)]);
+      expect(r.stdout.split("\n").filter((l) => l.startsWith("  codesk "))).toEqual([expect.stringContaining(line)]);
       expect(r.stdout).toContain("\nOptions\n  --profile <name> ");
     });
   });
@@ -58,14 +58,14 @@ describe("asking a command for help", () => {
 });
 
 describe("the part of the help about a command", () => {
-  const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}rolltop (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
+  const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}codesk (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
 
   it("is all of its lines, by every name that it has", () => {
     expect(commands(helpOn(["move"]))).toEqual([
       "move <url> <project>",
       "move <url> --parent <url|top> [--position n]",
     ]);
-    expect(commands(helpOn(["status", "https://rolltop.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
+    expect(commands(helpOn(["status", "https://codesk.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
       "status",
       "status <url>",
     ]);

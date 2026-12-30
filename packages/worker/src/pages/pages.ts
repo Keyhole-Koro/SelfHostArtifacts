@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@rolltop/shared";
+import { DESIGN_LABEL } from "@codesk/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";

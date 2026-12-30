@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
 import { sign, verify } from "../src/core/signed.ts";
 

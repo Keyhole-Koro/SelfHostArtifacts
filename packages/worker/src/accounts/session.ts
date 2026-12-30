@@ -115,7 +115,7 @@ function loginRedirect(c: Context<AppEnv>) {
 // Who may ask for a page of ours, or send something from one. The routes name one of the first four, and one of the
 // others when they change something: post("/new", passkeyed, fromForm, …).
 
-/** Everybody who is signed in, also for looking only (`rolltop open`). Others are sent to sign in. */
+/** Everybody who is signed in, also for looking only (`codesk open`). Others are sent to sign in. */
 export const signedIn = viewerWho(() => true);
 /** Whoever signed in with a passkey in this browser. */
 export const passkeyed = viewerWho((viewer) => viewer.sessionKind === "full");

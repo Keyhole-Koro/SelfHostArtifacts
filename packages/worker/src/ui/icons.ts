@@ -1,4 +1,4 @@
-import type { PROJECT_SIGNS } from "@rolltop/shared";
+import type { PROJECT_SIGNS } from "@codesk/shared";
 import { type Html, raw } from "./html.ts";
 
 // All drawn on 24 × 24 with lines of the same width. That width stays at 1.6 px, however large the icon is.

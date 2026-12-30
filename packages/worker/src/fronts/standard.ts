@@ -1,4 +1,4 @@
-import type { Shape } from "@rolltop/shared";
+import type { Shape } from "@codesk/shared";
 import { type Sql, sql } from "../core/sql.ts";
 
 /** For issues; for pages that one reads from the first to the last; for those of which one wants to see the last. */

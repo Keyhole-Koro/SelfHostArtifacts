@@ -46,7 +46,7 @@ export const ISSUE_TOOLS: readonly Tool[] = [
 ];
 
 /**
- * The command that the words after `rolltop issue` name, with the words after its name. An issue alone is shown, and no
+ * The command that the words after `codesk issue` name, with the words after its name. An issue alone is shown, and no
  * word at all lists them. `instead` says what does what was probably meant with an option that the command does not take.
  */
 export function issueCommandOf(words: string[]): {
@@ -60,10 +60,10 @@ export function issueCommandOf(words: string[]): {
   const rest = verbNamed(first) ? after : words;
   const instead = (option: string) => {
     if (verb === "show" && option in CHANGES)
-      return `\`rolltop issue edit ${rest[0] ?? "<key>"} --${option} …\` changes it`;
+      return `\`codesk issue edit ${rest[0] ?? "<key>"} --${option} …\` changes it`;
     if (option === "label") return "--add-label adds one, --labels a,b sets them all";
     if (verb === "comment" && option === "ask")
-      return "`rolltop issue ask <key> <question…> [--choice <c>]…` asks the owner";
+      return "`codesk issue ask <key> <question…> [--choice <c>]…` asks the owner";
     if (verb === "answer" && option === "reply-to") return "--question says which question it answers";
     return undefined;
   };

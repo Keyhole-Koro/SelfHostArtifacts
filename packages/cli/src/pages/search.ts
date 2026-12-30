@@ -1,4 +1,4 @@
-import type { SearchResponse } from "@rolltop/shared";
+import type { SearchResponse } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
@@ -6,7 +6,7 @@ import { numberOf, value } from "../options.ts";
 export const search = operation({
   name: "search",
   command: {
-    help: `  rolltop search <words…> [--limit n]
+    help: `  codesk search <words…> [--limit n]
                                     Pages whose title or text has every word; label:<name> narrows to a label`,
     words: [0, Infinity],
     usage: "search <words…>",

@@ -1,5 +1,5 @@
 /** Milestones: goals that several issues of a project lead to. A project has each name once, however it is written. */
-import type { MilestoneInput } from "@rolltop/shared";
+import type { MilestoneInput } from "@codesk/shared";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, batch, batchUnless, first, type Sql, sql } from "../core/sql.ts";
@@ -31,7 +31,7 @@ export async function needMilestone(db: D1Database, project: string, name: strin
   throw new Refusal(
     400,
     "no_milestone",
-    `${project} has no milestone "${name}".${known.length ? ` There are: ${known.map((one) => `"${one.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: rolltop issue milestone "${name}").`,
+    `${project} has no milestone "${name}".${known.length ? ` There are: ${known.map((one) => `"${one.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: codesk issue milestone "${name}").`,
   );
 }
 

@@ -1,5 +1,5 @@
 import { webcrypto } from "node:crypto";
-import type { VaultEnvelope, VaultSealed } from "@rolltop/shared";
+import type { VaultEnvelope, VaultSealed } from "@codesk/shared";
 import { fromUtf8, utf8 } from "./bytes.ts";
 import { CommandError } from "./error.ts";
 
@@ -8,7 +8,7 @@ import { CommandError } from "./error.ts";
  * stores what comes out of here.
  *
  * What is wrapped or sealed is bound to a `context` that names its place (vaultContext and SECRET_INFO in
- * @rolltop/shared), so it does not open anywhere else.
+ * @codesk/shared), so it does not open anywhere else.
  */
 
 const subtle = webcrypto.subtle;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";

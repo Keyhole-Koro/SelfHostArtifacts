@@ -1,5 +1,5 @@
 /** What is said about a passage of a page, at the passage: what the server draws for the address that names a thread. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { publish, sessionCookie } from "./support/helpers.ts";
 import {
   agent,

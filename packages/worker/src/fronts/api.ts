@@ -4,7 +4,7 @@ import {
   type FrontResponse,
   frontChangeSchema,
   projectSchema,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";

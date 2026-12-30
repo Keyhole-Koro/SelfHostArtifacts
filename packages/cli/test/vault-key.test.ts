@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { generateKeyPair } from "../src/crypto.ts";
 import { vaultCreate } from "../src/vault/collections.ts";
 import { vaultKey } from "../src/vault/device-key.ts";
@@ -90,12 +90,12 @@ beforeEach(async () => {
   dir = join(dirname(f.profile), PROFILE);
   renameSync(f.profile, dir);
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  process.env["ROLLTOP_PROFILE"] = PROFILE;
-  delete process.env["ROLLTOP_KEYRING"];
+  process.env["CODESK_PROFILE"] = PROFILE;
+  delete process.env["CODESK_KEYRING"];
 });
 afterEach(async () => {
-  process.env["ROLLTOP_KEYRING"] = "file";
-  delete process.env["ROLLTOP_PROFILE"];
+  process.env["CODESK_KEYRING"] = "file";
+  delete process.env["CODESK_PROFILE"];
   await f.close();
 });
 
@@ -121,7 +121,7 @@ describe("a vault key that is registered but cannot be read", () => {
         expect(said).toContain(why);
         expect(said).toMatch(/log in at the computer's own screen, or unlock the keyring/);
         expect(said).toMatch(
-          /`rolltop vault key --replace` makes a new one: this computer can then open no collection until .*`rolltop vault grant`.*`rolltop vault recover`/,
+          /`codesk vault key --replace` makes a new one: this computer can then open no collection until .*`codesk vault grant`.*`codesk vault recover`/,
         );
       }
       expect(changes()).toEqual([]);
@@ -137,9 +137,9 @@ describe("a vault key that is registered but cannot be read", () => {
 
   it("is said to be gone when it is, and which place was not looked at when that was asked for", async () => {
     await computerWithKey();
-    process.env["ROLLTOP_KEYRING"] = "file";
-    await expect(vaultKey()).rejects.toThrow(`ROLLTOP_KEYRING=file is set, so only ${file()} was looked at.`);
-    delete process.env["ROLLTOP_KEYRING"];
+    process.env["CODESK_KEYRING"] = "file";
+    await expect(vaultKey()).rejects.toThrow(`CODESK_KEYRING=file is set, so only ${file()} was looked at.`);
+    delete process.env["CODESK_KEYRING"];
     keyring.service.set(PLACE, JSON.stringify((await generateKeyPair()).privateJwk)); // another key, not the registered one
     writeFileSync(file(), "{ damaged");
     await expect(vaultKey()).rejects.toThrow(`It is neither in this computer's keyring nor in ${file()}.`);

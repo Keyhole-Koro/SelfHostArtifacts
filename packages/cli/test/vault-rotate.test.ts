@@ -1,5 +1,5 @@
-import { type VaultRotationPlan, vaultContext } from "@rolltop/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { type VaultRotationPlan, vaultContext } from "@codesk/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { utf8 } from "../src/bytes.ts";
 import { fingerprint, generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
 import { vaultRevoke, vaultRotate } from "../src/vault/rotation.ts";
@@ -98,7 +98,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("rolltop vault rotate, while another computer changes the collection", () => {
+describe("codesk vault rotate, while another computer changes the collection", () => {
   it("plans again: a value put meanwhile is wrapped too, and who lost access meanwhile gets no key", async () => {
     const b = await value("B", 1);
     refuse = [
@@ -172,7 +172,7 @@ describe("rolltop vault rotate, while another computer changes the collection", 
     refuse = Array.from({ length: 3 }, () => ({ code: "key_rotated", change: () => undefined }));
     await expect(vaultRevoke(NAME, "phone")).rejects.toThrow(
       `The grant of phone for "${NAME}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
-        `refused: key_rotated Run \`rolltop vault revoke ${NAME} member2\` again.`,
+        `refused: key_rotated Run \`codesk vault revoke ${NAME} member2\` again.`,
     );
     expect(await vaultRevoke(NAME, "member2")).toMatchObject({ key_version: 2, member: "member2" });
     expect(sent.at(-1)!.grants.map((g) => g.member_id)).not.toContain("member2");
@@ -198,7 +198,7 @@ describe("rolltop vault rotate, while another computer changes the collection", 
     const thief = await generateKeyPair();
     for (const [id, whose, otherwise] of [
       ["owner", "the owner key", "Only if the user says that it was, delete "],
-      ["member2", "phone", "`rolltop vault grant <collection> member2`"],
+      ["member2", "phone", "`codesk vault grant <collection> member2`"],
     ] as const) {
       const [holder, was] = [members.find((m) => m.id === id)!, await seen(id)];
       const genuine = holder.public_key;

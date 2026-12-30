@@ -1,4 +1,4 @@
-import { type SecretStatus, secretClaimSchema } from "@rolltop/shared";
+import { type SecretStatus, secretClaimSchema } from "@codesk/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { sameOrigin } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";

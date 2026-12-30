@@ -6,10 +6,10 @@ import {
   type SecretShareEnvelope,
   secretEnvelopeSchema,
   secretShareEnvelopeSchema,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 // What the recipient's browser runs.
-import * as browser from "@rolltop/shared/secret-crypto";
-import { describe, expect, it } from "@rolltop/testing";
+import * as browser from "@codesk/shared/secret-crypto";
+import { describe, expect, it } from "@codesk/testing";
 import { fingerprint } from "../src/crypto.ts";
 import { CommandError } from "../src/error.ts";
 import { encryptForLink, encryptForRecipient } from "../src/secrets/encrypt.ts";
@@ -168,7 +168,7 @@ describe("reading values", () => {
   });
 
   it("a line that it cannot follow stops only who asks for its value, or for everything", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "rolltop-secret-")), ".env");
+    const path = join(mkdtempSync(join(tmpdir(), "codesk-secret-")), ".env");
     writeFileSync(path, `DATA_DIR="$HOME"/data\nMAIL_API_KEY=${SECRET_VALUE}\n`);
     const only = [{ name: "MAIL_API_KEY", value: SECRET_VALUE }];
     expect(readSecretItems(path, ["MAIL_API_KEY"])).toEqual(only);
@@ -220,7 +220,7 @@ describe("reading values", () => {
   });
 
   it("reads a .env file, or a text file as one item", () => {
-    const dir = mkdtempSync(join(tmpdir(), "rolltop-secret-"));
+    const dir = mkdtempSync(join(tmpdir(), "codesk-secret-"));
     writeFileSync(join(dir, "mail.env"), `# notify\nNOTIFY_PASSWORD=${SECRET_VALUE}\nQA_PASSWORD=qa\n`);
     expect(readSecretItems(join(dir, "mail.env"), { NOTIFY_PASSWORD: "notify@example.com" })).toEqual([
       { name: "notify@example.com", value: SECRET_VALUE },
@@ -231,7 +231,7 @@ describe("reading values", () => {
   });
 
   it("sends only text, as it is, and refuses a file in another encoding", () => {
-    const dir = mkdtempSync(join(tmpdir(), "rolltop-secret-"));
+    const dir = mkdtempSync(join(tmpdir(), "codesk-secret-"));
     const write = (name: string, bytes: Uint8Array | string) => {
       writeFileSync(join(dir, name), bytes);
       return join(dir, name);

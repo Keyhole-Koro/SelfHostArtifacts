@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "@rolltop/testing";
+import { beforeEach, describe, expect, it } from "@codesk/testing";
 import { whoSees } from "../src/access/access.ts";
 import { all, first, sql } from "../src/core/sql.ts";
 import type { Work } from "../src/core/work.ts";

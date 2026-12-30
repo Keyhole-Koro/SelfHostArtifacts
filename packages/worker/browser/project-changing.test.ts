@@ -1,6 +1,6 @@
 /** What somebody sees of a change to the screen of a project before they say yes to it, and while they arrange it. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator } from "playwright";
 import { foldedCookie } from "../src/ui/cookies.ts";
 import { signedJson } from "../test/support/helpers.ts";

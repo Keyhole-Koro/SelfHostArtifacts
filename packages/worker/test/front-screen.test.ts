@@ -1,5 +1,5 @@
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { D1 } from "./support/d1.ts";
 import { browserGet, browserPost, sessionCookie } from "./support/helpers.ts";
 import {

@@ -18,7 +18,7 @@ import { installSkillsFor, uninstallSkills } from "./skills.ts";
 
 export const setup = command({
   name: "setup",
-  help: `  rolltop setup --host <host>       Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
+  help: `  codesk setup --host <host>        Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
                                     (--skip-login: only the last two)`,
   options: { ...LOGIN_OPTIONS, "skip-login": flag, agent: value },
   /** Returns the agents that do not have the MCP server now. */
@@ -37,13 +37,13 @@ export const setup = command({
           );
         if (o.name && o.name !== paired.device_name)
           console.log(
-            "! It keeps that name. `rolltop login --name <name>` pairs it again under another one, as a new device that can open nothing in the vault.",
+            "! It keeps that name. `codesk login --name <name>` pairs it again under another one, as a new device that can open nothing in the vault.",
           );
       }
     }
     if (agents.length === 0) {
       console.log(
-        "\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `rolltop setup --skip-login` again.",
+        "\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `codesk setup --skip-login` again.",
       );
       return [];
     }
@@ -71,7 +71,7 @@ export const setup = command({
 
 export const uninstall = command({
   name: "uninstall",
-  help: "  rolltop uninstall                 Remove the MCP registrations and skills",
+  help: "  codesk uninstall                  Remove the MCP registrations and skills",
   options: { agent: value },
   /** Returns the agents that could not be asked: they may have the MCP server still. */
   run: async ({ options: { agent: option } }): Promise<AgentCommand[]> => {

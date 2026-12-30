@@ -1,4 +1,4 @@
-import type { Where } from "@rolltop/shared";
+import type { Where } from "@codesk/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";

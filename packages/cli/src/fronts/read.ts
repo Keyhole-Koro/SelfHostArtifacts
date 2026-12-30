@@ -4,7 +4,7 @@ import {
   type FrontResponse,
   REGIONS,
   STANDARD_IS_FOR,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { CommandError } from "../error.ts";
 import { localMinute, plural } from "../format.ts";
@@ -82,13 +82,13 @@ function tellChange({ change, state, what, why, asked, answer, undoes, by, by_ag
 export const read = {
   command: command({
     name: "front read",
-    help: `  rolltop front read [--project <name>] [--guide]
+    help: `  codesk front read [--project <name>] [--guide]
                                     The front of this git repository's project, which is its first screen: what stands there,
                                     what you wished for, and what was changed; --guide: how an agent judges and changes it`,
     options: { project: value, guide: flag },
     run: ({ options: { project } }) => readFront(project),
     text: (r, { options: { guide } }) =>
-      `${formatFront(r)}\n\n${guide ? r.guide : "How to judge and change it: rolltop front read --guide"}`,
+      `${formatFront(r)}\n\n${guide ? r.guide : "How to judge and change it: codesk front read --guide"}`,
   }),
 
   tool: tool({

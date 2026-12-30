@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { drawnSize, pictureLink, pictureName } from "../src/core/pictures.ts";
 import { refusalWords } from "../src/ui/refusal-words.ts";
 

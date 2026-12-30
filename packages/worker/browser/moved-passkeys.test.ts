@@ -2,7 +2,7 @@
  * Signing in after the site has moved, with a passkey that was made at the address where it was before. Passkeys belong to a
  * host and need https, so this has the site at two made-up names (two-hosts.ts).
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@rolltop/testing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@codesk/testing";
 import type { BrowserContext, Page } from "playwright";
 import { expect as playwrightExpect } from "playwright/test";
 import { createInvite } from "../src/accounts/invites.ts";

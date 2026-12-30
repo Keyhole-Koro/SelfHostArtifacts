@@ -1,5 +1,5 @@
 /** What the editor does with a text beside writing in it: goes on at the same place elsewhere, and puts two sides together. */
-import { describe, expect, it } from "@rolltop/testing";
+import { describe, expect, it } from "@codesk/testing";
 import { merge3 } from "../src/core/merge.ts";
 import { type Choice, chosenLines, hasWords } from "../src/pages/editor/sides.ts";
 import { placeInMarkdown, placeInText } from "../src/pages/editor/text/place.ts";

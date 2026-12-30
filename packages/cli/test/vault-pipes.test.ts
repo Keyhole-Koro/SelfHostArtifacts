@@ -2,14 +2,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "@rolltop/testing";
+import { afterEach, describe, expect, it } from "@codesk/testing";
 import { CommandError } from "../src/error.ts";
 import { ALLOWED_USES, checkCommand } from "../src/vault/pipes/check.ts";
 import { containsValue, shownOutputs, WITHHELD } from "../src/vault/printed.ts";
 import { shellQuote } from "../src/vault/shell-quote.ts";
 
 afterEach(() => {
-  delete process.env["ROLLTOP_GCLOUD"];
+  delete process.env["CODESK_GCLOUD"];
 });
 
 describe("checkCommand", () => {
@@ -59,9 +59,9 @@ describe("checkCommand", () => {
     ).toEqual(["context", "store-secret", "github", "my-org", "my-context", "API_KEY"]);
   });
 
-  it("runs gcloud itself, not the ROLLTOP_GCLOUD wrapper that vault push takes", () => {
+  it("runs gcloud itself, not the CODESK_GCLOUD wrapper that vault push takes", () => {
     // A wrapper is a program of its own, often kept where an agent edits files.
-    process.env["ROLLTOP_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
+    process.env["CODESK_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
     const { pipe, display } = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
     expect(pipe.tool).toBe("gcloud");
     expect(display).toBe("gcloud secrets versions add api-key --data-file=-");
@@ -123,13 +123,13 @@ describe("checkCommand", () => {
       message = (e as Error).message;
     }
     for (const use of ALLOWED_USES) expect(message).toContain(use);
-    expect(message).toContain("rolltop vault use <collection> <name> --out <file>");
+    expect(message).toContain("codesk vault use <collection> <name> --out <file>");
   });
 });
 
 describe("shellQuote", () => {
   it("quotes a word so that a shell reads it back as it was, running nothing", () => {
-    const dir = mkdtempSync(join(tmpdir(), "rolltop-quote-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "codesk-quote-test-"));
     const words = [
       `envfile:///tmp/a'$(touch ${dir}/ran)'/.env#KEY`,
       "prod env",

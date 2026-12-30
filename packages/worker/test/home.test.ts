@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import {
   begin,
   change,
@@ -28,10 +28,10 @@ beforeAll(begin);
 
 describe("home", () => {
   it("says in an empty site how the first thing comes there", async () => {
-    expect(on(await home(), "first")).toMatch(/Nothing here yet .* rolltop setup --host/);
+    expect(on(await home(), "first")).toMatch(/Nothing here yet .* codesk setup --host/);
     const others = await home(guest);
     expect(on(others, "first")).toContain("What is shared with you");
-    expect(others).not.toContain("rolltop setup");
+    expect(others).not.toContain("codesk setup");
   });
 
   it("has a card for each project, the one where something happened last first", async () => {

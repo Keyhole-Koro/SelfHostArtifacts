@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS_HEADER, type HookSummary } from "@rolltop/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@rolltop/testing";
+import { HOSTS_HEADER, type HookSummary } from "@codesk/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@codesk/testing";
 import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
@@ -81,14 +81,14 @@ beforeEach(async () => {
     return { json: { hooks }, ...(others.length && { headers: { [HOSTS_HEADER]: names.join(", ") } }) };
   });
   useProfile(f);
-  process.env["ROLLTOP_PROJECT"] = "Deck";
+  process.env["CODESK_PROJECT"] = "Deck";
   bin = mkdtempSync(join(f.work, "bin-"));
   process.env["PATH"] = `${bin}:${PATH}`;
   gh();
 });
 
 afterEach(() => {
-  delete process.env["ROLLTOP_PROJECT"];
+  delete process.env["CODESK_PROJECT"];
   process.env["PATH"] = PATH;
   return f.close();
 });
@@ -101,7 +101,7 @@ const connect = (o: ConnectOptions = {}) => {
   );
 };
 
-describe("rolltop issue connect", () => {
+describe("codesk issue connect", () => {
   it("asks, waits for the owner's yes, gives GitHub the webhook and hears its hello", async () => {
     const r = await connect();
     expect(said.join("\n")).toContain(`${f.origin}/issues/settings#github`);
@@ -116,7 +116,7 @@ describe("rolltop issue connect", () => {
     expect(readFileSync(join(bin, "args"), "utf8")).not.toContain("s3cret");
     expect(sentTo("autolink")).toBeUndefined();
     expect(formatConnected(r)).toMatch(
-      /^Connected: pull requests of o\/deck move the issues of Deck\. Last heard from GitHub 2026-12-24 \d\d:00: connected\.\nPull requests from before today: `rolltop issue sync`/,
+      /^Connected: pull requests of o\/deck move the issues of Deck\. Last heard from GitHub 2026-12-24 \d\d:00: connected\.\nPull requests from before today: `codesk issue sync`/,
     );
   });
 

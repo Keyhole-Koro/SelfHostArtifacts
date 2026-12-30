@@ -1,4 +1,4 @@
-import type { FrontKind } from "@rolltop/shared";
+import type { FrontKind } from "@codesk/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

@@ -36,7 +36,7 @@ const SAMPLES = [
   {
     key: "sign-in",
     dir: "examples/sign-in-explained",
-    description: "Passkeys, invite links, QR codes and rolltop open, and what the server stores",
+    description: "Passkeys, invite links, QR codes and codesk open, and what the server stores",
   },
   {
     key: "contrast",
@@ -51,7 +51,7 @@ const SAMPLES = [
   },
 ];
 
-/** Issues of a made-up project, in order: HAR-1 is the first. What each `rolltop issue new` is given. */
+/** Issues of a made-up project, in order: HAR-1 is the first. What each `codesk issue new` is given. */
 const ISSUES = [
   [
     "Queue changes made without a network and send them later",
@@ -176,7 +176,7 @@ function wrangler(args, opts = {}) {
   });
 }
 
-async function rolltop(args, env) {
+async function codesk(args, env) {
   return (
     await promisify(execFile)(process.execPath, [CLI, ...args], {
       cwd: ROOT,
@@ -209,12 +209,12 @@ async function main() {
   const shots = only.length ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
   if (shots.length === 0) throw new Error(`No such shot. Pick from: ${SHOTS.map((s) => s.name).join(", ")}`);
 
-  const work = mkdtempSync(join(tmpdir(), "rolltop-shots-"));
+  const work = mkdtempSync(join(tmpdir(), "codesk-shots-"));
   const state = join(work, "state");
   const port = await freePort();
   const origin = `http://localhost:${port}`;
-  const cliEnv = { XDG_CONFIG_HOME: join(work, "config"), ROLLTOP_BROWSER: "none", ROLLTOP_PROFILE: "screenshots" };
-  const harbor = { ...cliEnv, ROLLTOP_PROJECT: "Harbor" };
+  const cliEnv = { XDG_CONFIG_HOME: join(work, "config"), CODESK_BROWSER: "none", CODESK_PROFILE: "screenshots" };
+  const harbor = { ...cliEnv, CODESK_PROJECT: "Harbor" };
   let dev;
 
   try {
@@ -260,7 +260,7 @@ async function main() {
           ok(m[1]);
         }
       }, 100);
-      setTimeout(() => fail(new Error(`rolltop login printed no code:\n${output}`)), 20000);
+      setTimeout(() => fail(new Error(`codesk login printed no code:\n${output}`)), 20000);
     });
     const approve = await fetch(`${origin}/pair/${code}`, {
       method: "POST",
@@ -278,14 +278,14 @@ async function main() {
     const urls = {};
     for (const sample of SAMPLES) {
       const result = JSON.parse(
-        await rolltop(["publish", sample.dir, "--description", sample.description, "--json"], harbor),
+        await codesk(["publish", sample.dir, "--description", sample.description, "--json"], harbor),
       );
-      for (let v = 1; v < (sample.versions ?? 1); v++) await rolltop(["publish", sample.dir], harbor);
+      for (let v = 1; v < (sample.versions ?? 1); v++) await codesk(["publish", sample.dir], harbor);
       urls[sample.key] = new URL(result.url).pathname;
     }
 
     console.log("Making the sample issues…");
-    const issue = (...args) => rolltop(["issue", ...args], harbor);
+    const issue = (...args) => codesk(["issue", ...args], harbor);
     for (const [n, args] of ISSUES.entries()) {
       await issue("new", ...args.filter((a, k) => n || (a !== "--milestone" && args[k - 1] !== "--milestone")));
       if (n) continue;

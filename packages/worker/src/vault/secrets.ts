@@ -6,7 +6,7 @@ import type {
   VaultSecretSummary,
   VaultVersionInfo,
   VaultVersionResponse,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
@@ -113,7 +113,7 @@ export async function readVersion(
     throw new Refusal(
       409,
       "key_rotated",
-      `Version ${version} is still wrapped for key version ${row.key_version}; finish the rotation (\`rolltop vault rotate ${collection.name}\`).`,
+      `Version ${version} is still wrapped for key version ${row.key_version}; finish the rotation (\`codesk vault rotate ${collection.name}\`).`,
     );
   await auditSecret(work, "vault.read", collection, secret, { version });
   return {

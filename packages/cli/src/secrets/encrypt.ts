@@ -5,12 +5,12 @@ import {
   type SecretEnvelope,
   type SecretPlaintext,
   type SecretShareEnvelope,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { utf8 } from "../bytes.ts";
 import { deriveKey, randomKey, seal, wrapTo } from "../crypto.ts";
 import { CommandError } from "../error.ts";
 
-/** The sender's side of the two ways to hand something over, which @rolltop/shared describes. */
+/** The sender's side of the two ways to hand something over, which @codesk/shared describes. */
 
 function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
   const data = utf8(JSON.stringify(plaintext));

@@ -1,4 +1,4 @@
-import type { TrackerSummary } from "@rolltop/shared";
+import type { TrackerSummary } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { command } from "../operation.ts";
 import { detectProject } from "../project.ts";
@@ -32,7 +32,7 @@ export function formatTracker(t: TrackerSummary): string {
 
 export const projects = command({
   name: "issue projects",
-  help: "  rolltop issue projects            The projects that keep issues, with their milestones and labels",
+  help: "  codesk issue projects             The projects that keep issues, with their milestones and labels",
   words: [0, Infinity],
   run: async ({ words }) => {
     if (words.length) throw usage("projects");
@@ -40,14 +40,14 @@ export const projects = command({
   },
   text: (r) =>
     r.trackers.map(formatTracker).join("\n") ||
-    "No project keeps issues yet. `rolltop issue new <title…> --key HAR` starts them.",
+    "No project keeps issues yet. `codesk issue new <title…> --key HAR` starts them.",
 });
 
 export const pulse = command({
   name: "issue pulse",
-  help: `  rolltop issue pulse               A value that changes with every change of an issue, in any project: a program that shows issues
+  help: `  codesk issue pulse                A value that changes with every change of an issue, in any project: a program that shows issues
                                     looks at it again and again, and reads them only when it is another one. With --json
-                                    also "w", which changes with the conversations that work on issues (rolltop issue work)`,
+                                    also "w", which changes with the conversations that work on issues (codesk issue work)`,
   words: [0, Infinity],
   run: async ({ words }) => {
     if (words.length) throw usage("pulse");

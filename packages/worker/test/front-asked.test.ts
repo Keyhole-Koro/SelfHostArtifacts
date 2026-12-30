@@ -1,6 +1,6 @@
 /** What waits for the owner on the front of a project: where it stands, and what it says. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import {
   begin,
   below,

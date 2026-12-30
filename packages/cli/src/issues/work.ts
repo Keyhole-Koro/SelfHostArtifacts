@@ -7,7 +7,7 @@ import {
   notADeck,
   WORK_ENDED,
   WORK_STATES,
-} from "@rolltop/shared";
+} from "@codesk/shared";
 import { session, signedJson, within } from "../client.ts";
 import { badArgs } from "../error.ts";
 import { plural } from "../format.ts";
@@ -20,7 +20,7 @@ import { given, orNone, usage } from "./line.ts";
  * What a program that shows the conversations with agents on this computer (Agent Deck) tells the site of them: which
  * work on which issue, and how each stands. The program runs these commands as a person would, on every change of a
  * conversation, so they ask the site once and do not wait long for it. They are no tools of the MCP server: an agent in a
- * conversation takes an issue up with `rolltop issue start`, and that it works on it is told by the program around it.
+ * conversation takes an issue up with `codesk issue start`, and that it works on it is told by the program around it.
  */
 
 /** A program that waits for the command waits no longer than this for the site. */
@@ -76,15 +76,15 @@ const OF_ONE = {
 
 export const work = command({
   name: "issue work",
-  help: `  rolltop issue work <key> --session <id> --state ${STATES}
+  help: `  codesk issue work <key> --session <id> --state ${STATES}
                       [--name <text>] [--agent <a>|none] [--branch <b>|none] [--deck <url>|none] [--project <name>]
                       [--at <ms>]   For a program that shows conversations with agents, such as Agent Deck: a conversation
                                     of this computer works on the issue, and how it stands. It changes nothing of the
-                                    issue. To take an issue up: rolltop issue start <key>
-  rolltop issue work --all --file <path>|-
+                                    issue. To take an issue up: codesk issue start <key>
+  codesk issue work --all --file <path>|-
                                     All such conversations of this computer at once, as JSON: { "deck": "https://…",
                                     "sessions": [{ "key", "session", "state", … }] }. Those that it leaves out have ended
-  rolltop issue work                The conversations that work on issues, of all computers`,
+  codesk issue work                 The conversations that work on issues, of all computers`,
   words: [0, Infinity],
   options: { ...OF_ONE, all: flag, file: value },
   optionsTold: true,
@@ -100,7 +100,7 @@ export const work = command({
       try {
         sessions = JSON.parse(text);
       } catch (e) {
-        throw badArgs(`--file takes JSON, as \`rolltop issue work --help\` shows it: ${(e as Error).message}`);
+        throw badArgs(`--file takes JSON, as \`codesk issue work --help\` shows it: ${(e as Error).message}`);
       }
       return signedJson<IssueWorkAllResponse>(session(), "POST", "/api/v1/issues/work", sessions, limit);
     }
@@ -108,7 +108,7 @@ export const work = command({
       return signedJson<IssueWorkList>(session(), "GET", "/api/v1/issues/work", undefined, limit);
     if (named === undefined || more.length || o.session === undefined || o.state === undefined)
       throw usage(
-        `${ONE} — it tells the site of a conversation, as a program such as Agent Deck does. To take an issue up: rolltop issue start ${named ?? "<key>"}`,
+        `${ONE} — it tells the site of a conversation, as a program such as Agent Deck does. To take an issue up: codesk issue start ${named ?? "<key>"}`,
       );
     const report = given({
       session: o.session,
@@ -128,7 +128,7 @@ export const work = command({
 
 export const deck = command({
   name: "issue deck",
-  help: `  rolltop issue deck <url>|none     For Agent Deck: where other devices open the Deck of this computer, so that work on an
+  help: `  codesk issue deck <url>|none      For Agent Deck: where other devices open the Deck of this computer, so that work on an
                                     issue can be started there from the issue`,
   words: [0, Infinity],
   run: async ({ words }) => {

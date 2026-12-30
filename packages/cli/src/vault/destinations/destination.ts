@@ -1,4 +1,4 @@
-import type { VaultTargetKind, VaultTargetSpec } from "@rolltop/shared";
+import type { VaultTargetKind, VaultTargetSpec } from "@codesk/shared";
 import type { Ran } from "../../program.ts";
 
 export interface Delivered {

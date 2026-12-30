@@ -1,5 +1,5 @@
 /** The settings: their parts, who has them, what is brought back from the trash, and the log. */
-import { beforeAll, describe, expect, it } from "@rolltop/testing";
+import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { run, sql } from "../src/core/sql.ts";
 import { browserPost, ORIGIN, publish, signedFetch } from "./support/helpers.ts";
 import {

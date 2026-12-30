@@ -1,5 +1,5 @@
 /** Issues as lists show them, with a little of what hangs on each. */
-import type { IssueQuestion, IssueSummary } from "@rolltop/shared";
+import type { IssueQuestion, IssueSummary } from "@codesk/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { allOf, among, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";

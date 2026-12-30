@@ -1,6 +1,6 @@
 /** Going from one screen of a project to the next: links, the way back, and what is asked for last. */
-import type { FrontStep } from "@rolltop/shared";
-import { beforeAll, describe, it } from "@rolltop/testing";
+import type { FrontStep } from "@codesk/shared";
+import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {

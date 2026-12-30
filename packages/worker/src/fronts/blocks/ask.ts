@@ -1,4 +1,4 @@
-import type { FrontBlock } from "@rolltop/shared";
+import type { FrontBlock } from "@codesk/shared";
 import { isOwner } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { type AskedRow, askedQuery, drawAsked } from "../../issues/asked.ts";
