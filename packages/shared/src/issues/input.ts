@@ -4,6 +4,7 @@ import { oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
+  choice,
   choosing,
   day,
   deck,
@@ -29,6 +30,7 @@ import {
   written,
 } from "./fields.ts";
 import { MAX_ISSUE_BODY } from "./limits.ts";
+import { isRunName, RUN_NAME_IS } from "./runs.ts";
 import { MAX_WORK } from "./work.ts";
 
 export const issueCreateSchema = z
@@ -246,3 +248,39 @@ export const pullSchema = z.object({
   into_default: z.boolean().optional(),
 });
 export type Pull = z.infer<typeof pullSchema>;
+
+/** Whose runs make issues, and what the owner is asked about each: they say yes to all of this, or no. */
+export const runRuleSchema = z.object({
+  project: projectSchema,
+  source: hookSourceSchema.refine((source) => source.includes("/"), "name one repository (my-org/app)"),
+  /** The file of the workflow, from the root of the repository; its name alone will do. */
+  workflow: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(
+      /^(?:\.github\/workflows\/)?[\w-][\w.-]*\.ya?ml$/,
+      "name the file of a workflow (.github/workflows/alerts.yml)",
+    )
+    .transform((file) => (file.includes("/") ? file : `.github/workflows/${file}`)),
+  run_name: oneLine.pipe(z.string().max(200).refine(isRunName, RUN_NAME_IS)),
+  labels: labels.optional(),
+  question: choice,
+  choices: choosing.choices,
+});
+export type RunRule = z.infer<typeof runRuleSchema>;
+
+/** A run as GitHub tells of it, down to what an issue says of it. Nothing that a log, a commit or an agent says is in it. */
+export const runSchema = z.object({
+  path: z.string().max(500),
+  run_number: z.number().int().positive(),
+  display_title: oneLine.pipe(z.string().max(2000)),
+  created_at: z.iso.datetime(),
+  html_url: z
+    .string()
+    .max(500)
+    .regex(/^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/, "that is not a run's address"),
+  /** How it ended; null while it goes on. */
+  conclusion: z.string().max(40).nullable(),
+});
+export type Run = z.infer<typeof runSchema>;

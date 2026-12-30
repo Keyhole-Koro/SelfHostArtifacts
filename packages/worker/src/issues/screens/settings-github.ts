@@ -14,6 +14,7 @@ import { form, time, title, withCommand } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { approveHook, type HookRow, listHooks, makeHook, removeHook } from "../hooks.ts";
+import { approveRuns, listRunRules, type RunRuleRow, removeRuns } from "../run-rules.ts";
 import { needTracker, trackerCalled } from "../trackers.ts";
 import { hookSecret, hookUrl } from "../webhook.ts";
 import { ISSUE_SETTINGS_WORDS } from "./settings-words.ts";
@@ -21,14 +22,22 @@ import { ISSUE_SETTINGS_WORDS } from "./settings-words.ts";
 /** A part of a project's settings: the repositories on GitHub that move its issues. */
 export const githubSettings = new Hono<AppEnv>();
 
-/** Those of this project, and those that move the issues of every project. None before there are issues. */
+/**
+ * Those of this project, and those that move the issues of every project; and the workflows whose runs make issues here.
+ * None before there are issues.
+ */
 export async function githubSection(work: Work, screen: Screen, project: string): Promise<Html | null> {
-  const [tracker, hooks] = await Promise.all([trackerCalled(work, project), listHooks(work.db)]);
+  const [tracker, hooks, rules] = await Promise.all([
+    trackerCalled(work, project),
+    listHooks(work.db),
+    listRunRules(work.db),
+  ]);
   if (!tracker) return null;
   const t = ISSUE_SETTINGS_WORDS[screen.lang];
   const lines = hooks
     .filter((hook) => hook.project === null || hook.project === project)
     .map((hook) => (hook.approved_at ? connected(work, screen, project, hook) : askedFor(screen, project, hook)));
+  const runs = rules.filter((rule) => rule.project === project).map((rule) => runsLine(screen, project, rule));
   const connect = html`${field({
     name: "source",
     label: t.source,
@@ -44,7 +53,7 @@ export async function githubSection(work: Work, screen: Screen, project: string)
   })}<button class="btn">${t.connect}</button></div>`;
   return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("codesk issue connect", t.githubBy)}</p>${items(
     await Promise.all(lines),
-  )}${form(screen, `${settingsAddress(project)}/hooks`, {}, connect)}</section>`;
+  )}${form(screen, `${settingsAddress(project)}/hooks`, {}, connect)}</section>${runs.length > 0 && html`<section id="runs"><h3>${t.runs}</h3>${items(runs)}</section>`}`;
 }
 
 /** One that a computer asks for, until the owner says yes or no. */
@@ -60,6 +69,37 @@ function askedFor(screen: Screen, project: string, { id, source, device_name, cr
       `${to}/approve`,
       { id },
       html`<button class="btn go">${t.connect}</button>`,
+    )}</div>`,
+  });
+}
+
+/** A workflow whose runs make issues, or are to: the owner sees all of what they say yes to. */
+function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
+  const t = ISSUE_SETTINGS_WORDS[screen.lang];
+  const to = `${settingsAddress(project)}/runs`;
+  const { id, source, workflow, run_name, question, device_name, approved_at, created_at } = rule;
+  const [labels, choices]: string[][] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
+  const does = html`<p>${title(t.runsMake)}</p><p><code>${run_name}</code></p>${
+    labels!.length > 0 && html`<p>${title(t.labelled(labels!))}</p>`
+  }<p>${title(t.runsAsk(question, choices!))}</p>`;
+  const called = html`<code>${workflow}</code>`;
+  if (approved_at)
+    return item({
+      sign: icon("issues", 18),
+      title: called,
+      under: [source, html`${t.runsSince} ${time(approved_at, screen.clock)}`],
+      acts: sure(screen, { does: t.runsStop, to: workflow, says: t.runsEnd, action: `${to}/end`, values: { id } }),
+      more: html`${does}<p>${title(t.runsNeed)}</p>`,
+    });
+  return item({
+    sign: icon("issues", 18),
+    title: called,
+    under: [source, t.runsAsked, time(created_at, screen.clock)],
+    more: html`<p>${title(t.runsAskedBy(device_name ?? t.computer))}</p>${does}<div class="inline">${form(screen, `${to}/refuse`, { id }, html`<button class="btn">${t.refuse}</button>`)}${form(
+      screen,
+      `${to}/approve`,
+      { id },
+      html`<button class="btn go">${t.allow}</button>`,
     )}</div>`,
   });
 }
@@ -116,4 +156,19 @@ githubSettings.post("/:name/hooks/refuse", onlyOwner, fromForm, async (c) => {
 githubSettings.post("/:name/hooks/end", onlyOwner, fromForm, async (c) => {
   await removeHook(c.var.work, await idIn(c));
   return backTo(c, settingsAddress(await projectIn(c)), "ended");
+});
+
+githubSettings.post("/:name/runs/approve", onlyOwner, fromForm, async (c) => {
+  const workflow = await approveRuns(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "runs", workflow);
+});
+
+githubSettings.post("/:name/runs/refuse", onlyOwner, fromForm, async (c) => {
+  await removeRuns(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "refused");
+});
+
+githubSettings.post("/:name/runs/end", onlyOwner, fromForm, async (c) => {
+  await removeRuns(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "noRuns");
 });

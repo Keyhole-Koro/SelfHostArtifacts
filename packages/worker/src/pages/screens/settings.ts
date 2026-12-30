@@ -13,12 +13,13 @@ import { bar, saysDone, title } from "../../ui/parts.ts";
 import { inTheirWords } from "../../ui/refused.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { designPages } from "../design.ts";
+import { kindsPages } from "../diagram-kinds.ts";
 import script from "../index-pages.browser.ts?script";
 import { listPages, listProjects } from "../lists.ts";
 import { indexPending, pendingPages, semanticOn } from "../semantic.ts";
 import { PAGE_SETTINGS_REFUSED, PAGE_SETTINGS_WORDS } from "../settings-words.ts";
 import { revokeConnect } from "../store.ts";
-import { designPagesOf, writeDesign } from "./design.ts";
+import { designPagesOf, kindsOf, writeDesign } from "./design.ts";
 
 /** The parts of the owner's settings that are about pages, at /settings. */
 export const pageSettings = new Hono<AppEnv>();
@@ -28,12 +29,13 @@ pageSettings.onError(inTheirWords(PAGE_SETTINGS_REFUSED));
 
 pageSettings.get("/design", onlyOwner, (c) =>
   settings(c, "design", async (screen) => {
-    const [pages, projects] = await Promise.all([designPages(c.env.DB), listProjects(c.var.work)]);
+    const { DB } = c.env;
+    const [pages, projects, kinds] = await Promise.all([designPages(DB), listProjects(c.var.work), kindsPages(DB)]);
     const names = projects.flatMap(({ project }) => project ?? []).sort((a, b) => a.localeCompare(b));
     const without = [null, ...names].filter((name) => !pages.some(({ project }) => project === name));
     return {
       lead: title(PAGE_SETTINGS_WORDS[screen.lang].design.about),
-      body: html`<section>${designPagesOf(screen, pages)}${writeDesign(screen, without)}</section>`,
+      body: html`<section>${designPagesOf(screen, pages)}${writeDesign(screen, without)}</section>${kindsOf(screen, kinds)}`,
     };
   }),
 );

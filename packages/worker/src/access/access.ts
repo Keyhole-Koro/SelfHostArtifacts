@@ -1,5 +1,5 @@
-import { DESIGN_LABEL } from "@codesk/shared";
-import { type Sql, sql } from "../core/sql.ts";
+import { OWNERS_LABELS, type OwnersLabel } from "@codesk/shared";
+import { joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 
 /**
@@ -61,8 +61,16 @@ export function changeableBy(who: Actor, a: Sql = sql`a`): Sql {
   const lockedForThem = sql`r.restriction in ('view', 'edit')
     and not exists (select 1 from page_access p where p.artifact_id = r.id and p.user_id = ${who.id} and p.can = 'edit')`;
   return sql`(${projectChangeableBy(who, sql`${a}.project`)} and ${a}.id not in (${withThoseBelow(lockedForThem)})
-    and not exists (select 1 from labels l where l.artifact_id = ${a}.id and l.label = ${DESIGN_LABEL}))`;
+    and not exists (${ownersLabelOf(sql`${a}.id`)}))`;
 }
+
+const OWNERS = joined(
+  OWNERS_LABELS.map((label) => sql`${label}`),
+  ", ",
+);
+/** The label by which the page with this id, or with the one in a column, is the owner's alone (pages/owners.ts). */
+export const ownersLabelOf = (page: Sql | string): Sql<{ label: OwnersLabel }> =>
+  sql`select l.label from labels l where l.artifact_id = ${page} and l.label in (${OWNERS})`;
 
 /** The pages `r` for which `restricted` holds, and all under them. The "+" keeps SQLite to the index on parent. */
 const withThoseBelow = (restricted: Sql): Sql => sql`with recursive shut(id) as (

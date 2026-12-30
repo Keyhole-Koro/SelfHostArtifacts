@@ -21,6 +21,14 @@ The latest version gets fixes. A site is updated with `pnpm run deploy`, the com
 - **Pages** are served with a sandbox policy that gives them no origin, wherever they are opened: they cannot read the
   session, store anything, or call the site as you. A page's address holds a signed token that ends after ten minutes
   unless the frame around it, whose reader is checked each time, prolongs it.
+- **Diagrams** in issues and comments are drawn in frames with the same policy, some of them by libraries from jsDelivr. What
+  comes out of them is a picture: nothing in it runs, loads anything or leads anywhere. Pictures of the issue that stand in
+  one are put into it afterwards, in the reader's own window: those frames only hear how large they are.
+- **Kinds of diagram** that the owner has added are scripts, which run for everybody who sees such a diagram: in the same
+  sandbox, each time in a thread of its own that gets the text of the diagram and nothing else, and is stopped after ten
+  seconds. Like the script of a page, one can load libraries from the hosts that are allowed, and could tell these what it
+  was given. Only the owner and their agents add or change one. Whoever is signed in can get its script, whatever project
+  its page is in; behind a public link, only that of a kind in which the page is written.
 - **People** sign in with passkeys. The session's cookie is `HttpOnly`, `Secure` and `SameSite=Strict`; what changes
   something also has to come from the site and carry a token.
 - **Computers** sign each request with an Ed25519 key. A request is taken once, and only for five minutes.

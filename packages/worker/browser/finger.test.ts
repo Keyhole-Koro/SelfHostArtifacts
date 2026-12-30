@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { BROWSER, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { BROWSER, drawn, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { textOf } from "./page.ts";
 import { dock, finger, left, project, UPRIGHT } from "./project.ts";
@@ -119,9 +119,6 @@ describe("the board of a project on a phone", () => {
           ]),
         );
     const first = async () => (await columns()).find(([, left]) => Number(left) >= 0)?.[0];
-    /** The window has told the screen of its size: Safari's engine does so with the next picture. */
-    const drawn = () =>
-      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect((await columns()).length).toBeGreaterThan(3);
     const third = (await columns())[2]![0];
     // A finger comes down on the board and moves it to the third column.
@@ -129,22 +126,23 @@ describe("the board of a project on a phone", () => {
     await touch();
     await board.evaluate((one) => one.scrollTo({ left: 2 * one.clientWidth * 0.86, behavior: "instant" }));
     await expect.poll(first).toBe(third);
-    await drawn();
+    await drawn(page);
     const upright = await columns();
     for (let turn = 0; turn < 2; turn++) {
       await page.setViewportSize({ width: 844, height: 390 });
       await expect.poll(() => board.evaluate((one) => one.clientWidth)).toBeGreaterThan(700);
-      await drawn();
+      await drawn(page);
       await page.setViewportSize(PHONE.viewport);
       await expect.poll(columns).toEqual(upright);
     }
     // Where one has gone on its side is where one is, upright again.
     await page.setViewportSize({ width: 844, height: 390 });
     await expect.poll(() => board.evaluate((one) => one.clientWidth)).toBeGreaterThan(700);
-    await drawn();
+    await drawn(page);
     await touch();
     await board.evaluate((one) => one.scrollTo({ left: 0, behavior: "instant" }));
     await expect.poll(() => board.evaluate((one) => one.scrollLeft)).toBe(0);
+    await drawn(page);
     await page.setViewportSize(PHONE.viewport);
     await expect.poll(first).toBe((await columns())[0]![0]);
     await expect.poll(async () => (await columns())[0]![1]).toBe(upright[2]![1]);

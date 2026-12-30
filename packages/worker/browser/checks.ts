@@ -1,8 +1,10 @@
 /** What holds on every screen of the site, whatever it looks like: it fits, and one can read it and hit what is on it. */
 import type { Page } from "playwright";
+import { drawn } from "./browser.ts";
 
 /** Waits until what comes up with a movement is where it belongs. */
 export async function settled(page: Page): Promise<void> {
+  await drawn(page); // An open menu gets its place before a picture (layMenu in pages/script/card.browser.ts).
   await Promise.all(page.frames().map((frame) => frame.evaluate(still)));
 }
 async function still(): Promise<void> {

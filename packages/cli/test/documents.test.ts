@@ -10,9 +10,12 @@ const documentsIn = (folder: string) =>
     .map((name) => join(folder, name));
 const DOCUMENTS = ["", "docs", "packages/cli"].flatMap(documentsIn);
 
+/** What stands in a block of code, which ends at a fence as long as its first one. */
+const FENCED = /^(`{3,})[\s\S]*?^\1$/gm;
+
 /** The names that GitHub gives the headings of a document. */
 const anchors = (text: string) =>
-  [...text.replace(/^```[\s\S]*?^```/gm, "").matchAll(/^#+ (.+)$/gm)].map(([, heading]) =>
+  [...text.replace(FENCED, "").matchAll(/^#+ (.+)$/gm)].map(([, heading]) =>
     heading!
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s_-]/gu, "")
@@ -22,7 +25,9 @@ const anchors = (text: string) =>
 describe("the documents", () => {
   it("lead somewhere with every link", () => {
     const broken = DOCUMENTS.flatMap((document) => {
-      const prose = read(document).replace(/^```[\s\S]*?^```|`[^`\n]*`/gm, "");
+      const prose = read(document)
+        .replace(FENCED, "")
+        .replace(/`[^`\n]*`/g, "");
       return [...prose.matchAll(/\]\((?!https?:)([^)#\s]*)#?([^)\s]*)\)/g)]
         .filter(([, path, anchor]) => {
           const file = path ? join(dirname(document), path) : document;

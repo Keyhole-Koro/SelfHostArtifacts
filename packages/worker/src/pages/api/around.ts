@@ -6,6 +6,7 @@ import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
+import { kindsPages } from "../diagram-kinds.ts";
 import { pageUrl } from "../links.ts";
 import { listProjects } from "../lists.ts";
 import { MARK_END, MARK_START, search } from "../search.ts";
@@ -51,11 +52,13 @@ aroundApi.get("/activity", async (c) => {
   });
 });
 
-/** The owner's own design instructions: for every page, and for the pages of ?project=. */
+/** The owner's own design instructions: for every page, and for the pages of ?project=. And their kinds of diagram. */
 aroundApi.get("/design", async (c) => {
-  const found = await designPages(c.env.DB, {
-    project: (await projectNamed(c.env.DB, c.req.query("project")?.trim())) || null,
-  });
+  const { DB } = c.env;
+  const project = (await projectNamed(DB, c.req.query("project")?.trim())) || null;
+  const [found, kinds] = await Promise.all([designPages(DB, { project }), kindsPages(DB)]);
+  const leftOut = <Why>(those: readonly { id: string; unused?: Why }[]) =>
+    those.flatMap(({ id, unused }) => (unused ? [{ url: pageUrl(c, id), why: unused }] : []));
   const pages = await Promise.all(
     found
       .filter((p) => !p.unused)
@@ -75,7 +78,13 @@ aroundApi.get("/design", async (c) => {
   );
   return c.json<DesignResponse>({
     pages,
-    left_out: found.flatMap((p) => (p.unused ? [{ url: pageUrl(c, p.id), why: p.unused }] : [])),
+    left_out: leftOut(found),
+    diagrams: {
+      kinds: kinds.flatMap(({ id, title, description, names }) =>
+        names.map((name) => ({ name, url: pageUrl(c, id), title, description })),
+      ),
+      left_out: leftOut(kinds),
+    },
   });
 });
 

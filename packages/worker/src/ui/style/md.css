@@ -99,6 +99,45 @@
   font-size: inherit;
 }
 
+/* ---- Diagrams (ui/diagrams.browser.ts): a picture in the place of its code ---- */
+/* The code is seen if the picture is long in coming. */
+@media (scripting: enabled) {
+  .md
+    pre:is([data-lang="mermaid" i], [data-lang="vega-lite" i], [data-lang="svg" i], [data-lang="sketch" i]):not(
+      [data-diagram]
+    )
+    > code {
+    animation: late 0.2s 1s backwards;
+  }
+}
+.md pre[data-diagram="drawn"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* As wide as there is room, and never so small that one cannot read it: then it moves in its box. */
+.md pre[data-diagram] img {
+  display: block;
+  min-width: var(--least);
+  border-radius: 0;
+}
+@media print {
+  .md pre[data-diagram] img {
+    min-width: 0;
+  }
+}
+/* Why there is none. It stays in sight when the code moves, and is no part of the text. */
+.md pre[data-says]::after {
+  content: attr(data-says);
+  position: sticky;
+  left: 0;
+  display: block;
+  margin-top: 10px;
+  font: 400 var(--t2) / 1.6 var(--font);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
 /* ---- Tables, and what folds ---- */
 .md .table {
   overflow-x: auto;

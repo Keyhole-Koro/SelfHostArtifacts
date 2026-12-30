@@ -5,6 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
 import { mintContentToken, renewContentLease, signedContentClaims } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
+import { kindScripts } from "../diagram-kinds.ts";
 import { pageToSee, versionToSee } from "../pages.ts";
 
 export const frameAnswers = new Hono<AppEnv>();
@@ -43,6 +44,11 @@ frameAnswers.get("/a/:id/file", signedIn, async (c) => {
   const token = await tokenFor(c, page.id, version.version);
   return c.redirect(`/c/${token}/${path.split("/").map(encodeURIComponent).join("/")}`, 302);
 });
+
+/** The scripts of the kinds of diagram that the texts of a screen name (ui/frame/diagrams.browser.ts). */
+frameAnswers.get("/diagrams", stillSignedIn, forScript, async (c) =>
+  c.json(await kindScripts(c.var.work, (c.req.query("kinds") ?? "").split(","))),
+);
 
 const leaseSchema = z.object({ token: z.string() });
 

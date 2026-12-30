@@ -3,12 +3,18 @@
  * in a list that is scrolled, what somebody typed, the focus, and a frame with its page.
  */
 export function morph(from: Element, to: Element): void {
-  if (from.isEqualNode(to)) return;
+  if (from.isEqualNode(to) || isSameDiagram(from, to)) return;
   attributes(from, to);
   if (from.hasAttribute("data-own")) return; // What is in it, a script has put there: the frame with a page.
   if (from instanceof HTMLTextAreaElement) text(from, to as HTMLTextAreaElement);
   else if (!isSameTitle(from, to)) children(from, to);
 }
+
+/** Ours is drawn (ui/diagrams.browser.ts), and the server writes its code. */
+const isSameDiagram = (from: Element, to: Element) =>
+  from.hasAttribute("data-diagram") &&
+  from.getAttribute("data-lang") === to.getAttribute("data-lang") &&
+  from.textContent === to.textContent;
 
 /** Ours may have marks of ui/phrases.browser.ts in it, of which the server knows nothing. */
 const isSameTitle = (from: Element, to: Element) => from.classList.contains("w") && from.textContent === to.textContent;

@@ -12,12 +12,14 @@ import { utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, type Sql } from "../core/sql.ts";
 import type { Actor, Work } from "../core/work.ts";
-import { blobKey } from "../pages/blobs.ts";
+import { blobKey, readText } from "../pages/blobs.ts";
+import { kindScripts, writtenIn } from "../pages/diagram-kinds.ts";
 import { closedEntriesQuery, setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
 import { getPage, getVersion, type PageRecord, type VersionRow } from "../pages/store.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
 import { contentHeaders, readContentToken, signedContentClaims } from "./content.ts";
+import { diagramsHtml } from "./diagrams.ts";
 import docStyle from "./doc/doc.css?style";
 import { DOC_PATH, docHtml, docJs } from "./doc.ts";
 import { macroData } from "./macro-data.ts";
@@ -40,13 +42,19 @@ const NOT_KEPT = { "cache-control": "no-store" };
 
 export const content = new Hono<AppEnv>();
 
+// What draws the diagrams of our own screens belongs to no page. No token begins with "!".
+content.get("/!diagrams/frame.html", (c) =>
+  c.body(diagramsHtml(), { headers: contentHeaders(c.get("config").origin, HTML) }),
+);
+
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const work = c.get("work");
   const token = c.req.param("token");
   const named = await shownBy(work, token, langOf(c.req.header("accept-language")));
   const path = fileNamed(c.req.path.slice(`/c/${token}/`.length), named.version.entry);
   const shown = CAN_BE_A_PAGE.test(path) ? await withoutHiddenPages(work.db, named) : named;
-  const file = ourFile(work, shown, path) ?? pageFile(work, shown, path, token);
+  const kinds = (c.req.query("kinds") ?? "").split(",");
+  const file = ourFile(work, shown, path, kinds) ?? pageFile(work, shown, path, token);
   const hosts = shown.version.allow_connect.map((host) => `https://${host}`);
   const headers = contentHeaders(work.config.origin, file.type, [...hosts, ...(file.connect ?? [])]);
   for (const [name, value] of Object.entries(file.headers ?? {})) headers.set(name, value);
@@ -144,8 +152,11 @@ interface Served {
   connect?: string[];
 }
 
-/** Our own files, which are beside those of every page. No name of a page's file can begin with "!". */
-function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
+/**
+ * Our own files, which are beside those of every page. No name of a page's file can begin with "!". `kinds` are those of
+ * diagrams for which the address asks.
+ */
+function ourFile(work: Work, shown: Shown, path: string, kinds: string[]): Served | undefined {
   const { isPublic, lang } = shown;
   const { entry } = shown.version;
   const isMarkdown = entry.endsWith(".md");
@@ -164,6 +175,10 @@ function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
     case "!artifact/macros.json":
       return isMarkdown
         ? { type: JSON_TEXT, body: async () => JSON.stringify(await macros(work, shown)), headers: NOT_KEPT }
+        : undefined;
+    case "!artifact/diagrams.json":
+      return isMarkdown
+        ? { type: JSON_TEXT, body: async () => JSON.stringify(await drawing(work, shown, kinds)), headers: NOT_KEPT }
         : undefined;
     case "!artifact/pdf.html":
       return { type: HTML, body: () => pdfHtml(lang), connect: [PDFJS_FOLDER] };
@@ -188,6 +203,13 @@ async function macros(work: Work, shown: Shown): Promise<MacroData> {
   const actor = await readerOf(work.db, shown);
   const file = version.files[version.entry];
   return actor.type === "user" && file ? macroData({ ...work, actor }, page, file) : {};
+}
+
+/** What draws the kinds of diagram that a page names. A public link gives only those that its own text has. */
+async function drawing(work: Work, { version, isPublic }: Shown, kinds: string[]): Promise<Record<string, string>> {
+  if (!isPublic) return kindScripts(work, kinds);
+  const text = (await readText(work.blobs, version.files[version.entry]!)) ?? "";
+  return kindScripts(work, writtenIn(text, kinds));
 }
 
 /**

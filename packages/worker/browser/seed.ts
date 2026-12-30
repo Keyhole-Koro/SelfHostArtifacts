@@ -1,5 +1,6 @@
 /** Who and what is on the site before a test begins. */
-import { base64url } from "../src/core/encoding.ts";
+import { crc32, deflateSync } from "node:zlib";
+import { base64url, utf8 } from "../src/core/encoding.ts";
 import {
   browserGet,
   browserPost,
@@ -11,6 +12,7 @@ import {
   signedFetch,
   signedJson,
   type TestDevice,
+  uploadBlob,
 } from "../test/support/helpers.ts";
 import { ORIGIN, SELF } from "../test/support/runtime.ts";
 
@@ -40,6 +42,8 @@ export async function asksToPublish(name: string): Promise<string> {
   return new URL(((await response.json()) as { approve_url: string }).approve_url).pathname;
 }
 
+type Files = Record<string, string | Uint8Array<ArrayBuffer>>;
+
 /**
  * An agent publishes a page, or a new version of the page at `over`. Text that begins with "<" is HTML, any other is
  * Markdown. `files` are what the page has beside its text. Returns the page's address.
@@ -47,7 +51,7 @@ export async function asksToPublish(name: string): Promise<string> {
 export async function published(
   title: string,
   text: string,
-  { over, files = {}, ...more }: { over?: string; files?: Record<string, string>; [detail: string]: unknown } = {},
+  { over, files = {}, ...more }: { over?: string; files?: Files; [detail: string]: unknown } = {},
 ): Promise<string> {
   const entry = text.startsWith("<") ? "index.html" : "index.md";
   const all = { title, entry, text, ...more, ...(over && { id: over.slice("/a/".length) }) };
@@ -75,6 +79,38 @@ export async function issue(title: string, more: object = {}): Promise<string> {
   const body = (await response.json()) as { issue: { key: string } };
   if (response.status !== 201) throw new Error(JSON.stringify(body));
   return body.issue.key;
+}
+
+/** A picture (PNG) that is all of one colour: red, green and blue, up to 255 of each. */
+export function picture(width: number, height: number, colour: [number, number, number]): Uint8Array<ArrayBuffer> {
+  const number = (value: number) => {
+    const bytes = Buffer.alloc(4);
+    bytes.writeUInt32BE(value);
+    return bytes;
+  };
+  const part = (name: string, bytes: Uint8Array) => {
+    const all = Buffer.concat([utf8(name), bytes]);
+    return [number(bytes.length), all, number(crc32(all))];
+  };
+  const row = Uint8Array.from([0, ...Array.from({ length: width }, () => colour).flat()]);
+  const rows = Buffer.concat(Array.from({ length: height }, () => row));
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from("89504e470d0a1a0a", "hex"),
+      ...part("IHDR", Buffer.concat([number(width), number(height), Uint8Array.of(8, 2, 0, 0, 0)])),
+      ...part("IDAT", deflateSync(rows)),
+      ...part("IEND", new Uint8Array()),
+    ]),
+  );
+}
+
+/** An agent gives the issues of Harbor a picture. Returns the address that shows it in their texts. */
+export async function kept(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const file = { project: "Harbor", sha256: await uploadBlob(await agent(), bytes), name: "shot.png" };
+  const response = await signedJson(await agent(), "POST", "/api/v1/issues/files", file);
+  const { path } = (await response.json()) as { path?: string };
+  if (!path) throw new Error(`The picture was not taken: ${response.status}`);
+  return path;
 }
 
 /** An agent changes an issue, for example its text: { body: "Sail on Friday." }. */

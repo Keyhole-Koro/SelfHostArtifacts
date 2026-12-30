@@ -8,6 +8,7 @@ import { batch } from "./core/sql.ts";
 import { expireFronts } from "./fronts/store.ts";
 import { purgePictures } from "./issues/files.ts";
 import { expireHooks } from "./issues/hooks.ts";
+import { expireRuns } from "./issues/run-rules.ts";
 import { purgeIssues } from "./issues/trash.ts";
 import { expireWork } from "./issues/work.ts";
 import { expireActivity, purgeActivity } from "./pages/activity.ts";
@@ -34,6 +35,7 @@ const EXPIRE = [
   expireVisits,
   expireLeases,
   expireHooks,
+  expireRuns,
   expireWork,
 ];
 

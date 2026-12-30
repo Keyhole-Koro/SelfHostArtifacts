@@ -35,7 +35,13 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
 }
 
 /** What writes a new issue down, in a project that keeps issues, or does with the first of them. */
-async function planIssue(work: Work, id: string, project: string, input: IssueCreate): Promise<Sql[]> {
+export async function planIssue(
+  work: Work,
+  id: string,
+  project: string,
+  input: IssueCreate,
+  by = authorOf(work),
+): Promise<Sql[]> {
   const { db } = work;
   const { origins } = work.config;
   const { state = "todo", body = "", blocks = [], blocked_by = [], related = [], decision } = input;
@@ -51,8 +57,8 @@ async function planIssue(work: Work, id: string, project: string, input: IssueCr
   const milestone = input.milestone && (await needMilestone(db, project, input.milestone));
   const labels = await spelled(db, project, input.labels ?? []);
 
-  const stamp: Stamp = { issueId: id, by: authorOf(work), at: new Date().toISOString() };
-  const { by, at } = stamp;
+  const at = new Date().toISOString();
+  const stamp: Stamp = { issueId: id, by, at };
   // One that is written down as already begun, or done, was put there by hand: older news of a pull request does not move it.
   const placed = state === "todo" || state === "backlog" ? undefined : { state };
   return [
