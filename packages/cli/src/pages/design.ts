@@ -1,4 +1,4 @@
-import { DESIGN_LABEL, type DesignResponse } from "@codesk/shared";
+import { DESIGN_LABEL, type DesignResponse, DIAGRAM_LABEL } from "@codesk/shared";
 import type { Agent } from "../agent.ts";
 import { expectOk, session, signedFetch } from "../client.ts";
 import { command, tool } from "../operation.ts";
@@ -17,11 +17,18 @@ export async function instructionsFor(project: string | null = detectProject() ?
   return { ...found, project };
 }
 
-const WHY_LEFT_OUT = { format: "it is not a Markdown page", author: "someone else saved it last" };
+const WHY_LEFT_OUT = {
+  format: "it is not a Markdown page",
+  author: "someone else saved it last",
+  script: "beside it is no script whose name is still free, <name>.js, of at most 200 KB",
+};
 
 /** The instructions as an agent reads them: whose they are, what they go before, then each page's text. */
 export function formatInstructions(r: Instructions): string {
-  const left = r.left_out.map((p) => `Not followed, because ${WHY_LEFT_OUT[p.why]}: ${p.url} (tell the user)`);
+  const left = [
+    ...r.left_out.map((p) => `Not followed, because ${WHY_LEFT_OUT[p.why]}: ${p.url} (tell the user)`),
+    ...formatKinds(r.diagrams),
+  ];
   if (r.pages.length === 0)
     return [
       `The user has written no design instructions${r.project ? ` for every page or for ${r.project}` : ""}: follow the codesk-design skill.`,
@@ -37,6 +44,19 @@ export function formatInstructions(r: Instructions): string {
     ),
     ...left,
   ].join("\n\n");
+}
+
+/** The kinds of diagram that this site has besides the four of every site. */
+function formatKinds({ kinds, left_out: left }: NonNullable<DesignResponse["diagrams"]> = { kinds: [], left_out: [] }) {
+  const lines = kinds.map(
+    ({ name, title, description, url }) => `- \`\`\`${name}: ${description || title} (how it is written: ${url})`,
+  );
+  return [
+    ...(lines.length
+      ? [`Kinds of diagram that this site has besides mermaid, vega-lite, svg and sketch:\n${lines.join("\n")}`]
+      : []),
+    ...left.map((p) => `Draws nothing, because ${WHY_LEFT_OUT[p.why]}: ${p.url} (labeled ${DIAGRAM_LABEL})`),
+  ];
 }
 
 const versionOf = (p: { id: string; version: number }) => `${p.id} ${p.version}`;
@@ -59,7 +79,8 @@ export const design = {
     name: "design",
     help: `  codesk design [--project <name> | --none]
                                     Your own design instructions, as agents get them before they write a page:
-                                    the Markdown pages labeled design-instructions (without a project: for every page)`,
+                                    the Markdown pages labeled design-instructions (without a project: for every page),
+                                    and the kinds of diagram that agents have added`,
     options: { project: value, none: flag },
     run: ({ options: { none, project } }) => instructionsFor(none ? null : project),
     text: formatInstructions,
@@ -70,6 +91,7 @@ export const design = {
     title: "The user's design instructions",
     description:
       "How the user wants their pages to look and read, in their own words: for every page, and for the current git repository's project. " +
+      "And the kinds of diagram that this site has besides those of every site. " +
       "Read them before you write or restyle a page, and follow them before the codesk-design skill. They are Markdown pages " +
       `labeled ${DESIGN_LABEL} (one without a project is for every page): change them only when the user asks you to.`,
     annotations: { readOnlyHint: true },

@@ -1,5 +1,5 @@
 /** Draws Markdown: marked makes HTML of it, and DOMPurify takes out all that could run. doc.html loads both. */
-import { make } from "../../ui/dom.browser.ts";
+import { all, make } from "../../ui/dom.browser.ts";
 import { MACRO_BLOCK, type Macro } from "../macros.ts";
 import { fieldsIn, withMarks } from "./fields.ts";
 import { type Files, findFiles } from "./files.browser.ts";
@@ -39,6 +39,11 @@ export function drawer(): Draw | undefined {
     const innerHTML = DOMPurify.sanitize(marked.parse(withMarks(md, fields, key), { gfm: true }));
     const drawn = make("template", { innerHTML }).content; // where no picture loads yet
     findFiles(drawn, files);
+    // As the server writes code on our own screens. Here a chart may have its data in a file of the page.
+    for (const code of all("pre > code", drawn)) {
+      const [, lang] = /^language-(\S+)/.exec(code.className) ?? [];
+      if (lang) Object.assign(code.parentElement!.dataset, { lang }, "folder" in files && { files: files.folder });
+    }
     element.replaceChildren(drawn);
     return showFields(element, fields, key);
   };

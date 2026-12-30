@@ -9,7 +9,7 @@ codesk issue new "Search is slow" --key HAR    # the key once per project: HAR-1
 
 Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a priority, labels, a milestone,
 boxes to tick, parts, and links to other issues, pages and pull requests. There is a list and a board; both can be narrowed
-by anything an issue has. Text is Markdown, and pictures can be pasted.
+by anything an issue has. Text is Markdown, with [diagrams](pages.md#diagrams), and pictures can be pasted.
 
 ![The issues of a project in a list: in review, in progress, not begun](images/issues.png)
 

@@ -62,6 +62,11 @@ export const pageIdAt = (path: string): string | undefined => /^\/a\/([0-9a-z]{1
 
 /** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
 export const DESIGN_LABEL = "design-instructions";
+/** Marks the Markdown pages that bring more kinds of diagram: each script beside them, <name>.js, draws one. */
+export const DIAGRAM_LABEL = "diagram-kind";
+/** What such a page says counts for everybody, so only the owner gives these labels and changes the pages. */
+export const OWNERS_LABELS = [DESIGN_LABEL, DIAGRAM_LABEL] as const;
+export type OwnersLabel = (typeof OWNERS_LABELS)[number];
 
 /** The file a build writes beside its pages to publish them as a set (`codesk publish <dir>`). */
 export const SET_FILE = "codesk-set.json";
