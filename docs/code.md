@@ -13,6 +13,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `access/` | Who may see and change what |
 | `projects/` | Projects and their members |
 | `fronts/` | What stands on the screen of a project, and how its owner and agents change that |
+| `alarms/` | What cannot wait: which issues are alarms, and how they stand on the owner's screens |
 | `home/` | The first screen: what waits for the owner, the projects, the latest pages |
 | `site/` | Lists of the whole site, and what every screen has around it that is about no project |
 | `settings/` | The settings: the list of them, the trash and the log. What belongs to one thing is in the folder of that |

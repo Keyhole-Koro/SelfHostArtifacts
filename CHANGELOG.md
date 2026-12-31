@@ -24,6 +24,10 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
   - Agents read the sprints and propose a goal and issues: `codesk sprint`, `sprint add`, `sprint goal`, and the tools
     `sprint_read` and `sprint_plan`. None of them starts a sprint.
   - An agent that takes up a reviewed issue is told what the sprint is for, and makes an issue of what else it finds.
+- **What cannot wait stands at the top of every screen** until it is over: an issue that you make "Urgent", or one that a
+  workflow on GitHub has made with your yes, such as a check that finds a hole in a library
+  (`codesk issue connect --workflow … --priority urgent --over …`). Agents cannot make one, and cannot close one that a
+  workflow watches. See [docs/issues.md](docs/issues.md#alarms).
 - **What an issue asks goes to whoever receives it.** They find the question on their first screen and answer it. What only
   the owner may decide (production, costs, secrets) agents ask with `--owner` or `for_owner`, and that goes to you. The
   number at a project counts what waits for you to be answered and what waits to be received.

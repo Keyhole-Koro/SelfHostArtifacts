@@ -52,8 +52,17 @@ export function frame(screen: Screen, { title, scripts, at, projects, body, dock
     title,
     scripts,
     csrf: screen.viewer.csrf,
-    body: html`<div class="app"${marks}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>`,
+    body: html`<div class="app"${marks}>${at !== "home" && alarmLine(screen)}${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>`,
   });
+}
+
+/** What cannot wait, in one line over every screen. Home has all of it in full (alarms/band.ts). */
+function alarmLine({ viewer: { alarms }, lang, url }: Screen): Piece {
+  const [one, ...others] = alarms;
+  if (!one || (!others.length && url.pathname === `/issues/${one.key}`)) return null;
+  const t = FRAME_WORDS[lang];
+  const more = others.length ? t.othersToo(others.length) : one.waits === 1 && t.yourTurn;
+  return html`<a class="alarm-line${one.waits ? " yours" : ""}" href="${others.length ? "/" : `/issues/${one.key}`}"><span class="kind">${t.alarms}</span><span class="t">${one.title}</span>${more && html`<span class="also">${more}</span>`}${icon("next", 16)}</a>`;
 }
 
 // --- The rail at the left, and what a phone has in its place ---

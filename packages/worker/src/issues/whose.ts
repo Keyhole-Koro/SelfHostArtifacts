@@ -27,6 +27,10 @@ const FOR_THEM = asks(sql`c.for_owner = 0`);
 /** That the issue `i`, which waits, does so for the owner. */
 const FOR_OWNER = sql`(i.receiver is null or ${asks(sql`c.for_owner = 1`)} or not ${FOR_THEM})`;
 
+/** The issue `i`, which is open, waits for the owner: for an answer, or to be received. */
+export const WAITS_FOR_OWNER = sql`((i.decision_at is not null and ${FOR_OWNER})
+  or (i.state = 'in_review' and i.accepted_at is null and i.receiver is null))`;
+
 /** The issue `i` of a query waits for an answer of whoever asks. Agents act for everybody. */
 export function waitsFor(actor: Actor): Sql {
   if (isOwnerInPerson(actor)) return sql`(i.decision_at is not null and ${FOR_OWNER})`;

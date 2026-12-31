@@ -1,4 +1,4 @@
-import { hookSourceSchema } from "@codesk/shared";
+import { hookSourceSchema, PRIORITY_NAMES } from "@codesk/shared";
 import { type Context, Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
@@ -12,7 +12,7 @@ import { type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { form, time, title, withCommand } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
-import { FRAME_WORDS } from "../../ui/words.ts";
+import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { approveHook, type HookRow, listHooks, makeHook, removeHook } from "../hooks.ts";
 import { approveRuns, listRunRules, type RunRuleRow, removeRuns } from "../run-rules.ts";
 import { needTracker, trackerCalled } from "../trackers.ts";
@@ -77,11 +77,18 @@ function askedFor(screen: Screen, project: string, { id, source, device_name, cr
 function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
   const t = ISSUE_SETTINGS_WORDS[screen.lang];
   const to = `${settingsAddress(project)}/runs`;
-  const { id, source, workflow, run_name, question, device_name, approved_at, created_at } = rule;
+  const { id, source, workflow, run_name, over_name, question, device_name, approved_at, created_at } = rule;
+  const urgent = PRIORITY_NAMES[rule.priority]!;
   const [labels, choices]: string[][] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
   const does = html`<p>${title(t.runsMake)}</p><p><code>${run_name}</code></p>${
     labels!.length > 0 && html`<p>${title(t.labelled(labels!))}</p>`
-  }<p>${title(t.runsAsk(question, choices!))}</p>`;
+  }${
+    urgent === "urgent"
+      ? html`<p><b>${title(t.runsAlarm)}</b></p>`
+      : urgent !== "none" && html`<p>${title(t.runsPriority(KIND_WORDS[screen.lang].priorities[urgent]))}</p>`
+  }<p>${title(t.runsAsk(question, choices!))}</p>${
+    over_name !== null && html`<p>${title(t.runsOver)}</p><p><code>${over_name}</code></p>`
+  }`;
   const called = html`<code>${workflow}</code>`;
   if (approved_at)
     return item({

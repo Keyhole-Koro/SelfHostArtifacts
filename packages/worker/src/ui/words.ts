@@ -30,6 +30,9 @@ export const FRAME_WORDS = inLanguages({
     copied: "Copied",
     onlyLooks: "This browser only looks: it was signed in by a link from a computer.",
     signInToWrite: "Sign in to write",
+    alarms: "Urgent",
+    yourTurn: "Your turn",
+    othersToo: (n: number) => `${n} more`,
   },
   ja: {
     home: "ホーム",
@@ -54,6 +57,9 @@ export const FRAME_WORDS = inLanguages({
     copied: "コピーしました",
     onlyLooks: "このブラウザは見るだけです。パソコンのリンクでログインしています。",
     signInToWrite: "ログインして書く",
+    alarms: "緊急",
+    yourTurn: "あなたの番",
+    othersToo: (n: number) => `ほか${n}件`,
   },
 });
 

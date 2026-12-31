@@ -1,6 +1,7 @@
 /**
  * Runs of a workflow on GitHub make issues, for the workflows that the owner has said yes to (run-rules.ts): one that looks
- * into an alert, say. That it began makes the issue, and that it ended asks the owner what is to be done.
+ * into an alert, say. That it began makes the issue, and that it ended asks the owner what is to be done. A check that has
+ * found something can say later, with a run of another name, that it finds that no more, which closes the issue.
  *
  * Agents read these issues and change code by them. So an issue says of a run only what GitHub itself has set, and its
  * title. That comes from the name of the run, hence only from one that nobody outside of the repository can start.
@@ -9,18 +10,21 @@
  * issue_runs keeps, by the id in the name of the run, that it is there and that the owner was asked.
  */
 import { isClosed, type Run, type RunName, runNamed, runSchema } from "@codesk/shared";
+import { URGENT } from "../alarms/alarms.ts";
+import { raise } from "../alarms/store.ts";
 import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";
-import { allOf, batchIf, first, type Sql, sql } from "../core/sql.ts";
+import { all, allOf, batchIf, first, type Sql, sql } from "../core/sql.ts";
 import { shortened } from "../core/text.ts";
 import type { Work } from "../core/work.ts";
 import { planIssue } from "./changes.ts";
 import { question, remark } from "./comments.ts";
-import { onGitHub } from "./history.ts";
+import { event, onGitHub } from "./history.ts";
 import type { HookRow } from "./hooks.ts";
 import { openQuestions } from "./questions.ts";
 import { ISSUE, ISSUES_BY_KEY, type IssueRow, keyOf, OPEN } from "./rows.ts";
 import { type RunRuleRow, rulesFor } from "./run-rules.ts";
+import { moveTo } from "./states.ts";
 import { asItIs, issueById } from "./store.ts";
 import { changing, untilWritten } from "./writing.ts";
 
@@ -41,7 +45,7 @@ export interface RunEvent {
  * it after a commit.
  */
 const STARTS = ["workflow_dispatch", "repository_dispatch", "schedule"];
-/** So many runs a day are taken in for a project. Whatever rings without end is not to bury its other issues. */
+/** So many runs a day are taken in for a project. Whatever rings without end is not to bury its other issues, nor an alarm. */
 const MOST_A_DAY = 30;
 const LONGEST_TITLE = 200;
 
@@ -52,15 +56,17 @@ interface Told {
   /** "stg-142" */
   number: string;
   title: string;
-  /** Its row in issue_runs. */
+  /** Its row in issue_runs, or that of the run that it says is over. */
   key: string;
+  isOver: boolean;
 }
 
 /** Without what is not seen, such as signs that turn the direction of writing or hide words. */
 const seen = (text: string): string => text.replace(/\p{C}/gu, "");
 
 function toldBy(rule: RunRuleRow, run: Run): Told | undefined {
-  const name: RunName | undefined = runNamed(rule.run_name, run.display_title);
+  const over = rule.over_name === null ? undefined : runNamed(rule.over_name, run.display_title);
+  const name: RunName | undefined = over ?? runNamed(rule.run_name, run.display_title);
   const title = name && shortened(seen(name.title), LONGEST_TITLE);
   if (!name || !title) return undefined;
   const { env, id } = name;
@@ -70,6 +76,7 @@ function toldBy(rule: RunRuleRow, run: Run): Told | undefined {
     number: env ? `${env}-${run.run_number}` : `#${run.run_number}`,
     title,
     key: JSON.stringify([rule.source.toLowerCase(), rule.workflow, env ?? null, id]),
+    isOver: over !== undefined,
   };
 }
 
@@ -86,29 +93,33 @@ const itsRow = ({ rule, key }: Told): Sql => sql`project = ${rule.project} and r
 function issueOf(work: Work, told: Told): Promise<string | undefined> {
   const { db, config } = work;
   const { rule, title } = told;
-  const { project } = rule;
+  const { project, priority } = rule;
+  const isAlarm = priority === URGENT;
   const isOpen = sql`i.project = ${project} and i.title = ${title} and i.deleted_at is null and i.state in ${OPEN}`;
   return untilWritten<string | undefined>(async () => {
     const [[known], [open], [today]] = await allOf(db, [
       sql<{ issue_id: string }>`select issue_id from issue_runs where ${itsRow(told)}`,
       sql<IssueRow>`select ${ISSUE} from ${ISSUES_BY_KEY} where ${isOpen} order by i.number desc limit 1`,
       sql<{ n: number }>`select count(*) as n from issue_runs where project = ${project}
-        and at > ${daysBefore(new Date(), 1)}`,
+        and at > ${daysBefore(new Date(), 1)} and ${isAlarm ? sql`issue_id in (select issue_id from alarms)` : sql`true`}`,
     ]);
     if (known) return { result: known.issue_id };
     if (today!.n >= MOST_A_DAY) return { result: undefined };
     const by = onGitHub(work);
     const [issueId, at] = [open?.id ?? randomId(), new Date().toISOString()];
+    // An issue that is there already becomes as urgent as what was found now.
+    const rises = open && isAlarm && open.priority !== URGENT;
     const writes = open
       ? [
-          sql`update issues set updated_at = ${at} where id = ${issueId}`,
+          sql`update issues set updated_at = ${at}, priority = ${rises ? URGENT : sql`priority`} where id = ${issueId}`,
+          ...(rises ? [event({ issueId, by, at }, "priority", { from: open.priority, to: URGENT })] : []),
           ...remark(config.origins, { issueId, by, at }, about(told)),
         ]
       : await planIssue(
           work,
           issueId,
           project,
-          { project, title, body: about(told), labels: JSON.parse(rule.labels) },
+          { project, title, body: about(told), priority, labels: JSON.parse(rule.labels) },
           by,
         );
     // Two runs can come in the same moment: one of them is then planned again, and finds what the other has made.
@@ -121,6 +132,7 @@ function issueOf(work: Work, told: Told): Promise<string | undefined> {
       }`,
       [
         ...writes,
+        ...(isAlarm ? [raise(issueId, at, { watched: rule.over_name !== null })] : []),
         sql`insert into issue_runs (project, run, issue_id, at) values (${project}, ${told.key}, ${issueId}, ${at})`,
       ],
     );
@@ -159,6 +171,34 @@ async function takeRun(work: Work, told: Told, hasEnded: boolean): Promise<strin
   return `${told.number}: ${keyOf(await asItIs(work.db, id))}`;
 }
 
+/** What a run had found is over. Its issue is done with that, once the same is so of all runs that were noted on it. */
+async function takeOver(work: Work, told: Told): Promise<string> {
+  const { db, config } = work;
+  const { number } = told;
+  const known = await first<{ issue_id: string }>(db, sql`select issue_id from issue_runs where ${itsRow(told)}`);
+  const issue = known && (await issueById(db, known.issue_id));
+  if (!issue) return `${number}: over, but there is no issue of it`;
+  const by = onGitHub(work);
+  await changing(
+    work,
+    issue,
+    async (change) => {
+      const { issue, issueId, statements, at } = change;
+      const going = await all<{ run: string }>(
+        db,
+        sql`select run from issue_runs where project = ${told.rule.project} and issue_id = ${issueId} and over_at is null`,
+      );
+      if (!going.some(({ run }) => run === told.key)) return;
+      statements.push(sql`update issue_runs set over_at = ${at} where ${itsRow(told)}`);
+      if (isClosed(issue.state)) return;
+      statements.push(...remark(config.origins, { issueId, by, at }, about(told)));
+      if (going.length === 1) moveTo(change, "done");
+    },
+    by,
+  );
+  return `${number}: ${keyOf(await asItIs(db, issue.id))} is over`;
+}
+
 /** Takes in what GitHub tells of a run, and says what came of it. */
 export async function onRun(
   work: Work,
@@ -176,9 +216,10 @@ export async function onRun(
   const rules = await rulesFor(work.db, hook, repository.full_name, run.path.replace(/@.*$/, ""));
   if (!rules.length) return "a run of a workflow that makes no issues: left out";
   if (!STARTS.includes(its.event ?? "")) return `a run started by ${(its.event ?? "nothing").slice(0, 40)}: left out`;
-  const all = rules.flatMap((rule) => toldBy(rule, run) ?? []);
-  if (!all.length) return `run ${run.run_number}, whose name has another form: left out`;
+  const those = rules.flatMap((rule) => toldBy(rule, run) ?? []);
+  if (!those.length) return `run ${run.run_number}, whose name has another form: left out`;
   const results: string[] = [];
-  for (const told of all) results.push(await takeRun(work, told, action === "completed"));
+  for (const told of those)
+    results.push(await (told.isOver ? takeOver(work, told) : takeRun(work, told, action === "completed")));
   return results.join("; ");
 }

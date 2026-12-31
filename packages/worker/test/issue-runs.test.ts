@@ -2,8 +2,9 @@ import type { IssueDetail, RunRuleSummary } from "@codesk/shared";
 import { beforeAll, describe, expect, it } from "@codesk/testing";
 import { hex, randomId, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
-import { all, first, run, sql } from "../src/core/sql.ts";
+import { all, batch, first, run, sql } from "../src/core/sql.ts";
 import { cleanup } from "../src/cron.ts";
+import { expireRuns } from "../src/issues/run-rules.ts";
 import { hookSecret } from "../src/issues/webhook.ts";
 import {
   browserGet,
@@ -311,6 +312,101 @@ describe("a run of the workflow", () => {
   });
 });
 
+describe("a run that finds something urgent", () => {
+  const URGENT = {
+    run_name: "urgent {id} | {title}",
+    over_name: "over {id} | {title}",
+    priority: "urgent",
+    question: "How do we go on?",
+  };
+  const alarms = (project: string) =>
+    all<{ key: string; watched: number }>(
+      env.DB,
+      sql`select t.key || '-' || i.number as key, a.watched from alarms a join issues i on i.id = a.issue_id
+        join issue_trackers t on t.project = i.project where i.project = ${project} order by i.number`,
+    );
+
+  it("makes an alarm, which ends with the run that says that it is over, and not before", async () => {
+    await projectWith("Dam", "DAM", { ...URGENT, source: "harbor/dam" });
+    const tell = (name: string, action: RunTold["action"] = "completed") => send(name, { action, repo: "harbor/dam" });
+    expect(await tell("urgent a-1 | A hole in the dam")).toBe("#142: DAM-1");
+    expect(await read("DAM-1")).toMatchObject({ priority: 1, state: "todo", questions: [{ body: URGENT.question }] });
+    expect(await alarms("Dam")).toEqual([{ key: "DAM-1", watched: 1 }]);
+
+    // An agent that takes it for done, or for less, may be wrong.
+    for (const change of [{ state: "done" }, { state: "canceled" }, { priority: "low" }, { duplicate_of: "DAM-1" }])
+      expect(await api("PATCH", "/DAM-1", change)).toMatchObject({ status: 409, body: { error: { code: "alarm" } } });
+    expect((await api("PATCH", "/DAM-1", { state: "in_progress", labels: ["Alert"] })).status).toBe(200);
+
+    expect(await tell("over a-9 | A hole in the dam")).toBe("#142: over, but there is no issue of it");
+    expect((await read("DAM-1")).state).toBe("in_progress");
+    expect(await tell("over a-1 | A hole in the dam", "requested")).toBe("#142: DAM-1 is over");
+    const over = await read("DAM-1");
+    expect(over).toMatchObject({ state: "done", decision_since: null });
+    expect(over.comment_list.at(-1)).toMatchObject({ author: "GitHub", asks: false });
+    // The same news once more changes nothing.
+    expect(await tell("over a-1 | A hole in the dam")).toBe("#142: DAM-1 is over");
+    expect((await read("DAM-1")).comment_list).toHaveLength(over.comment_list.length);
+    // It is found again: that is another one.
+    expect(await tell("urgent a-2 | A hole in the dam")).toBe("#142: DAM-2");
+  });
+
+  it("goes on until all that was found under its title is over", async () => {
+    await projectWith("Lock", "LOC", { ...URGENT, source: "harbor/lock" });
+    const tell = (name: string) => send(name, { action: "completed", repo: "harbor/lock" });
+    // An issue that was there already becomes as urgent as what was found.
+    await api("POST", "", { project: "Lock", title: "The gate leaks", priority: "low" });
+    await tell("urgent g-1 | The gate leaks");
+    await tell("urgent g-2 | The gate leaks");
+    expect(await read("LOC-1")).toMatchObject({ priority: 1 });
+    expect(await alarms("Lock")).toEqual([{ key: "LOC-1", watched: 1 }]);
+    await tell("over g-1 | The gate leaks");
+    expect((await read("LOC-1")).state).toBe("todo");
+    await tell("over g-2 | The gate leaks");
+    expect((await read("LOC-1")).state).toBe("done");
+  });
+
+  it("is not over with the merge of a pull request, and the owner may close it", async () => {
+    await projectWith("Weir", "WEI", { ...URGENT, source: "harbor/weir" });
+    await send("urgent w-1 | A crack", { action: "completed", repo: "harbor/weir" });
+    const pull = { url: "https://github.com/harbor/weir/pull/7", title: "Mend it", branch: "wei-1-mend" };
+    for (const [state, at] of [
+      ["open", "2099-01-01T10:00:00Z"],
+      ["merged", "2099-01-01T11:00:00Z"],
+    ])
+      await api("POST", "/pulls", { pulls: [{ ...pull, state, at }] });
+    expect(await read("WEI-1")).toMatchObject({ state: "in_review", pulls: [{ state: "merged" }] });
+    expect((await browserPost("/issues/WEI-1", owner.cookie, { csrf: owner.csrf, state: "canceled" })).status).toBe(
+      303,
+    );
+    expect((await read("WEI-1")).state).toBe("canceled");
+    // What the check says of it afterwards does not open it again, and leaves its state.
+    await send("over w-1 | A crack", { action: "completed", repo: "harbor/weir" });
+    expect((await read("WEI-1")).state).toBe("canceled");
+  });
+
+  it("is taken in however much else there was that day, and known until it is over", async () => {
+    await projectWith("Mill", "MIL", { source: "harbor/mill" });
+    for (let n = 1; n <= 30; n++) await send(`alert-check stg m-${n} | Alert ${n}`, { repo: "harbor/mill", number: n });
+    const workflow = ".github/workflows/urgent.yml";
+    await projectWith("Mill", "MIL", { ...URGENT, source: "harbor/mill", workflow });
+    const tell = (name: string) => send(name, { repo: "harbor/mill", path: workflow });
+    expect(await tell("urgent u-1 | A flood")).toBe("#142: MIL-31");
+    await batch(env.DB, expireRuns(new Date(Date.now() + 100 * 864e5)));
+    expect(await tell("over u-1 | A flood")).toBe("#142: MIL-31 is over");
+  });
+
+  it("is made urgent by the owner's yes alone, who reads that before they say it", async () => {
+    await projectWith("Sluice", "SLU", null);
+    await api("POST", "/runs", { ...RULE, ...URGENT, project: "Sluice", source: "harbor/sluice" });
+    const html = await (await browserGet("/projects/Sluice", owner.cookie)).text();
+    for (const said of ["stands at the top of every screen", URGENT.run_name, URGENT.over_name])
+      expect(html).toContain(said);
+    expect(await send("urgent s-1 | Alert", { repo: "harbor/sluice" })).toContain("makes no issues");
+    expect(await alarms("Sluice")).toEqual([]);
+  });
+});
+
 describe("the rule", () => {
   const listed = async (id: string) =>
     (await api<{ runs: RunRuleSummary[] }>("GET", "/runs")).body.runs.find((rule) => rule.id === id);
@@ -324,6 +420,8 @@ describe("the rule", () => {
       201,
       {
         ...RULE,
+        over_name: null,
+        priority: 0,
         id: body.id,
         project,
         source: "Harbor/Lamp",

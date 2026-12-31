@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
+import { ALARMS } from "../alarms/store.ts";
+import type { Alarm, AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -67,9 +68,9 @@ export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void
 /** What tells a session from others where its token must not stand. */
 export const tagOf = async (csrf: string): Promise<string> => (await sha256Hex(csrf)).slice(0, 8);
 
-/** For the bell and for home, on every screen. */
-const COUNTS = sql`${UNREAD} as unread, ${WAITING} as deciding`;
-const NO_COUNTS = sql`0 as unread, 0 as deciding`;
+/** For the bell, for home and for the line at the top, on every screen. */
+const COUNTS = sql`${UNREAD} as unread, ${WAITING} as deciding, ${ALARMS} as alarms`;
+const NO_COUNTS = sql`0 as unread, 0 as deciding, null as alarms`;
 
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */
 export async function currentViewer(c: Context<AppEnv>, { counts = COUNTS } = {}): Promise<Viewer | undefined> {
@@ -84,6 +85,8 @@ export async function currentViewer(c: Context<AppEnv>, { counts = COUNTS } = {}
     role: Role;
     unread: number;
     deciding: number;
+    /** JSON; null: none for them. */
+    alarms: string | null;
   }>(
     c.env.DB,
     sql`select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role, ${counts}
@@ -100,6 +103,7 @@ export async function currentViewer(c: Context<AppEnv>, { counts = COUNTS } = {}
     tag: await tagOf(row.csrf),
     unread: row.unread,
     deciding: row.deciding,
+    alarms: JSON.parse(row.alarms ?? "[]") as Alarm[],
   };
 }
 

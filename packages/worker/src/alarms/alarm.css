@@ -1,0 +1,141 @@
+/*
+ * What cannot wait. Vermilion means "your turn" everywhere else too: here the edge has it while others go on with it, and
+ * the whole ground once it waits for the reader.
+ */
+.alarms {
+  grid-area: alarms;
+  min-width: 0;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 8px;
+}
+.alarm {
+  container-type: inline-size;
+  border-radius: 14px;
+  padding: 16px 20px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--shu);
+}
+.alarm .top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.alarm .of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alarm .age {
+  margin-left: auto;
+  white-space: nowrap;
+}
+:is(.alarm, .alarm-line) .kind {
+  flex-shrink: 0;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--shu);
+  color: var(--on-shu);
+  font: 600 var(--t1) / 20px var(--font);
+}
+.alarm h2 {
+  font-size: var(--t4);
+  line-height: 26px;
+  margin: 8px 0 2px;
+  overflow-wrap: anywhere;
+}
+.alarm h2 a {
+  position: relative;
+  display: block;
+  /* 40 px for a finger, and the text stays where it is */
+  padding-block: 8px;
+  margin-block: -8px;
+}
+.alarm .says {
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.alarm .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.alarm.yours,
+.alarm-line.yours {
+  background: var(--shu);
+  color: var(--on-shu);
+  box-shadow: none;
+}
+.alarm.yours .top {
+  color: var(--on-shu);
+}
+:is(.alarm, .alarm-line).yours .kind,
+.alarm.yours .btn {
+  background: var(--on-shu);
+  color: var(--shu);
+}
+.alarm.yours :focus-visible,
+.alarm-line.yours:focus-visible {
+  outline-color: var(--on-shu);
+}
+
+/* ---- The same in one line, over every other screen ---- */
+.app:has(> .alarm-line) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app:has(> .alarm-line) > .rail {
+  grid-area: 1 / 1 / 3 / 2;
+}
+.alarm-line {
+  grid-column: 2;
+  min-width: 0;
+  min-height: 40px;
+  margin: 8px 10px 0 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--shu);
+}
+.alarm-line .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.alarm-line .also {
+  flex-shrink: 0;
+  font-size: var(--t2);
+}
+.alarm-line:active {
+  opacity: 0.85;
+}
+@media (max-width: 999px) {
+  .alarms {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 700px) {
+  .app:has(> .alarm-line) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .alarm-line {
+    grid-column: 1;
+    min-height: 44px;
+    margin: 6px 8px 0;
+  }
+}
+@media (forced-colors: active) {
+  :is(.alarm, .alarm-line) {
+    border: 2px solid;
+  }
+}

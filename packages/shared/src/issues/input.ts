@@ -257,6 +257,8 @@ export const pullSchema = z.object({
 });
 export type Pull = z.infer<typeof pullSchema>;
 
+const runName = oneLine.pipe(z.string().max(200).refine(isRunName, RUN_NAME_IS));
+
 /** Whose runs make issues, and what the owner is asked about each: they say yes to all of this, or no. */
 export const runRuleSchema = z.object({
   project: projectSchema,
@@ -271,7 +273,11 @@ export const runRuleSchema = z.object({
       "name the file of a workflow (.github/workflows/alerts.yml)",
     )
     .transform((file) => (file.includes("/") ? file : `.github/workflows/${file}`)),
-  run_name: oneLine.pipe(z.string().max(200).refine(isRunName, RUN_NAME_IS)),
+  run_name: runName,
+  /** What a run of the same workflow is called that says of an earlier one, by its {env} and {id}, that it is over. */
+  over_name: runName.optional(),
+  /** How urgent its issues are. Those that are "urgent" are alarms (docs/issues.md). */
+  priority: priority.optional(),
   labels: labels.optional(),
   question: choice,
   choices: choosing.choices,
