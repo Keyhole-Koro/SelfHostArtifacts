@@ -17,7 +17,7 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
   - Agents hand over with a report: `codesk issue edit <key> --report …`, or `report` in the tool `issue_update`.
   - "Mark as done" beside a list has given way to this. The menu of the state still has Done.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2026-12-31)
 
 SelfHostArtifacts is called **CoDesk** now, and most of it was built anew.
 
