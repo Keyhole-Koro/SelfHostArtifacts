@@ -1,6 +1,7 @@
 /** What the site answers about issues. */
 import type { Noted } from "../front-views.ts";
 import type { Pull } from "./input.ts";
+import type { IssueSprint } from "./sprints.ts";
 import type { IssueState } from "./states.ts";
 import type { WorkState } from "./work.ts";
 
@@ -81,6 +82,9 @@ export interface IssueSummary {
   /** When they received it, and who did. In review, it only waits for its pull requests to be merged since then. */
   accepted_at: string | null;
   accepted_by: string | null;
+  /** The sprint that it is in, and who does it there: a person by name, or null for an agent. An older site says neither. */
+  sprint?: IssueSprint | null;
+  doer?: string | null;
   milestone: string | null;
   parent: string | null;
   branch: string | null;

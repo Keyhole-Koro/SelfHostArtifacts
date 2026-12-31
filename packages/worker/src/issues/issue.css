@@ -276,6 +276,12 @@ textarea.title {
 .title::placeholder {
   font-weight: 400;
 }
+/* WebKit, which alone knows this property, makes an empty field too low for what stands in it, by the padding of the field. */
+@supports (hanging-punctuation: first) {
+  textarea.title::placeholder {
+    padding-bottom: 20px;
+  }
+}
 /* What others have made of the text meanwhile. Our script opens it. */
 .clash {
   margin-bottom: 10px;
@@ -465,6 +471,10 @@ textarea.title {
   padding: 12px 0 16px;
   border-top: 1px solid var(--line);
   background: var(--paper);
+  /* The ground of a row reaches beyond the text at both sides, and goes by under this too. */
+  box-shadow:
+    -12px 0 var(--paper),
+    12px 0 var(--paper);
 }
 .decide > p {
   flex: 1 1 14em;
@@ -501,7 +511,7 @@ textarea.title {
     flex-basis: 100%;
   }
   /* Two of the same width, for the thumb. */
-  .decide > :is(.back:not([open]), form) {
+  .decide > :is(.back:not([open]), form, .btn) {
     flex: 1;
   }
   .decide > :is(.back, form) > .btn {

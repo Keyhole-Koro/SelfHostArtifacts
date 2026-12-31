@@ -47,12 +47,13 @@ export const isTheirs = (actor: Actor): Sql =>
 
 /**
  * How many issues wait for the person `u` of a query, for an answer or to be received. Each half has an index of its own:
- * this is asked for every screen.
+ * this is asked for every screen. The "+" keeps D1 to those. To leave out what is in both, it would read the issues in the
+ * order of their ids, which is every issue of the site.
  */
 export const WAITING = sql`(select count(*) from (
-    select i.id from issues i where i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}
+    select +i.id from issues i where i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}
       and case when u.role = 'root' then ${FOR_OWNER} else i.receiver = u.id and ${FOR_THEM} and ${whoSeesProject(sql`i.project`)} end
-    union select i.id from issues i where i.state = 'in_review' and i.accepted_at is null and i.deleted_at is null
+    union select +i.id from issues i where i.state = 'in_review' and i.accepted_at is null and i.deleted_at is null
       and i.receiver is (case when u.role <> 'root' then u.id end) and ${whoSeesProject(sql`i.project`)}))`;
 
 /** What whoever asks is to receive, by project. */
@@ -69,6 +70,6 @@ export const toReceiveByProject = ({ actor }: Pick<Reader, "actor">): Sql<ToRece
 /** How many issues wait for whoever asks, by project: for an answer or to be received. */
 export const waitingByProject = (actor: Actor): Sql<{ project: string; waiting: number }> =>
   sql`select project, count(*) as waiting from (
-      select i.id, i.project from issues i where ${waitsFor(actor)} and i.deleted_at is null and i.state in ${OPEN}
-      union select i.id, i.project from issues i where ${toReceive(actor)})
+      select +i.id, i.project from issues i where ${waitsFor(actor)} and i.deleted_at is null and i.state in ${OPEN}
+      union select +i.id, i.project from issues i where ${toReceive(actor)})
     group by project`;

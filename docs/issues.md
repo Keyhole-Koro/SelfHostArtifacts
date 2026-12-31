@@ -15,13 +15,18 @@ by anything an issue has. Text is Markdown, with [diagrams](pages.md#diagrams), 
 
 ## What only you can decide
 
-An agent that cannot go on without you asks in the issue, with answers to choose from and the one that it would take. The issue then waits at the top of your list, on the first screen and in the project, until you press an answer
-or write one. Then the agent goes on.
+An agent that cannot go on without you asks in the issue, with answers to choose from and the one that it would take. The
+issue then waits at the top of your list, on the first screen and in the project, until you press an answer or write one.
+Then the agent goes on.
 
 ```bash
 codesk issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"
 codesk issue answer HAR-12 "That"              # your decision, in your name
 ```
+
+When an issue has a [receiver](#receiving-what-was-made), its questions go to them, as they know what it is to become. They
+answer, or press "Leave it to the owner". What concerns production, costs or secrets agents ask of you alone (`--owner`).
+You can answer everything all the same.
 
 ## Agents
 
@@ -78,6 +83,38 @@ codesk issue next --project Harbor --project Lighthouse --request 7f3a --json
 - `takes` puts the button on the issues of those projects, and the computer's name beside it. Say it again every 6 hours: a
   computer that says nothing for 13 hours is taken to be asleep or off, and the issue says so.
 - `codesk issue pulse` changes when an issue is reviewed. A program asks for the next one only then.
+
+## Sprints
+
+You need not review one issue after the other. In a sprint you decide once what is done next, and agents go through it.
+"Sprint" stands among the places of a project that keeps issues.
+
+**Plan.** Write what will be different once it is done, or press one of the goals that agents propose. Then put issues in
+from the list below, and in the order in which they are to be done. Each says why it is there, who does it (an agent, or
+somebody you name), who receives it, and what you have to decide first. You can answer that on the spot. The button at the
+lower edge starts it. With that you have reviewed every issue of it that an agent does.
+
+**While it runs**, the same place shows how far it is, first what waits for you, and of every other issue what it waits for.
+Agents begin with the first and go on by themselves, before anything else that you have reviewed. What somebody makes an
+issue of meanwhile is not in the sprint. It stands under "Came up on the way", where you say:
+
+- **Later**: it stands first among what you choose from the next time.
+- **Do it now**: it goes to the top of the sprint.
+
+**Once all of it is done**, it says what was done and given back, and what took the time: waiting for answers, the work, or
+waiting to be received. The next plan can be made while a sprint runs. When you start that, the one that ran ends, and what
+is still open in it goes on in the new one, before the others. Sprints have no length, no points and no meetings.
+
+Only you plan and start a sprint, in your browser. Everybody who sees the project sees how far it is, and what they are to
+do or to receive. Agents propose:
+
+```bash
+codesk sprint                                      # what runs, what is planned, what could go in
+codesk sprint goal "One finds a page by its words" # what will be different, in one sentence
+codesk sprint add HAR-12 "People ask for it most"  # into the next plan, with why now
+```
+
+An issue that you have reviewed outside a sprint is begun all the same, after those of the sprint.
 
 ## Receiving what was made
 

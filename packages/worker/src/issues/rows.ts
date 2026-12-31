@@ -33,6 +33,14 @@ export interface IssueRow {
   /** When they received it, and who did. Only one in "in_review", which waits for a merge then, or in "done" has it. */
   accepted_at: string | null;
   accepted_by: string | null;
+  /** The sprint that it is in (sprints/sprints.ts), at which place there, and why. */
+  sprint: string | null;
+  place: number | null;
+  sprint_why: string | null;
+  /** Who does it; null: an agent. */
+  doer: string | null;
+  /** Since when it is put by for the next sprint. */
+  candidate_at: string | null;
   parent: string | null;
   milestone: string | null;
   branch: string | null;

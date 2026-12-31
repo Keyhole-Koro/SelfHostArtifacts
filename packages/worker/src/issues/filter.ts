@@ -23,11 +23,17 @@ export interface IssueFilter {
   reviewed?: boolean;
   /** Only those that somebody has received (receiving.ts). */
   accepted?: boolean;
+  /** The id of the sprint that it is in; null: it is in none that is planned or runs, and nobody has begun it. */
+  sprint?: string | null;
   /** Words in the title, the description or a comment, or an issue's key or number. */
   text?: string;
   /** Changed at this time or later. */
   since?: string;
 }
+
+/** The issue `i` can go into the next sprint: nobody has begun it, and no sprint has it that is not over. */
+export const FREE = sql`(i.state in ${NOT_BEGUN}
+  and not exists (select 1 from sprints s where s.id = i.sprint and s.ended_at is null))`;
 
 /** What an issue `i` with its tracker `t` has to say for these words. */
 export const saysAll = (actor: Actor, text: string | undefined): Sql =>
@@ -35,7 +41,19 @@ export const saysAll = (actor: Actor, text: string | undefined): Sql =>
 
 /** For issues `i` with their trackers `t`. It leaves out the states: a list also tells how many it has in the others. */
 export function fits(actor: Actor, filter: IssueFilter): Sql {
-  const { project, projects, labels = [], milestone, parent, deciding, reviewed, accepted, text, since } = filter;
+  const {
+    project,
+    projects,
+    labels = [],
+    milestone,
+    parent,
+    deciding,
+    reviewed,
+    accepted,
+    sprint,
+    text,
+    since,
+  } = filter;
   const conditions = [sql`i.deleted_at is null`, projectVisibleTo(actor, sql`i.project`)];
   if (project !== undefined) conditions.push(sql`i.project = ${project}`);
   if (projects) conditions.push(sql`i.project in ${among(projects)}`);
@@ -51,6 +69,8 @@ export function fits(actor: Actor, filter: IssueFilter): Sql {
   if (reviewed) conditions.push(sql`i.reviewed_at is not null`);
   else if (reviewed === false) conditions.push(sql`i.reviewed_at is null and i.state in ${NOT_BEGUN}`);
   if (accepted) conditions.push(sql`i.accepted_at is not null`);
+  if (sprint === null) conditions.push(FREE);
+  else if (sprint !== undefined) conditions.push(sql`i.sprint = ${sprint}`);
   if (since) conditions.push(sql`i.updated_at >= ${since}`);
   if (text) conditions.push(saysAll(actor, text));
   return joined(conditions, " and ");

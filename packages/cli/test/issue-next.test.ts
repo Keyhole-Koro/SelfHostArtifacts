@@ -117,6 +117,21 @@ describe("codesk issue next", () => {
     expect(how).toContain('codesk issue ask DEC-1 "…" --choice "…" --choice "…" --recommend "…"');
     expect(how).toContain('codesk issue edit DEC-1 --check "…" --check "…" --report "…"');
     expect(how).toContain("codesk issue edit DEC-1 --state todo");
+    expect(how).toContain('make an issue of: codesk issue new "…" --related DEC-1. Do not begin it');
+    expect(how).not.toContain("sprint");
+  });
+
+  it("says what the sprint that runs is to lead to", async () => {
+    const goal = "One hears who is at the door";
+    given.issue = { ...whole(), sprint: { n: 4, goal, state: "running", why: null } };
+    expect(await run("next")).toContain(`It is in the sprint that runs, which is to lead to this: ${goal}\n`);
+    for (const sprint of [
+      { n: 4, goal: "", state: "running", why: null },
+      { n: 4, goal, state: "ended", why: null },
+    ] as const) {
+      given.issue = { ...whole(), sprint };
+      expect(await run("next")).not.toContain("It is in the sprint that runs");
+    }
   });
 
   it("gives a program the issue, how to go about it, and those that are not ready", async () => {
@@ -220,6 +235,7 @@ describe("an agent with the tools", () => {
     expect(text).toContain("Once is enough.");
     expect(how).toMatch(/^The user has reviewed DEC-1, /);
     expect(how).toContain("issue_update with check and report");
+    expect(how).toContain("make an issue of: issue_create with related.");
     expect(how).not.toContain("codesk");
     expect(await call("issue_update", { issue: "DEC-1", body: "Twice is one too many." })).toMatch(/^Now: DEC-1/);
     expect(sent.at(-1)!.body).toEqual({ body: "Twice is one too many.", base: "Once is enough." });

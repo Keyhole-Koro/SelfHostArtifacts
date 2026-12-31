@@ -132,6 +132,13 @@ The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…`
   make it). It waits at the top of their list. Give two to four `choices` whenever it can be answered by
   choosing, each short enough for a button, and name the one you would take in `recommended`; the question
   says why.
+- What comes up while you work and is not what you were asked for (another fault, a wish of the user for
+  later) becomes an issue of its own. Do not begin it: the user says whether it can wait.
+- What is done next the user decides in sprints: a goal, and a few issues in their order. `sprint_read` (or
+  `codesk sprint`) tells what runs, what is planned and what could go in. When the user asks what to do next,
+  propose it there: `sprint_plan` with a `goal`, what is different for whoever uses the thing afterwards, and
+  the issues that lead to it, each with `why` it is to be done now. Rather few that get finished than many.
+  Only the user starts a sprint, on the site; give them the address that the tool prints.
 - Pull requests move the issues they name once the repository is connected: `codesk issue connect`,
   run in it, when the user wants that. It waits for their yes in the browser; give them the address it prints.
 

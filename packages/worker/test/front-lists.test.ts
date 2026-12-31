@@ -261,7 +261,7 @@ describe("the full list of issues", () => {
   it("has the front of the project around it, which only what is picked there narrows", async () => {
     const { html } = await see("/p/Harbor/issues?issues.state=done");
     expect(read(html, "header")).toContain("In flight 1");
-    expect(read(html, "left")).toContain("Top Issues 4 Pages 1");
+    expect(read(html, "left")).toContain("Top Sprint Issues 4 Pages 1");
     expect(html).toContain("<title>Issues – Harbor");
     await change("Harbor", 0, [{ put: { id: "goals", show: "pick", of: "issues", field: "milestone" }, in: "left" }], {
       asked: "Do that, please",
@@ -271,7 +271,7 @@ describe("the full list of issues", () => {
     expect(linkTo(left, "Top"), "it stays picked everywhere").toBe("/p/Harbor?issues.milestone=Summer");
     expect(linkTo(left, "Pages")).toBe("/p/Harbor/pages?issues.milestone=Summer");
     expect(linkTo(left, "Issues"), "the list as it is").toContain("/p/Harbor/issues?");
-    expect(wordsOf(left), "which has fewer than there are").toContain("Top Issues Pages 1");
+    expect(wordsOf(left), "which has fewer than there are").toContain("Top Sprint Issues Pages 1");
     expect(read(narrowed, "centre"), "a chip says so where the pane is not there").toContain("Summer Gear Open 1");
   });
 

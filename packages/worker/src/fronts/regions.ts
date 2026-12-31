@@ -1,4 +1,6 @@
 import type { FrontBlock, FrontKind, Region, Shape } from "@codesk/shared";
+import { sprintAddress } from "../sprints/address.ts";
+import { SPRINT_WORDS } from "../sprints/words.ts";
 import type { Place } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
@@ -138,6 +140,7 @@ export const hasTree = ({ frame }: Shape): boolean =>
 /** A place inside a project. */
 export function placeIn({ look, there, inReview, screen }: Around, shape: Shape, to: At): Place {
   const { lang } = screen;
+  if (to === "sprint") return { href: sprintAddress(look.project), icon: "flag", label: SPRINT_WORDS[lang].sprint };
   if (to === "review")
     return {
       href: reviewAddress(look.project),
@@ -154,15 +157,22 @@ export function placeIn({ look, there, inReview, screen }: Around, shape: Shape,
 }
 
 /**
- * Where one can go inside a project: its top, what is in review there, and the full list of each kind that the left pane
- * does not hold already, as a tree of all pages does. None, when that leaves only the top. `isInside`: they are not at the
+ * Where one can go inside a project: its top, its sprints, what is in review there, and the full list of each kind that the
+ * left pane does not hold already, as a tree of all pages does. None, when that leaves only the top. `isInside`: they are not at the
  * list itself, but at one thing of it.
  */
 export function placesOf(it: Around, shape: Shape, at: At, isInside = false): Place[] {
-  const { keepsIssues, there, inReview } = it;
+  const { keepsIssues, there, inReview, hasSprints } = it;
   const holdsAll = hasTree(shape) && there.pages <= MOST_LEAVES;
-  const isThere = { review: inReview.all > 0, issues: keepsIssues, pages: there.pages > 0 && !holdsAll };
-  const kinds = (["review", "issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
+  const isThere = {
+    sprint: hasSprints,
+    review: inReview.all > 0,
+    issues: keepsIssues,
+    pages: there.pages > 0 && !holdsAll,
+  };
+  const kinds = (["sprint", "review", "issues", "pages"] as const).filter(
+    (of) => (at === of && !isInside) || isThere[of],
+  );
   if (!kinds.length) return [];
   return (["top", ...kinds] as const).map((to) => ({ ...placeIn(it, shape, to), current: at === to }));
 }

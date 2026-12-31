@@ -11,6 +11,7 @@ import { filesApi } from "./pages/api/files.ts";
 import { pagesApi } from "./pages/api/pages.ts";
 import { setsApi } from "./pages/api/sets.ts";
 import { secretsApi } from "./secrets/api.ts";
+import { sprintsApi } from "./sprints/api.ts";
 import { vault } from "./vault/api.ts";
 
 /** What agents ask, at /api/v1. */
@@ -25,6 +26,7 @@ for (const part of [filesApi, pagesApi, setsApi, commentsApi, aroundApi, account
 signed.route("/secrets", secretsApi);
 signed.route("/vault", vault);
 signed.route("/issues", issuesApi);
+signed.route("/sprints", sprintsApi);
 signed.route("/fronts", frontsApi);
 api.route("/", signed);
 

@@ -39,6 +39,7 @@ import { settingsScreens } from "./settings/screens.ts";
 import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
 import { moved, sayHosts } from "./site/moved.ts";
+import { sprintScreens } from "./sprints/screens/index.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, GOING_ON_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import { refuse } from "./ui/refused.ts";
@@ -117,6 +118,7 @@ app.route("/auth", auth);
 app.route("/invite", invites);
 app.route("/secret", secretScreen);
 app.route("/projects", projectPages);
+app.route("/", sprintScreens);
 app.route("/issues", issuePages);
 app.route("/", receiveScreen);
 for (const screens of [

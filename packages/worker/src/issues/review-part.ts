@@ -3,6 +3,7 @@
  * list. It tells what comes of that: which computer takes it up by itself, or what it waits for before one does.
  */
 import { type IssueState, isToBegin } from "@codesk/shared";
+import { SPRINT_WORDS } from "../sprints/words.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";
@@ -20,6 +21,8 @@ export interface ToReview {
   decision_since: string | null;
   blocked_by: string[];
   parts: { done: number; total: number } | null;
+  /** It is in the plan for the next sprint, and whoever starts that has reviewed it with it (sprints/sprints.ts). */
+  isPlanned: boolean;
   /** The computers that take it up by themselves. Only the owner is told. */
   takers: readonly Taker[];
 }
@@ -42,6 +45,8 @@ export function reviewPart(issue: ToReview, screen: Screen): Piece {
     return html`<div class="reviewing"><div class="is">${icon("check", 18)}<b>${t.reviewed}</b>${time(reviewed_at, clock)}${
       may && sends({ take_back: 1 }, html`<button class="btn flat">${t.unreview}</button>`)
     }</div>${isOwner && html`<p>${title(whatComes(issue, t))}</p>`}</div>`;
+  if (issue.isPlanned)
+    return html`<div class="reviewing"><p>${title(SPRINT_WORDS[screen.lang].waitsForStart)}</p></div>`;
   return (
     may &&
     takers.length > 0 &&

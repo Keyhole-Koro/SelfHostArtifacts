@@ -27,30 +27,35 @@ import { type Change, changing, tell } from "./writing.ts";
 
 /** `version`: that of the issue as they have read it. One in the backlog comes up next with this. */
 export const review = (work: Work, issue: IssueRow, version: number): Promise<void> =>
-  changing(work, issue, async (change) => {
-    const { issue: now, fields, at } = change;
-    if (now.reviewed_at) return;
-    const about = { issue: keyOf(now), state: now.state };
-    if (!isToBegin(now.state))
-      throw new Refusal(
-        409,
-        "begun",
-        `${keyOf(now)} is ${STATE_NAMES[now.state]} already: no agent has to take it up.`,
-        about,
-      );
-    if (now.version !== version)
-      throw new Refusal(
-        409,
-        "changed_since",
-        `${keyOf(now)} has changed since you read it. Read it again before an agent takes it up.`,
-        about,
-      );
-    if (now.state !== "todo") moveTo(change, "todo");
-    fields.reviewed_at = at;
-    // They had put it on their list to look at it, and now they have. What an agent asks still waits for its answer.
-    if (now.decision_at && !(await openQuestions(work.db, now.id)).length) fields.decision_at = null;
-    tell(change, "reviewed", {});
-  });
+  changing(work, issue, (change) => asReviewed(work, change, version));
+
+/** The same as a part of a larger change. */
+export async function asReviewed(work: Work, change: Change, version: number): Promise<void> {
+  const { issue: now, fields, at } = change;
+  if (now.reviewed_at) return;
+  const about = { issue: keyOf(now), state: now.state };
+  if (!isToBegin(now.state))
+    throw new Refusal(
+      409,
+      "begun",
+      `${keyOf(now)} is ${STATE_NAMES[now.state]} already: no agent has to take it up.`,
+      about,
+    );
+  if (now.version !== version)
+    throw new Refusal(
+      409,
+      "changed_since",
+      `${keyOf(now)} has changed since you read it. Read it again before an agent takes it up.`,
+      about,
+    );
+  if (now.state !== "todo") moveTo(change, "todo");
+  fields.reviewed_at = at;
+  // A person was to do it.
+  if (now.doer) fields.doer = null;
+  // They had put it on their list to look at it, and now they have. What an agent asks still waits for its answer.
+  if (now.decision_at && !(await openQuestions(work.db, now.id)).length) fields.decision_at = null;
+  tell(change, "reviewed", {});
+}
 
 /** They take that back. When somebody has begun it meanwhile, there is nothing to take back. */
 export const unreview = (work: Work, issue: IssueRow): Promise<void> =>

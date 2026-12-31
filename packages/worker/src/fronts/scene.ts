@@ -36,8 +36,11 @@ export const signOf = ({ projects }: Scene, name: string | null | undefined): Ht
 export const hueIn = ({ projects }: Scene, name: string | null | undefined): number | undefined =>
   projects && name ? hueOf(projects.find((project) => project.name === name) ?? { name }) : undefined;
 
-/** The places inside a project: its top, what is to be received there (issues/screens/receive.ts), and all of a kind. */
-export type At = "top" | "review" | FrontKind;
+/**
+ * The places inside a project: its top, what it does now and next (sprints/screens/), what is to be received there
+ * (issues/screens/receive.ts), and all of a kind.
+ */
+export type At = "top" | "sprint" | "review" | FrontKind;
 
 /** Where whoever receives what was made looks at one issue after the other; `key` is the one that they begin with. */
 export const reviewAddress = (project: string, key?: string): string =>

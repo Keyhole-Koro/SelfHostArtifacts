@@ -3,6 +3,7 @@ import { projectChangeableBy, projectVisibleTo, visibleTo } from "../access/acce
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { renderMarkdown } from "../render/markdown.ts";
+import { isPlanned } from "../sprints/store.ts";
 import { comment } from "../ui/comment.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
@@ -48,6 +49,7 @@ export interface PaneRow extends AskedIssue, AgentOf {
   /** For its review (review-part.ts): the keys of the issues that have to be done first, and who takes it up then. */
   version: number;
   reviewed_at: string | null;
+  planned: number;
   blockers: string;
   takers: string | null;
   /** Who receives what was made, and since when they have (receiving.ts). */
@@ -83,7 +85,7 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
       ${other(sql`o.parent = i.id`)} as parts,
       ${workOfRow({ actor })} as work, ${decksOfRow({ actor })} as decks,
       i.receiver, (select name from users where id = i.receiver) as receiver_name, i.accepted_at,
-      i.version, i.reviewed_at, ${takersOfRow({ actor })} as takers,
+      i.version, i.reviewed_at, ${isPlanned} as planned, ${takersOfRow({ actor })} as takers,
       ${blockersOfRow({ actor })} as blockers,
       ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from issue_comments c where ${SAID}) as talks,
       (select json_group_array(json_object('id', id, 'author_name', author_name, 'author_user', author_user, 'agent_of', agent_of,
@@ -174,6 +176,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { projects
         ...issue!,
         decision_since: issue!.since,
         blocked_by: JSON.parse(issue!.blockers) as string[],
+        isPlanned: !!issue!.planned,
         parts: parts.length
           ? { done: parts.filter(({ state }) => state === "done").length, total: parts.length }
           : null,

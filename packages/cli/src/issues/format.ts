@@ -6,6 +6,7 @@ import {
   type IssueLinked,
   type IssueListResponse,
   type IssueQuestion,
+  type IssueSprint,
   type IssueState,
   type IssueSummary,
   PRIORITY_NAMES,
@@ -31,6 +32,10 @@ function about(i: IssueSummary, who: string): string[] {
     ...(i.decision_since ? [`waits for ${decidedBy(i, who)} decision`] : []),
     ...(i.reviewed_at ? ["reviewed"] : []),
     ...(i.state === "in_review" ? (i.accepted_at ? ["received, can be merged"] : receivedBy(i)) : []),
+    ...(i.sprint && i.sprint.state !== "ended"
+      ? [i.sprint.state === "running" ? "in the sprint" : "planned next"]
+      : []),
+    ...(i.doer ? [`${i.doer} does it`] : []),
     ...(i.priority ? [PRIORITY_NAMES[i.priority]!] : []),
     ...i.labels,
     ...(i.milestone ? [`in ${i.milestone}`] : []),
@@ -97,6 +102,12 @@ function commentText(c: IssueCommentView, who: string): string {
 /** In a description, what looks like the head of a comment, which says who wrote it. It is moved in by a space. */
 const LIKE_A_HEAD = /^(?=\[\w+\] )/gm;
 
+/** Which sprint it is in, and what that is about. */
+function sprintOf({ n, goal, state, why }: IssueSprint): string {
+  const when = { planned: "planned next", running: "runs now", ended: "is over" }[state];
+  return `Sprint ${n}, ${when}${goal ? `: ${goal}` : ""}${why ? ` (this issue, because: ${why})` : ""}`;
+}
+
 /** Comments beyond this many characters are left out, the oldest first, unless all are asked for. */
 const TALK = 40_000;
 
@@ -134,6 +145,8 @@ export function formatIssue(
           `Received${d.accepted_by ? ` by ${d.accepted_by}` : ""} ${localMinute(d.accepted_at)}${d.state === "in_review" ? ": its pull requests can be merged as they are now, and it is done with that" : ""}`,
         ]
       : []),
+    ...(d.sprint ? [sprintOf(d.sprint)] : []),
+    ...list("Done by", d.doer ? [d.doer] : []),
     ...list("Receiver", d.receiver ? [d.receiver] : []),
     ...list("Labels", d.labels.length ? [d.labels.join(", ")] : []),
     ...list("Milestone", d.milestone ? [d.milestone] : []),

@@ -140,6 +140,20 @@ export async function received(key: string, project: string, receiver: Person): 
   if (status !== 303) throw new Error(`${key} was not received: ${status}`);
 }
 
+/** The owner starts the sprint that is planned, as the plan shows it now. */
+export async function started(project: string, owner: Person): Promise<void> {
+  const address = `/p/${encodeURIComponent(project)}/plan`;
+  const plan = await (await browserGet(address, owner.cookie)).text();
+  const seen = [...plan.matchAll(/name="seen" value="([^"]+)"/g)].map(([, one]) => ["seen", one!]);
+  const { status } = await SELF.fetch(`${ORIGIN}${address}/start`, {
+    method: "POST",
+    headers: { cookie: owner.cookie, origin: ORIGIN },
+    body: new URLSearchParams([["csrf", owner.csrf], ...seen]),
+    redirect: "manual",
+  });
+  if (status !== 303) throw new Error(`The sprint of ${project} was not started: ${status}`);
+}
+
 /** An agent asks the question of an issue in other words. */
 export async function reworded(key: string, question: string): Promise<void> {
   const api = `/api/v1/issues/${key}`;

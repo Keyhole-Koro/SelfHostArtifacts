@@ -64,7 +64,10 @@ export type Happening =
   | "receiver"
   | "accepted"
   | "unaccepted"
-  | "returned";
+  | "returned"
+  | "sprint"
+  | "put_by"
+  | "doer";
 
 const COLUMNS = sql`id, issue_id, at, actor_user, actor_device, actor_name, kind, detail`;
 

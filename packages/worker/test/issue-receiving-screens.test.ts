@@ -72,14 +72,14 @@ describe("the way there", () => {
     const places = async (who = owner, headers = {}) =>
       wordsOf(partOf((await see("/p/Harbor", who, headers)).html, 'class="places"').split("</nav>")[0]!);
     const key = await issue("Harbor", "Mend the crane");
-    expect(await places()).toBe("Top Issues 1");
+    expect(await places()).toBe("Top Sprint Issues 1");
     await handOver(key, "It turns.");
     await issue("Harbor", "Mend the hook", { state: "in_review" });
-    expect(await places()).toBe("Top Review 2 Issues 2");
-    expect(await places(owner, JA)).toBe("トップ レビュー 2 課題 2");
+    expect(await places()).toBe("Top Sprint Review 2 Issues 2");
+    expect(await places(owner, JA)).toBe("トップ スプリント レビュー 2 課題 2");
     expect(await places(guest), "who receives none of them").toBe("Top Review Issues 2");
     await name(key, robin);
-    expect(await places()).toBe("Top Review 1 Issues 2");
+    expect(await places()).toBe("Top Sprint Review 1 Issues 2");
     expect(await places(robin)).toBe("Top Review 1 Issues 2");
   });
 

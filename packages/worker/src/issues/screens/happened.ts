@@ -79,6 +79,13 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? ["pushed to ", naming(text(url)), ", so it has to be looked at again"] : "took back that they received it",
     returned: () => "gave it back",
+    sprint({ from, to, now }) {
+      if (!to) return `took it out of sprint ${from}`;
+      if (now) return `had it done now, in sprint ${to}`;
+      return from ? `took it along into sprint ${to}` : `put it in sprint ${to}`;
+    },
+    put_by: () => "put it by for the next sprint",
+    doer: ({ to }) => (to ? `had ${text(to)} do it` : "had an agent do it"),
   },
   ja: {
     imported: ({ from }) => `${place(from)}から取り込み`,
@@ -131,6 +138,13 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? [naming(text(url)), "にpushしたため、確かめ直しに変更"] : "受け取りを取り消し",
     returned: () => "戻し",
+    sprint({ from, to, now }) {
+      if (!to) return `スプリント${from}から除外`;
+      if (now) return `スプリント${to}の先頭に追加`;
+      return from ? `スプリント${to}へ繰り越し` : `スプリント${to}に追加`;
+    },
+    put_by: () => "次のスプリントの候補に追加",
+    doer: ({ to }) => `やる人を${to ? text(to) : "エージェント"}に変更`,
   },
 });
 
