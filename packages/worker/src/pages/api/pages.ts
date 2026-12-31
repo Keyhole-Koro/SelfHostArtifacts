@@ -61,6 +61,15 @@ pagesApi.post("/artifacts", async (c) => {
   return c.json(await published(c, made), 201);
 });
 
+/**
+ * A new page that only the owner sees from its first moment on. It has an address of its own, as a site from before it
+ * would pass over a word in the manifest that it does not know, and show the page to everybody.
+ */
+pagesApi.post("/artifacts/closed", async (c) => {
+  const made = await publishPage(c.var.work, await jsonBody(c, manifestSchema), { closed: true });
+  return c.json(await published(c, made), 201);
+});
+
 pagesApi.put("/artifacts/:id", async (c) => {
   const page = await pageNamed(c.var.work, c.req.param("id"));
   const made = await publishVersion(c.var.work, page, await jsonBody(c, manifestSchema));

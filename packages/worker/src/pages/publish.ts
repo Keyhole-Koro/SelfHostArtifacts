@@ -1,4 +1,5 @@
 import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@codesk/shared";
+import type { Restriction } from "../access/restrictions.ts";
 import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
@@ -33,13 +34,18 @@ export interface How {
   autosave?: boolean;
 }
 
-/** Publishes a new page. */
-export async function publishPage(work: Work, { project, parent, files, ...said }: Manifest): Promise<Made> {
+/** Publishes a new page. `closed`: only the owner sees it, until they let somebody in. */
+export async function publishPage(
+  work: Work,
+  { project, parent, files, ...said }: Manifest,
+  { closed }: { closed?: boolean } = {},
+): Promise<Made> {
   // The parent's project is the page's; a different project named with it is a mistake.
   const above = parent ? await getPage(work.db, parent) : undefined;
   const named = (await projectNamed(work.db, project)) ?? above?.project ?? null;
   if (parent) await checkParent(work, parent, named);
-  return createPage(work, { ...said, files: await resolveFiles(work, files) }, { project: named, parent });
+  const restriction = closed ? "view" : undefined;
+  return createPage(work, { ...said, files: await resolveFiles(work, files) }, { project: named, parent, restriction });
 }
 
 /** Publishes the next version of a page, and moves the page if the manifest says where. */
@@ -59,12 +65,12 @@ export async function publishVersion(
 export async function createPage(
   work: Work,
   version: NewVersion,
-  { project, parent, set }: Place,
+  { project, parent, set, restriction }: Place & { restriction?: Restriction | undefined },
   how: How = {},
 ): Promise<Made> {
   const made = { id: randomId(), version: 1, project };
   const above = parent === undefined ? ((await homeOf(work.db, project))?.id ?? null) : parent;
-  const place = { project, parent: above, set };
+  const place = { project, parent: above, set, restriction };
   // A page takes on what restricts the one above it. Under one that is in the trash by now, it would be open to all.
   if (!(await insertPage(work.db, made.id, version, makerOf(work), place, canHold(above, project)))) {
     if (above) await checkParent(work, above, project);

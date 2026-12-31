@@ -2,6 +2,7 @@ import { inLanguages } from "../ui/lang.ts";
 
 export const HOME_WORDS = inLanguages({
   en: {
+    editions: "Past editions",
     waiting: "Waiting for you",
     moreWait: (n: number) => `${n} more`,
     toReview: "For you to receive",
@@ -16,6 +17,7 @@ export const HOME_WORDS = inLanguages({
     emptyOthers: "What is shared with you appears here.",
   },
   ja: {
+    editions: "これまでの号",
     waiting: "判断待ち",
     moreWait: (n: number) => `ほか${n}件`,
     toReview: "あなたが受け取る",

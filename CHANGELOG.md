@@ -34,6 +34,10 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
 - **What an issue asks goes to whoever receives it.** They find the question on their first screen and answer it. What only
   the owner may decide (production, costs, secrets) agents ask with `--owner` or `for_owner`, and that goes to you. The
   number at a project counts what waits for you to be answered and what waits to be received.
+- **A page that only you see, from its first moment on:** `codesk publish --only-me`, or `only_me` in the tool `publish`.
+  Up to now you published it first and restricted it afterwards.
+- **News at the top of home.** An agent can write you a paper of what happened, with the label `news`. Home begins with the
+  headlines of the last one, for a day. See [docs/pages.md](docs/pages.md#news).
 
 ## 1.0.0 (2026-12-31)
 

@@ -41,6 +41,8 @@ export interface PublishInput {
   parent?: string;
   /** The page's labels, replacing the ones it has; undefined keeps them. */
   labels?: string[];
+  /** A new page that only the owner sees. Refused where the page is there already and others see it. */
+  only_me?: boolean;
   /** For a set: move the set's pages that the build no longer has to the trash (restorable for 30 days). */
   prune?: boolean;
 }
@@ -53,6 +55,8 @@ export interface Published extends LeftOut, Noted {
   files: number;
   uploaded: number;
   project: string | null;
+  /** Only the owner sees it, and whom they let in themselves. */
+  only_me?: true;
   /** Why this computer could not note which page the file is now. */
   not_noted?: string;
 }
@@ -112,6 +116,11 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
   const { entry, files, left_out } = filesOf(input);
   const remembered = loadState().files[target];
   const existing = await pageToUpdate(s, input.url, remembered);
+  if (input.only_me && existing && existing.restriction !== "view")
+    throw new CommandError(
+      `${existing.url} is there already, and others may see it. Nothing was published. Limit who sees it in the browser (Details), or publish from another file.`,
+      "not_closed",
+    );
   const isRemembered = existing !== undefined && existing.id === remembered?.id;
 
   const others = files.filter((f) => f !== entry && f.published.endsWith(".html"));
@@ -144,7 +153,18 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
           throw e;
         },
       )
-    : await signedJson<PublishResponse>(s, "POST", "/api/v1/artifacts", manifest);
+    : await signedJson<PublishResponse>(
+        s,
+        "POST",
+        `/api/v1/artifacts${input.only_me ? "/closed" : ""}`,
+        manifest,
+      ).catch((e: unknown) => {
+        if (!input.only_me || !["not_found", "http_404"].includes((e as CommandError).code)) throw e;
+        throw new CommandError(
+          "This site is older than --only-me (CoDesk 1.1.0). Nothing was published: everybody on the site would have seen it. Update the site first.",
+          "old_site",
+        );
+      });
   // The page is there now, whatever comes of the note. Without its address it would only be published once more.
   const not_noted = await rememberPublish(target, { id: result.id, url: result.url, version: result.version }).then(
     () => undefined,
@@ -157,6 +177,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
     uploaded,
     // A site before 0.10.1 does not say where the page is.
     project: result.project === undefined ? (project ?? existing?.project ?? null) : result.project,
+    ...(input.only_me && { only_me: true }),
     ...(left_out && { left_out }),
     ...(not_noted !== undefined && { not_noted }),
   };
@@ -175,7 +196,7 @@ function filesFrom(pairs: string[]): Record<string, string> {
 
 const formatPublished = (r: Published, more = "") =>
   [
-    `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${r.project ? `, in ${r.project}` : ""}${more})`,
+    `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, ${r.only_me ? "only you see it" : "private"}${r.project ? `, in ${r.project}` : ""}${more})`,
     ...leftOutLine(r),
     ...(r.not_noted
       ? [
@@ -194,6 +215,7 @@ export const publish = {
                                     ("": into none)
       --parent <url>                Put the page under another page, in that page's project
       --labels <a,b>                Set the page's labels (left out: they stay)
+      --only-me                     A new page that nobody else on the site sees
       --prune                       For a set: move its pages that the build no longer makes to the trash`,
     words: [1, 1],
     usage: "publish <file.html|dir>",
@@ -207,6 +229,7 @@ export const publish = {
       project: orEmpty(value),
       parent: value,
       labels: orEmpty(value),
+      "only-me": flag,
       prune: flag,
     },
     run: ({ words: [path], options: o }) =>
@@ -220,6 +243,7 @@ export const publish = {
         project: o.project,
         parent: o.parent,
         labels: o.labels?.split(/[,\s]+/).filter(Boolean),
+        only_me: o["only-me"],
         prune: o.prune,
       }),
     text: (r) => withNote("pages" in r ? formatSet(r) : formatPublished(r), r),
@@ -272,6 +296,12 @@ export const publish = {
         .optional()
         .describe(
           'Labels that group pages across projects, e.g. ["decision"]. They replace the page\'s labels; leave out to keep them',
+        ),
+      only_me: z
+        .boolean()
+        .optional()
+        .describe(
+          "A new page that only the user sees, and none of the people they have invited to the site. When they ask for that",
         ),
       prune: z
         .boolean()

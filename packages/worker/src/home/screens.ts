@@ -21,6 +21,7 @@ import { FRONT_WORDS } from "../fronts/words.ts";
 import { type AskedRow, askedQuery, drawAsked, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type ToReceiveIn, toReceiveByProject } from "../issues/whose.ts";
+import { NEWS_LABEL } from "../pages/lists.ts";
 import { railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
 import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
@@ -29,15 +30,26 @@ import { hueOf, projectSign, tile } from "../ui/looks.ts";
 import { count, dayHeading, HERE, more, row, stateSign, time, title } from "../ui/parts.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
-import { type LatestPage, lastIn, latestQuery, looseQuery, type ProjectRow, projectsQuery } from "./store.ts";
+import {
+  type Edition,
+  type LatestPage,
+  lastIn,
+  latestQuery,
+  looseQuery,
+  newsQuery,
+  type ProjectRow,
+  projectsQuery,
+} from "./store.ts";
 import { HOME_WORDS } from "./words.ts";
 
-/** The first screen of the site: what waits for whoever opens it, the projects, and the pages that changed last. */
+/** The first screen of the site: the news, what waits for whoever opens it, the projects, and the pages that changed last. */
 export const homeScreens = new Hono<AppEnv>();
 
 const ALARMS = 5;
 const QUESTIONS = 4;
 const PAGES = 8;
+/** So long an edition stays, where no other comes after it. */
+const NEWS_FOR = 24 * 3_600_000;
 
 homeScreens.get("/", signedIn, async (c) => {
   const now = addressNow(new URL(c.req.url));
@@ -45,7 +57,7 @@ homeScreens.get("/", signedIn, async (c) => {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, review, [said], alarms] = await allOf(work.db, [
+  const [[pulse], rail, rows, latest, [loose], asked, review, [said], alarms, [news]] = await allOf(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
@@ -60,15 +72,17 @@ homeScreens.get("/", signedIn, async (c) => {
     toReceiveByProject(work),
     justSaidQuery(screen),
     screen.viewer.alarms.length ? alarmsQuery(ALARMS) : NOTHING,
+    newsQuery(work, new Date(Date.now() - NEWS_FOR).toISOString()),
   ]);
   noteSeen(work, screen);
   const projects = railProjects(rail);
-  const isEmpty = !projects.length && !latest.length;
+  const isEmpty = !projects.length && !latest.length && !news;
   const works = owner && rows.some(({ issue }) => issue);
   const body = isEmpty
     ? nothing(screen, owner, c.var.config.host)
     : [
         band(alarms, screen),
+        news && edition(news, screen),
         waiting(asked, screen, works, owner),
         toReview(review, screen, projects),
         await cards(work, screen, projects, rows, loose!.n),
@@ -85,6 +99,17 @@ homeScreens.get("/", signedIn, async (c) => {
     }),
   );
 });
+
+/**
+ * The last edition of the news, by its headlines: they are its description, the first one large. The day in its name says
+ * how old it is.
+ */
+function edition({ id, title: name, description }: Edition, screen: Screen): Html {
+  const [first, ...others] = (description ?? "").split(" · ").filter(Boolean);
+  return html`<section class="paper news"><a href="/a/${id}">${first && html`<small>${title(name)}</small>`}<h2>${title(first ?? name)}</h2>${
+    others.length > 0 && html`<p>${others.map((headline, i) => html`${i > 0 && " · "}${title(headline)}`)}</p>`
+  }</a>${more(`/pages?pages.label=${NEWS_LABEL}`, HOME_WORDS[screen.lang].editions)}</section>`;
+}
 
 /** What they are asked, in all projects. While that is nothing, a line tells the owner so where issues are kept. */
 function waiting(asked: AskedRow[], screen: Screen, works: boolean, owner: boolean): Piece {

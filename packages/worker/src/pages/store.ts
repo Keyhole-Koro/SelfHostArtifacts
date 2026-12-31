@@ -1,5 +1,5 @@
 import type { Manifest, Source, VersionFile } from "@codesk/shared";
-import { takeOver } from "../access/restrictions.ts";
+import { type Restriction, takeOver } from "../access/restrictions.ts";
 import { all, allOf, among, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
@@ -211,18 +211,28 @@ export async function insertPage(
   id: string,
   version: NewVersion,
   by: Maker,
-  { project, parent, set }: { project: string | null; parent: string | null; set?: { id: string; key: string } },
+  {
+    project,
+    parent,
+    set,
+    restriction,
+  }: {
+    project: string | null;
+    parent: string | null;
+    set?: { id: string; key: string };
+    restriction?: Restriction | undefined;
+  },
   holds: Sql,
 ): Promise<boolean> {
   const now = new Date().toISOString();
   const done = await batchIf(db, sql`${holds} and ${filesKept(version)}`, [
     ...(project ? [ensureProject(project, now)] : []),
     sql`insert into artifacts (id, title, description, project, parent, position, current_version, created_at, updated_at,
-        set_id, set_key)
+        set_id, set_key, restriction)
       values (${id}, ${version.title}, ${version.description ?? null}, ${project}, ${parent},
         (select coalesce(max(position), 0) + 1 from artifacts
           where parent is ${parent} and project is ${project} and deleted_at is null), 1, ${now}, ${now},
-        ${set?.id ?? null}, ${set?.key ?? null})`,
+        ${set?.id ?? null}, ${set?.key ?? null}, ${restriction ?? null})`,
     ...writeVersion(id, 1, version, by, now),
   ]);
   return done !== undefined;

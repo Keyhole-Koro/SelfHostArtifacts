@@ -2,6 +2,7 @@ import { ISSUE_STATES, type IssueState } from "@codesk/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
+import { NEWS_LABEL } from "../pages/lists.ts";
 
 /** What there is of a project, for its card. */
 export interface ProjectRow {
@@ -49,10 +50,29 @@ export interface LatestPage {
   updated_at: string;
 }
 
-/** The pages that changed last, wherever they are. */
+/**
+ * An edition of the news, which an agent writes for the owner of what happened (docs/pages.md): it has this label, is in no
+ * project, and is closed. A page that somebody has given the label for reasons of their own is a page like all others.
+ */
+const IS_NEWS = sql`(a.project is null and a.restriction is 'view'
+  and exists (select 1 from labels l where l.artifact_id = a.id and l.label = ${NEWS_LABEL}))`;
+
+export interface Edition {
+  id: string;
+  title: string;
+  description: string | null;
+}
+
+/** The last edition that came out since then. What is older tells no news. */
+export const newsQuery = ({ actor }: Pick<Reader, "actor">, since: string): Sql<Edition> =>
+  sql`select a.id, a.title, a.description from artifacts a
+    where a.deleted_at is null and a.updated_at > ${since} and ${IS_NEWS} and ${visibleTo(actor)}
+    order by a.updated_at desc limit 1`;
+
+/** The pages that changed last, wherever they are. The news have a place of their own. */
 export const latestQuery = ({ actor }: Pick<Reader, "actor">, limit: number): Sql<LatestPage> =>
   sql`select a.id, a.title, a.project, a.updated_at from artifacts a
-    where a.deleted_at is null and ${visibleTo(actor)} order by a.updated_at desc limit ${limit}`;
+    where a.deleted_at is null and ${visibleTo(actor)} and not ${IS_NEWS} order by a.updated_at desc limit ${limit}`;
 
 /** How many pages are in no project, in a row of its own. */
 export const looseQuery = ({ actor }: Pick<Reader, "actor">): Sql<{ n: number }> =>

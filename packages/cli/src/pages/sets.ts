@@ -37,6 +37,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     throw badArgs(
       `A set's pages take their titles, descriptions and labels from ${SET_FILE}, and its files from the folder.`,
     );
+  if (input.only_me) throw badArgs("--only-me is for a single page. Close a set's top page in the browser instead.");
   const dir = resolve(input.file_path);
   // Loaded only now: it brings zod along, which nobody else needs but the MCP server.
   const { readSetFile } = await import("./set-file.ts");

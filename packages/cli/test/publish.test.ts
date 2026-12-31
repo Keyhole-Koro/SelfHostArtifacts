@@ -14,16 +14,24 @@ const ID = "x7k2m9q4p1r8t3v6";
 let site: CliFixture;
 let version: number;
 let sent: { method: string; files: string[] }[];
+/** What the site says of who sees the page, and whether it is one from before pages could be published closed. */
+let restriction: "view" | null;
+let isOld: boolean;
 
 beforeEach(async () => {
   version = 0;
   sent = [];
+  [restriction, isOld] = [null, false];
   site = await cliFixture((method, url, body) => {
     if (url === "/api/v1/blobs/check") return { json: { missing: [] } };
     if (method === "DELETE") return { json: { restore: `${site.origin}/settings/trash` } };
-    const page = () => ({ id: ID, url: `${site.origin}/a/${ID}`, title: "Plan", version, versions: [] });
+    const page = () => ({ id: ID, url: `${site.origin}/a/${ID}`, title: "Plan", version, versions: [], restriction });
     if (method === "GET")
       return version ? { json: page() } : { status: 404, json: { error: { code: "not_found", message: "No page" } } };
+    if (url.endsWith("/closed")) {
+      if (isOld) return { status: 404, json: { error: { code: "not_found", message: "Not found" } } };
+      restriction = "view";
+    }
     sent.push({ method, files: Object.keys((JSON.parse(body) as { files: object }).files).sort() });
     version++;
     return { json: page() };
@@ -91,6 +99,33 @@ describe("publishing", () => {
 
     for (let n = 1; n <= 9; n++) writeFileSync(join(dir, `${n}.zip`), "");
     expect((await site.run(["publish", dir])).stdout).toMatch(/\.zip, .*, and 3 more$/m);
+  });
+});
+
+describe("publishing a page that only the owner sees", () => {
+  it("makes it so, and says so, also when it is published again", async () => {
+    const file = join(folder({ "plan.html": "<p>plan</p>" }), "plan.html");
+    for (const says of ["Published", "Updated"])
+      expect((await site.run(["publish", file, "--only-me"])).stdout).toMatch(
+        new RegExp(`^${says}: .*\\(version \\d, only you see it\\)`),
+      );
+    expect(sent.map(({ method }) => method)).toEqual(["POST", "PUT"]);
+    const { call } = await agent();
+    expect(await call("publish", { file_path: file, only_me: true })).toContain("only you see it");
+  });
+
+  it("sends nothing to a page that others see, and nothing to a site that would show it to everybody", async () => {
+    const file = join(folder({ "plan.html": "<p>plan</p>" }), "plan.html");
+    isOld = true;
+    const refused = await site.run(["publish", file, "--only-me"]);
+    expect(refused).toMatchObject({ code: 1, stdout: "" });
+    expect(refused.stderr).toMatch(/older than --only-me .*Nothing was published/);
+    expect(sent).toEqual([]);
+    await publishPage({ file_path: file });
+    await expect(publishPage({ file_path: file, only_me: true })).rejects.toThrow(/others may see it. Nothing was/);
+    expect(sent).toHaveLength(1);
+    const set = folder({ "codesk-set.json": "{}" });
+    await expect(publishPage({ file_path: set, only_me: true })).rejects.toThrow(/for a single page/);
   });
 });
 

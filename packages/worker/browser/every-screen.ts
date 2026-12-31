@@ -169,6 +169,18 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
       .run();
   }
 
+  const headlines = [
+    `${long} leaves on Tuesday`,
+    "The boat may become blue",
+    "いかだの修理が終わった",
+    `What ${long} did`,
+  ];
+  await published("Morning paper, March 1", "<p>Wind.</p>", {
+    labels: ["news"],
+    closed: true,
+    description: headlines.join(" · "),
+  });
+
   const invite = crypto.randomUUID();
   await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'viewer', '2999-01-01')")
     .bind(await sha256Hex(invite))
