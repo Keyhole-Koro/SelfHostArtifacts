@@ -61,6 +61,7 @@ export interface KindWords {
   issues: string;
   pages: string;
   nPages: (n: number) => string;
+  nIssues: (n: number) => string;
   states: Record<IssueState, string>;
   priorities: Record<(typeof PRIORITY_NAMES)[number], string>;
 }
@@ -71,6 +72,7 @@ export const KIND_WORDS = inLanguages<KindWords>({
     issues: "Issues",
     pages: "Pages",
     nPages: (n) => `${n} page${n === 1 ? "" : "s"}`,
+    nIssues: (n) => `${n} issue${n === 1 ? "" : "s"}`,
     states: {
       backlog: "Backlog",
       todo: "Not begun",
@@ -85,6 +87,7 @@ export const KIND_WORDS = inLanguages<KindWords>({
     issues: "課題",
     pages: "ページ",
     nPages: (n) => `${n}ページ`,
+    nIssues: (n) => `${n}件`,
     states: {
       backlog: "バックログ",
       todo: "未着手",

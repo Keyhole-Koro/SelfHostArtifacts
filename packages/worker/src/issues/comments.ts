@@ -11,6 +11,8 @@ import { needComment } from "./issues.ts";
 import {
   type Answered,
   askAgain,
+  checkAnswers,
+  checkAsked,
   checkOwner,
   closedAsk,
   openQuestions,
@@ -35,29 +37,34 @@ interface NewComment {
   reports?: boolean;
 }
 
-/** What the owner can pick from, and which of it whoever asks would take. */
-type Choosing = Pick<IssueCommentInput, "choices" | "recommended">;
+/** What one can pick from, which of it whoever asks would take, and whether only the owner can decide it. */
+type Choosing = Pick<IssueCommentInput, "choices" | "recommended" | "for_owner">;
 
 /** The same as a row keeps it. */
-const picks = ({ choices, recommended }: Choosing = {}): Pick<CommentRow, "choices" | "recommended"> => ({
+const picks = ({
+  choices,
+  recommended,
+  for_owner,
+}: Choosing = {}): Pick<CommentRow, "choices" | "recommended" | "for_owner"> => ({
   choices: choices?.length ? JSON.stringify(choices) : null,
   recommended: recommended ?? null,
+  for_owner: for_owner ? 1 : 0,
 });
 
 const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
   const { id, body, thread, asks, answers, reports } = comment;
-  const { choices, recommended } = picks(asks);
+  const { choices, recommended, for_owner } = picks(asks);
   return [
     sql`insert into issue_comments (id, issue_id, reply_to, author_user, author_device, author_name, body, asks, choices,
-        recommended, answers, reports, created_at)
+        recommended, for_owner, answers, reports, created_at)
       values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
-        ${choices}, ${recommended}, ${answers ? 1 : 0}, ${reports ? 1 : 0}, ${at})`,
+        ${choices}, ${recommended}, ${for_owner}, ${answers ? 1 : 0}, ${reports ? 1 : 0}, ${at})`,
     ...indexComment(id),
     ...followText(origins, { issueId, at }, "", body),
   ];
 };
 
-/** A question for the owner, as a part of a change that lets the issue wait for them. */
+/** A question, as a part of a change that lets the issue wait for the answer. */
 export const question = (origins: readonly string[], stamp: Stamp, body: string, asks: Choosing): Sql[] =>
   newComment(origins, stamp, { id: randomId(), body, asks });
 
@@ -89,7 +96,7 @@ export async function addComment(
   return id;
 }
 
-/** Asks the owner to decide something. */
+/** Asks for a decision, of whoever receives the issue or of the owner alone (whose.ts). */
 async function ask(
   work: Work,
   issue: IssueRow,
@@ -117,9 +124,11 @@ export async function answer(
   const id = randomId();
   await changing(work, issue, async (change) => {
     const { issue, statements, at } = change;
+    if (!told) checkAsked(work, issue);
     if (!told && isClosed(issue.state)) throw closedAsk(issue, issue.state);
     const all = told && !answered.replyTo;
     const settled = all ? await openQuestions(db, issue.id) : await toSettle(db, issue, answered);
+    if (!told) checkAnswers(work, issue, settled);
     const thread = all || !settled[0] ? undefined : threadOf(settled[0]);
     statements.push(
       ...newComment(config.origins, { ...change, by }, { id, body, thread, answers: !told }),
@@ -132,7 +141,7 @@ export async function answer(
 
 /** What a computer sends: an agent says it, or (`as_me`) the person whose computer it is. */
 export async function commentFromComputer(work: Work, issue: IssueRow, input: IssueCommentInput): Promise<string> {
-  const { body, reply_to: replyTo, as_of: asOf, choices, recommended, as_me, decides, settles } = input;
+  const { body, reply_to: replyTo, as_of: asOf, choices, recommended, for_owner, as_me, decides, settles } = input;
   if (input.ask && settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
   if (decides && !as_me)
     throw new Refusal(
@@ -144,7 +153,7 @@ export async function commentFromComputer(work: Work, issue: IssueRow, input: Is
   const person = as_me ? await personOf(work.db, agent.deviceId) : undefined;
   if (person && input.ask)
     throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
-  if (input.ask) return ask(work, issue, { body, replyTo, choices, recommended });
+  if (input.ask) return ask(work, issue, { body, replyTo, choices, recommended, for_owner });
   const by = person ? { ...agent, userId: person.id, name: person.name } : agent;
   if (!decides && !settles) return addComment(work, issue, { body, replyTo }, by);
   if (!person || !decides) return answer(work, issue, { body, replyTo, asOf, told: true }, by);
@@ -180,15 +189,19 @@ export const editComment = (
   work: Work,
   issue: IssueRow,
   id: string,
-  { body, choices, recommended }: IssueCommentEdit,
+  { body, choices, recommended, for_owner }: IssueCommentEdit,
 ): Promise<void> =>
   changing(work, issue, async (change) => {
     const comment = await findComment(work.db, issue.id, id);
     if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
     if (comment.settled_at)
       throw new Refusal(409, "settled", "That question was decided as it is. Ask another one instead of changing it.");
-    if ((choices || recommended) && !comment.asks)
-      throw new Refusal(400, "no_question", "That comment asks nothing, so it has no choices. Ask in a new one.");
+    if ((choices || recommended || for_owner) && !comment.asks)
+      throw new Refusal(
+        400,
+        "no_question",
+        "That comment asks nothing, so there is nothing to choose. Ask in a new one.",
+      );
     const there = { choices: choicesOf(comment), recommended: comment.recommended ?? undefined };
     // Other choices come with what is recommended of them.
     const asks = choices ? { choices, recommended } : { ...there, ...(recommended && { recommended }) };
@@ -196,11 +209,11 @@ export const editComment = (
       const has = there.choices.map((choice) => JSON.stringify(choice)).join(", ");
       throw new Refusal(400, "bad_request", `${NO_CHOICE}. The question has ${has || "none yet: send them with it"}.`);
     }
-    const now = { body: body ?? comment.body, ...picks(asks) };
-    if (now.body === comment.body && now.choices === comment.choices && now.recommended === comment.recommended) return;
+    const now = { body: body ?? comment.body, ...picks({ ...asks, for_owner: for_owner ?? comment.for_owner === 1 }) };
+    if (Object.entries(now).every(([field, value]) => comment[field as keyof typeof now] === value)) return;
     change.statements.push(
       sql`update issue_comments set body = ${now.body}, choices = ${now.choices}, recommended = ${now.recommended},
-          edited_at = ${change.at}
+          for_owner = ${now.for_owner}, edited_at = ${change.at}
         where id = ${id}`,
       ...indexComment(id),
       ...followText(work.config.origins, change, comment.body, now.body),

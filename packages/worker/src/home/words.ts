@@ -4,6 +4,7 @@ export const HOME_WORDS = inLanguages({
   en: {
     waiting: "Waiting for you",
     moreWait: (n: number) => `${n} more`,
+    toReview: "For you to receive",
     latest: "Latest pages",
     allPages: "All pages",
     activity: "Activity",
@@ -17,6 +18,7 @@ export const HOME_WORDS = inLanguages({
   ja: {
     waiting: "判断待ち",
     moreWait: (n: number) => `ほか${n}件`,
+    toReview: "あなたが受け取る",
     latest: "最近のページ",
     allPages: "すべてのページ",
     activity: "更新履歴",

@@ -3,11 +3,7 @@ import type { IssueRef } from "@codesk/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { CLOSED, type CommentRow, ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed } from "./rows.ts";
-
-/** How many open issues wait for the owner to decide something. */
-export const DECIDING = sql`(select count(*) from issues
-  where decision_at is not null and deleted_at is null and state not in ${CLOSED})`;
+import { type CommentRow, ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed } from "./rows.ts";
 
 /** Those of these issues that are there, for whoever asks. */
 export async function findIssues({ db, actor }: Reader, refs: IssueRef[]): Promise<IssueRow[]> {

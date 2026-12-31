@@ -2,7 +2,7 @@ import type { IssueChangeResponse, IssueCreate } from "@codesk/shared";
 import { session, signedJson } from "../client.ts";
 import { badArgs, CommandError } from "../error.ts";
 import { command, tool } from "../operation.ts";
-import { orEmpty, value, values } from "../options.ts";
+import { flag, orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
 import { changeIssue, type Written } from "./edit.ts";
 import { formatChange, USER } from "./format.ts";
@@ -57,7 +57,7 @@ export const create = {
     name: "issue new",
     help: `  codesk issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
-                      [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]… [--recommend <c>]] [--key <KEY>]
+                      [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]… [--recommend <c>] [--owner]] [--key <KEY>]
                                     --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …`,
     words: [0, Infinity],
     options: {
@@ -81,6 +81,7 @@ export const create = {
       ask: value,
       choice: values,
       recommend: value,
+      owner: flag,
     },
     run: async ({ words, options: o }) => {
       const said = words.join(" ").trim();
@@ -107,6 +108,7 @@ export const create = {
           decision: o.ask,
           choices: o.choice,
           recommended: o.recommend,
+          for_owner: o.owner,
         }),
       );
       return made;

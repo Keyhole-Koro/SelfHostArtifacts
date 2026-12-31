@@ -8,6 +8,7 @@ import {
   choosing,
   day,
   deck,
+  isAboutNothing,
   isAChoice,
   issueCommentBody,
   issueKey,
@@ -54,7 +55,7 @@ export const issueCreateSchema = z
     decision: issueCommentBody.optional(),
     ...choosing,
   })
-  .refine((issue) => !issue.choices?.length || issue.decision !== undefined, NO_QUESTION)
+  .refine((issue) => !isAboutNothing(issue, issue.decision !== undefined), NO_QUESTION)
   .refine(isAChoice, NO_CHOICE);
 export type IssueCreate = z.infer<typeof issueCreateSchema>;
 
@@ -101,7 +102,7 @@ export const issueUpdateSchema = z
     (update) => Object.entries(update).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
     "there is nothing to change",
   )
-  .refine((update) => !update.choices?.length || typeof update.decision === "string", NO_QUESTION)
+  .refine((update) => !isAboutNothing(update, typeof update.decision === "string"), NO_QUESTION)
   .refine(isAChoice, NO_CHOICE);
 export type IssueUpdate = z.infer<typeof issueUpdateSchema>;
 
@@ -109,7 +110,7 @@ export const issueCommentSchema = z
   .object({
     body: issueCommentBody,
     reply_to: z.string().max(40).optional(),
-    /** It asks the owner to decide something: the issue waits for them, at the top of the list. */
+    /** It asks for a decision of whoever receives the issue, or of the owner alone (for_owner): it waits at the top of their list. */
     ask: z.boolean().optional(),
     ...choosing,
     /** The person whose computer this is wrote it (with --as-me, or in a program that shows the issues), not an agent. */
@@ -123,12 +124,12 @@ export const issueCommentSchema = z
     /** An agent tells what was decided elsewhere: the question it replies to is settled; without reply_to, all that is asked. */
     settles: z.boolean().optional(),
   })
-  .refine((comment) => !comment.choices?.length || comment.ask === true, NO_QUESTION)
+  .refine((comment) => !isAboutNothing(comment, comment.ask === true), NO_QUESTION)
   .refine(isAChoice, NO_CHOICE);
 export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
 /**
- * What a comment says from now on and, for a question, what the owner can pick from. What is not there stays as it is, so
+ * What a comment says from now on and, for a question, what one can pick from and whether only the owner can. What is not there stays as it is, so
  * only the site can tell whether something that is recommended alone is one of the choices.
  */
 export const issueCommentEditSchema = z

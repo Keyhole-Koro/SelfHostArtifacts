@@ -75,7 +75,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
     started_at: row.started_at,
     ...linkedWith(near, config.origin),
     links: refs.flatMap(({ url, title, kind }) => (kind === "pull" ? [] : [{ url, title, kind }])),
-    comment_list: comments.map(commentView),
+    comment_list: comments.map((comment) => commentView(comment, row)),
   };
   return { issue, maker: maker!, refs, comments, history };
 }
@@ -135,12 +135,13 @@ function linkedWith(near: Neighbour[], origin: string) {
   };
 }
 
-const commentView = (comment: CommentBy): IssueCommentView => ({
+const commentView = (comment: CommentBy, { receiver }: IssueRow): IssueCommentView => ({
   id: comment.id,
   reply_to: comment.reply_to,
   author: comment.author_name,
   by_agent: isByNobody(comment),
   by_owner: comment.role === "root",
+  by_receiver: receiver !== null && comment.author_user === receiver,
   via: comment.author_user !== null ? comment.device_name : null,
   agent_of: comment.author_user === null ? comment.agent_of : null,
   body: comment.body,

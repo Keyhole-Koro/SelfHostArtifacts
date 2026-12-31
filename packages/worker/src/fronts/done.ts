@@ -27,6 +27,7 @@ export type Done =
   | "answered"
   | "told"
   | "settled"
+  | "left"
   | "moved"
   | "deleted"
   | "undone"
@@ -45,7 +46,7 @@ const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.s
 
 /**
  * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3.<the comment>" and
- * "told.HAR-3.<the comment>", which is what they have `said`; "settled.HAR-3"; "moved.HAR-3.todo.done" with the state that
+ * "told.HAR-3.<the comment>", which is what they have `said`; "settled.HAR-3"; "left.HAR-3"; "moved.HAR-3.todo.done" with the state that
  * it had and the one that it has now; "deleted.HAR-3.<its id>"; and for a page "trashed.<its id>".
  */
 export function thingLine(screen: Screen, said: JustSaid | undefined): Html | null {
@@ -59,6 +60,7 @@ export function thingLine(screen: Screen, said: JustSaid | undefined): Html | nu
       undo(screen, `/issues/${key}/comments/${said.id}/delete`, { if_last: "1", back }),
     );
   if (key && what === "settled") return toast(t.settled(key));
+  if (key && what === "left") return toast(t.left(key));
   if (key && what === "moved" && isState(was) && isState(is))
     return toast(
       t.moved(key, KIND_WORDS[screen.lang].states[is]),

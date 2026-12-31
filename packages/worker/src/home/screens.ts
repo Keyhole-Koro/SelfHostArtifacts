@@ -1,21 +1,23 @@
 import type { Shape } from "@codesk/shared";
 import { Hono } from "hono";
-import { isOwner } from "../access/access.ts";
+import { isOwner, projectVisibleTo } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { attempt } from "../core/attempt.ts";
-import { allOf, NOTHING, sql } from "../core/sql.ts";
+import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { thingLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
 import { marksOf, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
+import { reviewAddress } from "../fronts/scene.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
 import { FRONT_WORDS } from "../fronts/words.ts";
 import { type AskedRow, askedQuery, drawAsked, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
+import { type ToReceiveIn, toReceiveByProject } from "../issues/whose.ts";
 import { railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
 import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
@@ -39,16 +41,19 @@ homeScreens.get("/", signedIn, async (c) => {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, [said]] = await allOf(work.db, [
+  const [[pulse], rail, rows, latest, [loose], asked, review, [said]] = await allOf(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
     projectsQuery(work),
     latestQuery(work, PAGES),
     looseQuery(work),
-    owner
-      ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
-      : NOTHING,
+    askedQuery(
+      work,
+      sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN} and ${projectVisibleTo(work.actor, sql`i.project`)}`,
+      { limit: QUESTIONS },
+    ),
+    toReceiveByProject(work),
     justSaidQuery(screen),
   ]);
   const projects = railProjects(rail);
@@ -57,7 +62,8 @@ homeScreens.get("/", signedIn, async (c) => {
   const body = isEmpty
     ? nothing(screen, owner, c.var.config.host)
     : [
-        waiting(asked, screen, works),
+        waiting(asked, screen, works, owner),
+        toReview(review, screen, projects),
         await cards(work, screen, projects, rows, loose!.n),
         latestPages(latest, screen, projects),
       ];
@@ -73,8 +79,8 @@ homeScreens.get("/", signedIn, async (c) => {
   );
 });
 
-/** The issues that wait for the owner, in all projects. While none does, a line says so where issues are kept. */
-function waiting(asked: AskedRow[], screen: Screen, works: boolean): Piece {
+/** What they are asked, in all projects. While that is nothing, a line tells the owner so where issues are kept. */
+function waiting(asked: AskedRow[], screen: Screen, works: boolean, owner: boolean): Piece {
   const t = HOME_WORDS[screen.lang];
   const none = FRONT_WORDS[screen.lang].nothing.waiting;
   if (!asked.length) return works && html`<section class="paper waiting"><p class="empty">${none}</p></section>`;
@@ -84,7 +90,22 @@ function waiting(asked: AskedRow[], screen: Screen, works: boolean): Piece {
     mayAnswer,
     leadsTo: (key) => `/issues/${key}`, // Nothing opens beside what stands here.
     named: true,
-  })}${total > asked.length && more("/issues?issues.waiting=true", t.moreWait(total - asked.length))}</section>`;
+  })}${total > asked.length && (owner ? more("/issues?issues.waiting=true", t.moreWait(total - asked.length)) : html`<p class="soft">${t.moreWait(total - asked.length)}</p>`)}</section>`;
+}
+
+/** Where something was made that they are to receive, with how much. */
+function toReview(those: readonly ToReceiveIn[], screen: Screen, projects: readonly RailProject[]): Piece {
+  if (!those.length) return null;
+  const all = those.reduce((sum, { n }) => sum + n, 0);
+  return html`<section class="paper to-review"><h2>${HOME_WORDS[screen.lang].toReview}${count(all)}</h2><div class="rows">${those.map(
+    ({ project, n }) =>
+      row({
+        href: reviewAddress(project),
+        title: project,
+        sign: projectSign(projects, project),
+        end: KIND_WORDS[screen.lang].nIssues(n),
+      }),
+  )}</div></section>`;
 }
 
 /** A card for each project, the one in which something happened last first. */

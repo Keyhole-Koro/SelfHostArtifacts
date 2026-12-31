@@ -785,6 +785,7 @@ describe("a page that was just begun", () => {
     await page.getByRole("link", { name: "Pages" }).first().click();
     await expect(said(page)).toContainText("What you wrote in “Specs” is kept on this device.");
     await later(page);
+    mayLog(/access control checks/); // WebKit's, of a list that was just being asked for anew when its screen went away
     await page.goto(`${specs}/edit`);
     await expect(textOf(page)).toHaveText("SpecsBread.");
     await page.getByRole("link", { name: "Cancel" }).click();

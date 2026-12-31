@@ -15,7 +15,7 @@ import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { answers } from "../asked.ts";
 import { wholeIssue } from "../detail.ts";
 import { stands, whoWrote } from "../pieces.ts";
-import { receivePart } from "../receive-part.ts";
+import { isAskedHere, receivePart } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { reviewPart } from "../review-part.ts";
 import { keyOf } from "../rows.ts";
@@ -85,11 +85,10 @@ function acts({ screen, key, mayWrite, mayChange }: Shown) {
 
 /** From above: what it is, what waits, what it is about, its parts, and what was said. `below`: the right pane, on a phone. */
 function centre(shown: Shown, below: Piece): Piece {
-  const { screen, row: issue, key, isOwner, mayWrite, mayChange, render, editing } = shown;
+  const { screen, row: issue, key, mayWrite, mayChange, render, editing } = shown;
   const t = ISSUE_WORDS[screen.lang];
   const asks =
-    issue.decision_at &&
-    isOwner &&
+    isAskedHere(screen, issue, shown.issue.questions) &&
     html`<section class="now" id="ask" aria-label="${t.waits}"><h3>${t.waits}</h3>${answers(key, shown.issue.questions, screen, { mayAnswer: mayWrite, render })}</section>`;
   // The script shows it to whoever has begun to rewrite this in their browser, and has not saved it yet.
   const goOn =

@@ -57,6 +57,7 @@ export type Happening =
   | "unanswered"
   | "waiting"
   | "settled"
+  | "left_to_owner"
   | "reviewed"
   | "unreviewed"
   | "taken"

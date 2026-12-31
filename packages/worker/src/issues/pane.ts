@@ -11,11 +11,11 @@ import { hueOf, type KnownProject } from "../ui/looks.ts";
 import { title as called, form, row, stateSign, time } from "../ui/parts.ts";
 import { part, props, toPage } from "../ui/pieces.ts";
 import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
-import { type AskedIssue, answers, folded, QUESTIONS } from "./asked.ts";
+import { type AskedIssue, answers, folded, type Question, questionsOf } from "./asked.ts";
 import type { AgentOf } from "./history.ts";
 import { blockersOfRow } from "./links.ts";
 import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
-import { receivePart, receives } from "./receive-part.ts";
+import { isAskedHere, receivePart, receives } from "./receive-part.ts";
 import { reviewPart } from "./review-part.ts";
 import { takersIn, takersOfRow } from "./reviewed.ts";
 import { OPEN_QUESTION } from "./rows.ts";
@@ -71,7 +71,7 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
     from (select t.key || '-' || o.number as key, o.title, o.state from issues o where ${which} and +o.project = i.project and o.deleted_at is null
       order by o.number))`;
   return sql`select t.key || '-' || i.number as key, i.project, i.title, i.body, i.state, i.priority, i.created_at, i.author_name,
-      i.author_user, u.name as agent_of, u.id as agent_of_id, i.decision_at as since, ${QUESTIONS} as questions,
+      i.author_user, u.name as agent_of, u.id as agent_of_id, i.decision_at as since, ${questionsOf()} as questions,
       (select name from issue_milestones where id = i.milestone) as milestone,
       (select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label)) as labels,
       (select json_group_array(json_object('kind', kind, 'url', url, 'title', title, 'state', state, 'page', page))
@@ -110,13 +110,12 @@ interface Other {
 }
 
 interface PaneWays {
-  mayAnswer: boolean;
   /** It opens beside issues of all these projects, and says of which one it is. */
   projects?: readonly KnownProject[] | undefined;
 }
 
 /** `rows` are the answer to paneQuery; undefined: the database gave none. */
-export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswer, projects }: PaneWays): Html {
+export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { projects }: PaneWays = {}): Html {
   const [issue] = rows ?? [];
   const t = ISSUE_WORDS[screen.lang];
   const close = html`<a class="tool" href="${addressWith(screen.url, { open: null })}" data-close aria-label="${t.close}">${icon("close", 20)}</a>`;
@@ -131,11 +130,12 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
   const project = projects && (projects.find(({ name }) => name === issue.project) ?? { name: issue.project });
   const mayWrite = screen.viewer.sessionKind === "full";
   const mayChange = mayWrite && !!issue.changeable;
-  const isAsked = !!issue.since && mayAnswer;
+  const questions = JSON.parse(issue.questions) as Question[];
+  const isAsked = mayWrite && isAskedHere(screen, { ...issue, decision_at: issue.since }, questions);
 
   return html`<section class="block detail" data-key="${key}"${attributes({ style: project && `--h:${hueOf(project)}` })}><div class="over">${stands(screen, issue, mayChange)}${close}</div>
 <h2>${called(issue.title)}</h2><p class="made"><span>${key}</span>${time(issue.created_at, screen.clock)}<span>${t.madeBy(whoWrote(issue, screen))}</span></p>${
-    isAsked && html`<div class="now">${answers(key, JSON.parse(issue.questions), screen, { mayAnswer, render })}</div>`
+    isAsked && html`<div class="now">${answers(key, questions, screen, { mayAnswer: mayWrite, render })}</div>`
   }${issue.state === "in_review" && review()}${issue.body.trim() && html`<div class="md say">${render(issue.body)}</div>`}${reviewed()}${props(
     [
       [t.project, project && html`<a href="${projectAddress(project.name)}">${project.name}</a>`],

@@ -13,10 +13,10 @@ export const asks = (block: FrontBlock): block is AskBlock => block.show === "as
 
 const USUAL_LIMIT = 5;
 
-/** Only the owner can answer, so nobody else sees that something is asked. */
+/** What waits for the owner. Nobody else has such a block (waiting.ts): what they are asked is at home, and in the sprint. */
 export function askQuery({ limit = USUAL_LIMIT }: Pick<AskBlock, "limit">, look: WideLook, skip = 0): Sql<AskedRow> {
   const theirs = isOwner(look.reader.actor) ? sql`true` : sql`false`;
-  return askedQuery(sql`${rowsOf("issues", look, { waiting: true })} and ${theirs}`, limit, skip);
+  return askedQuery(look.reader, sql`${rowsOf("issues", look, { waiting: true })} and ${theirs}`, { limit, skip });
 }
 
 export const drawAsk: Draw<AskBlock, AskedRow[]> = (_block, rows, scene) => {

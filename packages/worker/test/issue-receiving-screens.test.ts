@@ -126,7 +126,7 @@ describe("one after the other", () => {
       ),
     );
     expect(centre(html)).toMatch(new RegExp(`^${urgent} Urgent in review since \\S+ 1 of 3 Urgent `));
-    expect(dock(html)).toEqual(["Home", "Menu", "Review 3", "Previous", "Next"]);
+    expect(dock(html)).toEqual(["Home 4", "Menu", "Review 3", "Previous", "Next"]);
     expect(linkTo(html, "Next")).toBe(`/p/Shoal/review?issue=${low}`);
 
     // Received, the next one is there, and the line that says so can take it back.
@@ -166,7 +166,7 @@ describe("one after the other", () => {
     expect(decide(next.html)).toBe("Once you receive it, the issue is done. … Receive");
     const none = await receive(next.html, two);
     expect(centre(none.html)).toBe("Review Nothing waits for you to receive it.");
-    expect(dock(none.html)).toEqual(["Home", "Menu", "Review"]);
+    expect(dock(none.html)).toEqual(["Home 4", "Menu", "Review"]);
 
     const waits = (await see(`/p/Creek/review?issue=${one}`)).html;
     expect(decide(waits)).toMatch(/^Received \S+( now)? Take back It is done once its pull requests are merged\.$/);

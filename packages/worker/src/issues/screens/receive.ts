@@ -26,7 +26,7 @@ import { type CommentBy, wholeIssue } from "../detail.ts";
 import { findIssue } from "../issues.ts";
 import { headOf, pullRow, urgency } from "../pieces.ts";
 import { isOnItsWay } from "../pulls.ts";
-import { isReceived, receives } from "../receive-part.ts";
+import { isAskedHere, isReceived, receives } from "../receive-part.ts";
 import { type ToReceive, toReceiveQuery } from "../receiving.ts";
 import type { IssueRow } from "../rows.ts";
 import { facts } from "./facts.ts";
@@ -220,12 +220,11 @@ function nothing({ it, mine }: Queue, asked: string, gone: IssueRow | undefined)
 
 /** From above: which one it is, what is asked, what was made and how to look at it, and what was asked for. */
 function centre(shown: Shown, queue: Queue, below: Piece): Html {
-  const { screen, row: issue, key, isOwner, mayWrite, render, refs, comments, history } = shown;
+  const { screen, row: issue, key, mayWrite, render, refs, comments, history } = shown;
   const t = WORDS[screen.lang];
   const words = ISSUE_WORDS[screen.lang];
   const asks =
-    issue.decision_at &&
-    isOwner &&
+    isAskedHere(screen, issue, shown.issue.questions) &&
     html`<section class="now" id="ask" aria-label="${words.waits}"><h3>${words.waits}</h3>${answers(key, shown.issue.questions, screen, { mayAnswer: mayWrite, render })}</section>`;
   const last = history.findLast(({ kind }) => kind === "accepted" || kind === "unaccepted" || kind === "returned");
   const isPushed = last?.kind === "unaccepted" && !!JSON.parse(last.detail ?? "{}").url;

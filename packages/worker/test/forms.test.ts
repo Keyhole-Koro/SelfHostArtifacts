@@ -71,6 +71,7 @@ const FORMS: Record<string, string[]> = {
     "POST /issues/:key/comments",
     "POST /issues/:key/comments/:id",
     "POST /issues/:key/comments/:id/delete",
+    "POST /issues/:key/comments/:id/leave",
     "POST /issues/:key/return",
     "POST /watch",
   ],

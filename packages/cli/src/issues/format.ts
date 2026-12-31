@@ -28,7 +28,7 @@ export const gist = (text: string): string => {
 /** What there is to know about an issue besides its title and state, in one line. `who` decides: "you" or "the user". */
 function about(i: IssueSummary, who: string): string[] {
   return [
-    ...(i.decision_since ? [`waits for ${who === "you" ? "your" : `${who}'s`} decision`] : []),
+    ...(i.decision_since ? [`waits for ${decidedBy(i, who)} decision`] : []),
     ...(i.reviewed_at ? ["reviewed"] : []),
     ...(i.state === "in_review" ? (i.accepted_at ? ["received, can be merged"] : receivedBy(i)) : []),
     ...(i.priority ? [PRIORITY_NAMES[i.priority]!] : []),
@@ -41,6 +41,13 @@ function about(i: IssueSummary, who: string): string[] {
     ...(i.boxes ? [`${i.boxes.done}/${i.boxes.total} boxes`] : []),
     ...i.pulls.map((p) => `PR ${p.state ?? ""} ${p.url}`.replace("  ", " ")),
   ];
+}
+
+/** Whose decision it waits for: of the owner, unless somebody else is asked everything that is asked. */
+function decidedBy({ questions }: Pick<IssueSummary, "questions">, who: string): string {
+  const [to] = questions.map((question) => question.to ?? null);
+  if (to && questions.every((question) => question.to === to)) return `${JSON.stringify(to)}'s`;
+  return who === "you" ? "your" : `${who}'s`;
 }
 
 /** Who looks at what was made, if that is not the owner. */
@@ -116,7 +123,7 @@ export function formatIssue(
     `Made by ${writtenBy(d)} ${localMinute(d.created_at)}, last changed ${localMinute(d.updated_at)}`,
     ...(d.decision_since
       ? [
-          `Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${localMinute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
+          `Waits for ${decidedBy(d, who)} decision since ${localMinute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
         ]
       : []),
     ...(d.reviewed_at

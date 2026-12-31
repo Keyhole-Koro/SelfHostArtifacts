@@ -1,4 +1,5 @@
 import { NOTHING, type Sql, sql } from "../core/sql.ts";
+import type { Reader } from "../core/work.ts";
 import { renderMarkdown } from "../render/markdown.ts";
 import { LANGUAGES } from "../ui/diagrams.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
@@ -7,10 +8,11 @@ import { inLanguages, type Lang } from "../ui/lang.ts";
 import { form as sends, title } from "../ui/parts.ts";
 import { addressAfter, justDone, type Screen } from "../ui/screen.ts";
 import { ISSUES_BY_KEY, OPEN_QUESTION } from "./rows.ts";
+import { askedOf, waitsFor } from "./whose.ts";
 
-// What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
+// What issues ask, wherever it is shown: on the front of a project, at home, in a sprint, beside a list and on the issue.
 
-/** An issue that waits for the owner to decide something. */
+/** An issue that waits for somebody to decide something. */
 export interface AskedIssue {
   key: string;
   title: string;
@@ -18,7 +20,7 @@ export interface AskedIssue {
   body: string;
   /** Since when it waits. */
   since: string;
-  /** JSON: its open questions, as QUESTIONS has them. None: it waits without saying for what. */
+  /** JSON: its open questions, as questionsOf() has them. None: it waits without saying for what. */
   questions: string;
 }
 
@@ -35,23 +37,35 @@ export interface Question {
   /** The choice that whoever asks would take. */
   recommended: string | null;
   as_of: string;
+  /** Who is asked, by name: whoever receives the issue. Null: the owner. */
+  to: string | null;
 }
 
-/** The open questions of the issue `i` of a query. */
-export const QUESTIONS = sql`(select json_group_array(json_object('id', id, 'body', body, 'choices', json(coalesce(choices, '[]')),
-    'recommended', recommended, 'as_of', as_of))
-  from (select id, body, choices, recommended, coalesce(edited_at, created_at) as as_of from issue_comments c
-    where c.issue_id = i.id and ${OPEN_QUESTION} order by c.created_at, c.n))`;
+/** The open questions of the issue `i` of a query: all of them, or `those`. */
+export const questionsOf = (those: Sql = sql`true`): Sql =>
+  sql`(select json_group_array(json_object('id', id, 'body', body, 'choices', json(coalesce(choices, '[]')),
+    'recommended', recommended, 'as_of', as_of, 'to', "to"))
+  from (select id, body, choices, recommended, coalesce(edited_at, created_at) as as_of,
+      case when c.for_owner = 0 then (select name from users where id = i.receiver) end as "to" from issue_comments c
+    where c.issue_id = i.id and ${OPEN_QUESTION} and ${those} order by c.created_at, c.n))`;
 
 /** Whoever asked waits for the answer: those first, then what is urgent, and what has waited longest. */
 const FIRST_TO_ANSWER = sql`not exists (select 1 from issue_comments c where c.issue_id = i.id and ${OPEN_QUESTION}),
   case i.priority when 0 then 5 else i.priority end, i.decision_at, i.number`;
 
-/** Of the issues `i` for which `those` holds, the ones to answer first, and in each row how many there are in all. */
-export const askedQuery = (those: Sql, limit: number, skip = 0): Sql<AskedRow> =>
-  sql`select t.key || '-' || i.number as key, i.title, i.project, i.body, i.decision_at as since, ${QUESTIONS} as questions, one.total from (
+/**
+ * Of the issues `i` for which `those` holds, the ones that wait for whoever asks, with what they are to answer: which to
+ * answer first, and in each row how many there are in all.
+ */
+export const askedQuery = (
+  { actor }: Pick<Reader, "actor">,
+  those: Sql,
+  { limit, skip = 0 }: { limit: number; skip?: number },
+): Sql<AskedRow> =>
+  sql`select t.key || '-' || i.number as key, i.title, i.project, i.body, i.decision_at as since,
+      ${questionsOf(askedOf(actor))} as questions, one.total from (
       select i.id as row, row_number() over (order by ${FIRST_TO_ANSWER}) as at, count(*) over () as total
-      from issues i where ${those} order by at limit ${limit} offset ${skip}
+      from issues i where ${those} and ${waitsFor(actor)} order by at limit ${limit} offset ${skip}
     ) one cross join ${ISSUES_BY_KEY} where i.id = one.row order by one.at`;
 
 /** What whoever looks has just written about an issue. */
@@ -77,6 +91,9 @@ const WORDS = inLanguages({
     other: "Write another answer",
     answer: "Answer",
     settle: "Nothing to decide",
+    leave: "Leave it to the owner",
+    asks: (who: string) => `${who} is asked`,
+    asksOwner: "The owner is asked",
   },
   ja: {
     asksNothing: "判断待ちですが、質問は書かれていません。",
@@ -86,6 +103,9 @@ const WORDS = inLanguages({
     other: "ほかの答えを書く",
     answer: "答える",
     settle: "決めることはない",
+    leave: "オーナーに任せる",
+    asks: (who) => `${who}に聞いています`,
+    asksOwner: "オーナーに聞いています",
   },
 });
 
@@ -119,12 +139,29 @@ export function answers(
   }: { mayAnswer: boolean; body?: string; render?: (markdown: string) => Html },
 ): Piece {
   const t = WORDS[screen.lang];
+  const isOwner = screen.viewer.role === "root";
   if (!questions.length)
     return html`<div class="ask"><p class="soft">${title(t.asksNothing)}</p>${body?.trim() && written(body)}${mayAnswer ? form(html`${field(key)}${settle()}`) : null}</div>`;
   return questions.map((question) => {
     const inner = question.choices.length ? choose(question) : html`${field(question.id)}${settle()}`;
-    return html`<div class="ask" data-key="${question.id}">${written(question.body)}${mayAnswer ? form(inner, question) : null}</div>`;
+    // The owner can answer what somebody else is asked. Nobody can answer for the owner.
+    const isAsked = question.to === null ? isOwner : !isOwner;
+    const whom =
+      !isAsked && html`<p class="soft">${title(question.to === null ? t.asksOwner : t.asks(question.to))}</p>`;
+    const may = mayAnswer && (isAsked || isOwner);
+    return html`<div class="ask" data-key="${question.id}">${written(question.body)}${whom}${may && form(inner, question)}${may && !isOwner && leave(question)}</div>`;
   });
+
+  /** Whoever receives the issue does not have to know everything. */
+  function leave({ id }: Question): Html {
+    const back = addressAfter(screen, "left", key);
+    return sends(
+      screen,
+      `/issues/${key}/comments/${id}/leave`,
+      { back },
+      html`<button class="btn flat">${t.leave}</button>`,
+    );
+  }
 
   function written(markdown: string): Html {
     return folded(markdown, render(markdown), screen.lang);

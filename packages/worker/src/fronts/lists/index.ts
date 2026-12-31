@@ -40,7 +40,7 @@ export const LISTS: Record<FrontKind, (it: ListPlace) => FullList> = { issues: i
 
 /** Everything of a kind that there is in a project. Undefined: this part of the list is not there any more. */
 export async function listScreen(it: Around, kind: FrontKind): Promise<Html | undefined> {
-  const { screen, spot, front, mayChange } = it;
+  const { screen, spot, front } = it;
   if (kind === "issues" && !it.keepsIssues) return inside(it, { at: kind, draw: () => ({ centre: noIssues(it) }) });
   const look = { ...it.look, text: spot.text };
   const { project, picked } = look;
@@ -63,7 +63,7 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
       chosen: open
         ? {
             label: open,
-            inner: drawPane(pane, screen, { mayAnswer: mayChange }),
+            inner: drawPane(pane, screen),
             close: addressWith(screen.url, { open: null }),
           }
         : undefined,

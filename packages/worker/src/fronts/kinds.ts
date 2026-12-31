@@ -5,6 +5,7 @@ import type { Reader } from "../core/work.ts";
 import { saysAll } from "../issues/filter.ts";
 import { blockersOfRow } from "../issues/links.ts";
 import { NOT_BEGUN, OPEN } from "../issues/rows.ts";
+import { waitsFor } from "../issues/whose.ts";
 import { workOfRow } from "../issues/work.ts";
 import { OPEN_THREADS } from "../pages/comments.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
@@ -46,9 +47,9 @@ interface KindSql {
   /** What a list shows of a field, as far as whoever reads it may know. */
   value(reader: Reader): ByField<Sql>;
   /** That a row has one of these values in a field. */
-  has: ByField<(values: Values) => Sql>;
+  has: ByField<(values: Values, reader: Reader) => Sql>;
   /** What a list is sorted by for a field, and in which order its groups come: the smallest first. */
-  rank: ByField<Sql>;
+  rank(reader: Reader): ByField<Sql>;
   /** The order of a list that says none. */
   usual: Sql;
   /** That a row has all of some words. */
@@ -90,7 +91,7 @@ const ISSUES: Complete<"issues"> = {
     priority: sql`i.priority`,
     milestone: sql`(select name from issue_milestones where id = i.milestone)`,
     label: sql`(select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label))`,
-    waiting: sql`i.decision_at is not null`,
+    waiting: waitsFor(actor),
     // Of one that somebody has begun, nobody asks any more.
     reviewed: sql`case when i.state in ${NOT_BEGUN} then i.reviewed_at is not null end`,
     blocked: blockersOfRow({ actor }),
@@ -110,19 +111,19 @@ const ISSUES: Complete<"issues"> = {
     milestone: (values) => sql`i.milestone in (select id from issue_milestones where name in ${among(values)})`,
     label: (values) =>
       sql`exists (select 1 from issue_labels l where l.issue_id = i.id and l.label in ${among(values)})`,
-    waiting: (values) => sql`(i.decision_at is not null) in ${among(values)}`,
+    waiting: (values, { actor }) => sql`${waitsFor(actor)} in ${among(values)}`,
     reviewed: (values) => sql`(i.state in ${NOT_BEGUN} and (i.reviewed_at is not null) in ${among(values)})`,
   },
-  rank: {
+  rank: ({ actor }) => ({
     state: STATE_RANK,
     priority: PRIORITY_RANK,
     // The one that is due first, then those without a day; last what is in none.
     milestone: sql`coalesce((select coalesce(due, '~') || created_at from issue_milestones where id = i.milestone), '~~')`,
-    waiting: sql`i.decision_at is null`,
+    waiting: sql`not ${waitsFor(actor)}`,
     reviewed: sql`i.reviewed_at is null`,
     opened: sql`i.created_at`,
     updated: CHANGED,
-  },
+  }),
   // Of those that are closed, nobody asks any more how urgent they were.
   usual: sql`${STATE_RANK}, case when i.closed_at is null then ${PRIORITY_RANK} end, ${CHANGED} desc, i.number desc`,
   says: (text, { reader }) => saysAll(reader.actor, text),
@@ -148,7 +149,7 @@ const PAGES: Complete<"pages"> = {
   has: {
     label: (values) => sql`exists (select 1 from labels l where l.artifact_id = a.id and l.label in ${among(values)})`,
   },
-  rank: { title: sql`a.title collate nocase`, created: sql`a.created_at`, updated: sql`a.updated_at` },
+  rank: () => ({ title: sql`a.title collate nocase`, created: sql`a.created_at`, updated: sql`a.updated_at` }),
   usual: sql`a.updated_at desc`,
   says: (text) => joined([sql`true`, ...wordsOf(text).map(namedWith)], " and "),
 };
@@ -182,7 +183,7 @@ const isFound = (kind: FrontKind, { found, picked }: WideLook, { but }: Beyond =
 export function fitting(kind: FrontKind, look: WideLook, where: Where = {}, beyond: Beyond = {}): Sql {
   const { has, says, row } = KINDS[kind];
   const wanted = Object.entries({ ...look.picked[kind], ...where }).filter(([field]) => field !== beyond.but);
-  const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
+  const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound), look.reader) ?? []);
   if (kind === "issues" && !beyond.closed && !wanted.some(([field]) => field === "state"))
     conditions.push(sql`i.state in ${OPEN}`);
   if (look.text)

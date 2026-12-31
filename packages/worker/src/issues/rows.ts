@@ -66,6 +66,8 @@ export interface CommentRow {
   choices: string | null;
   /** Which of them whoever asks would take. */
   recommended: string | null;
+  /** 1: only the owner can answer it (whose.ts). */
+  for_owner: number;
   settled_at: string | null;
   answers: number;
   /** 1: an agent hands over with it what it has made. */

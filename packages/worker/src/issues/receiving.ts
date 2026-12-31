@@ -15,22 +15,15 @@ import { type IssueState, STATE_NAMES } from "@codesk/shared";
 import { isOwnerInPerson, projectVisibleTo, whoSeesProject } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, first, NOTHING, type Sql, sql } from "../core/sql.ts";
-import type { Actor, Reader, Work } from "../core/work.ts";
+import type { Reader, Work } from "../core/work.ts";
 import { remark } from "./comments.ts";
 import { isOnItsWay } from "./pulls.ts";
 import { openQuestions, waitAgain } from "./questions.ts";
 import { ISSUES_BY_KEY, type IssueRow, keyOf, type RefRow } from "./rows.ts";
 import { moveTo } from "./states.ts";
+import { isReceiver, isTheirs } from "./whose.ts";
 import { staleBefore } from "./work.ts";
 import { changing, tell } from "./writing.ts";
-
-/** Whether whoever asks is the one who receives it. */
-export const isReceiver = ({ actor }: Pick<Reader, "actor">, { receiver }: Pick<IssueRow, "receiver">): boolean =>
-  receiver === null ? isOwnerInPerson(actor) : actor.type === "user" && actor.id === receiver;
-
-/** The same of the issue `i` of a query. */
-const isTheirs = (actor: Actor): Sql =>
-  sql`(case when i.receiver is null then ${isOwnerInPerson(actor) ? 1 : 0} else i.receiver is ${actor.type === "user" ? actor.id : null} end)`;
 
 function checkReceiver(work: Work, issue: IssueRow): void {
   if (isReceiver(work, issue)) return;

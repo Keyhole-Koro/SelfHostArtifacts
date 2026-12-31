@@ -11,7 +11,7 @@ import { addressAfter } from "../../ui/screen.ts";
 import { setBoxAt } from "../boxes.ts";
 import { updateIssue } from "../changes.ts";
 import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
-import { checkOwner, nothingToDecide } from "../questions.ts";
+import { checkOwner, leaveToOwner, nothingToDecide } from "../questions.ts";
 import { accept, giveBack, nameReceiver, takeBack } from "../receiving.ts";
 import { review, unreview } from "../reviewed.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
@@ -151,13 +151,12 @@ function written(text = ""): string {
   return checked(issueCommentBody, text, "too_long");
 }
 
-/** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */
+/** A comment, or (`decides`) an answer: a choice, a word of their own, or that there is nothing to decide. */
 issueForms.post(`${KEY}/comments`, passkeyed, fromForm, once, async (c) => {
-  const { work, viewer } = c.var;
+  const { work } = c.var;
   const issue = await itsIssue(c);
   const f = await formFields(c);
   const decides = f.one("decides") === "1";
-  if (decides) checkOwner(viewer.role);
   const [replyTo, asOf] = [f.one("reply_to") || undefined, f.one("as_of") || undefined];
   const back = f.one("back");
   if (decides && f.one("settle")) {
@@ -179,6 +178,13 @@ issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   checkWriter(c.var.work, comment);
   await editComment(c.var.work, issue, comment.id, { body: written((await formFields(c)).one("body")) });
   return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
+});
+
+/** Whoever receives the issue leaves a question to the owner. */
+issueForms.post(`${KEY}/comments/:id/leave`, passkeyed, fromForm, async (c) => {
+  const { issue, comment } = await itsComment(c);
+  await leaveToOwner(c.var.work, issue, comment.id);
+  return c.redirect(backTo(c, (await formFields(c)).one("back"), keyOf(issue)), 303);
 });
 
 /** `if_last`: in the line that says what was just written, which takes nothing back from which somebody has gone on. */

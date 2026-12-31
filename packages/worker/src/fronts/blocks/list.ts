@@ -7,6 +7,7 @@ import {
   type Where,
 } from "@codesk/shared";
 import { type Sql, sql } from "../../core/sql.ts";
+import type { Reader } from "../../core/work.ts";
 import { urgency } from "../../issues/pieces.ts";
 import { workIn } from "../../issues/work.ts";
 import { markPlace } from "../../issues/work-marks.ts";
@@ -66,18 +67,18 @@ export function listQuery(block: ListBlock, look: Look): Sql<ListRow | LeafRow> 
   const most = block.limit ?? USUAL_LIMIT;
   const limit = sql`limit ${most}`;
   if (!group || isTime(of, group)) {
-    const first = sql`select ${column(row, "row")} ${those} order by ${orderOf(block)} ${limit}`;
+    const first = sql`select ${column(row, "row")} ${those} order by ${orderOf(block, look.reader)} ${limit}`;
     const counts = sql`${countOf(of, look, where)} as total, null as in_group`;
     if (!group || !look.page) return shownOf(block, look, first, counts);
-    const places = sql`select ${column(id, "id")}, row_number() over (order by ${orderOf(block)}) as at ${those}`;
+    const places = sql`select ${column(id, "id")}, row_number() over (order by ${orderOf(block, look.reader)}) as at ${those}`;
     const skipped = sql`(select n from before)`;
     return sql`with before as materialized (select coalesce(max(at) - ${BEFORE + 1}, 0) as n from (${places})
         where id = ${look.page} and at > ${most})
       ${shownOf(block, look, sql`${first} offset ${skipped}`, counts, sql`${skipped} as skipped`)}`;
   }
   const by = value(look.reader)[group]!;
-  const chosen = sql`select "row", "group" from (select ${column(row, "row")}, ${column(by, "group")}, ${rank[group] ?? sql`null`} as rank,
-    row_number() over (partition by ${by} order by ${orderOf(block)}) as at ${those}) order by at, rank, "group" ${limit}`;
+  const chosen = sql`select "row", "group" from (select ${column(row, "row")}, ${column(by, "group")}, ${rank(look.reader)[group] ?? sql`null`} as rank,
+    row_number() over (partition by ${by} order by ${orderOf(block, look.reader)}) as at ${those}) order by at, rank, "group" ${limit}`;
   return sql`with many as materialized (select ${column(by, "group")}, count(*) as n ${those} group by 1)
     ${shownOf(block, look, chosen, sql`(select sum(n) from many) as total, (select n from many where "group" is one."group") as in_group`)}`;
 }
@@ -88,7 +89,7 @@ export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql<L
     block,
     look,
     sql`select ${column(KINDS[block.of].row, "row")} from ${KINDS[block.of].from} where ${rowsOf(block.of, look, block.where)}
-      order by ${orderOf(block)} limit ${block.limit ?? USUAL_LIMIT} offset ${skip}`,
+      order by ${orderOf(block, look.reader)} limit ${block.limit ?? USUAL_LIMIT} offset ${skip}`,
   );
 
 /** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
@@ -105,11 +106,12 @@ export function shownOf<Row extends ListRow = ListRow>(
   if (project === undefined) wanted.add("project");
   if (block.group) wanted.add(block.group);
   const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...more];
-  return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
+  return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block, reader)}`;
 }
 
-function orderOf({ of, group, sort: asked }: ListBlock): Sql {
-  const { rank, usual } = KINDS[of];
+function orderOf({ of, group, sort: asked }: ListBlock, reader: Reader): Sql {
+  const { usual } = KINDS[of];
+  const rank = KINDS[of].rank(reader);
   const byMonth = !!group && isTime(of, group);
   const sort = asked ?? (byMonth ? `-${group}` : undefined);
   const field = sort?.replace(/^-/, "");

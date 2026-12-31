@@ -68,6 +68,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   const keys = new Map(parents.map(({ id, key }) => [id, key]));
   const names = new Map(milestones.map(({ id, name }) => [id, name]));
   const person = new Map(people.map(({ id, name }) => [id, name]));
+  const receiverOf = ({ receiver }: IssueRow): string | null => (receiver && person.get(receiver)) ?? null;
   const workOf = workBy(work, now);
   return issues.map((issue) => ({
     key: keyOf(issue),
@@ -78,9 +79,9 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
     priority: issue.priority,
     labels: labelsOf(issue).map(({ label }) => label),
     decision_since: issue.decision_at,
-    questions: questionsOf(issue).map(questionView),
+    questions: questionsOf(issue).map((question) => questionView(question, receiverOf(issue))),
     reviewed_at: issue.reviewed_at,
-    receiver: (issue.receiver && person.get(issue.receiver)) ?? null,
+    receiver: receiverOf(issue),
     accepted_at: issue.accepted_at,
     accepted_by: (issue.accepted_by && person.get(issue.accepted_by)) ?? null,
     milestone: (issue.milestone && names.get(issue.milestone)) ?? null,
@@ -114,8 +115,9 @@ function byIssue<Row extends { issue_id: string }>(rows: Row[]): (issue: IssueRo
   return ({ id }) => lists.get(id) ?? [];
 }
 
-const questionView = (question: CommentRow): IssueQuestion => ({
+const questionView = (question: CommentRow, receiver: string | null): IssueQuestion => ({
   id: question.id,
+  to: question.for_owner ? null : receiver,
   body: question.body,
   choices: choicesOf(question),
   recommended: question.recommended,

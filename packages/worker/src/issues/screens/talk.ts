@@ -6,6 +6,7 @@ import { form, time, title } from "../../ui/parts.ts";
 import type { CommentBy } from "../detail.ts";
 import type { HistoryRow } from "../history.ts";
 import { headOf, shortAddress, whoActed, whoWrote } from "../pieces.ts";
+import { isAskedHere } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { choicesOf } from "../rows.ts";
 import { type Detail, happened, type Naming, together } from "./happened.ts";
@@ -18,7 +19,7 @@ const RUN = 5;
 
 /**
  * What was said about an issue and what happened to it, in the order of time. An answer stands under what it answers.
- * What waits for the owner is no concern of others: they read a question like any comment.
+ * What the owner puts on their list is no concern of others.
  */
 export function talk(shown: Shown): Html | undefined {
   const { comments, history, isOwner, screen } = shown;
@@ -139,10 +140,10 @@ function reply(shown: Shown, comment: CommentBy): Html {
 
 /** One comment, with what stands `under` it. */
 function said(shown: Shown, one: CommentBy, under?: Piece): Html {
-  const { screen, isOwner } = shown;
+  const { screen, row, issue } = shown;
   const t = ISSUE_WORDS[screen.lang];
   const { asks, settled_at, author_user, device_name, edited_at } = one;
-  const waits = asks === 1 && !settled_at && isOwner && !!shown.row.decision_at;
+  const waits = asks === 1 && !settled_at && isAskedHere(screen, row, issue.questions);
   return comment(screen, {
     ...headOf(one, screen),
     also: [author_user && device_name && t.via(device_name), edited_at && t.edited],
