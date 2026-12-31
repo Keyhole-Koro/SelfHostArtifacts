@@ -1,5 +1,6 @@
 /**
  * What holds on every screen of the site, at each size, in both languages, in light and in dark, whatever it looks like.
+ * There are many, so each language has a file of its own, and they run side by side.
  *
  * With LOOK_AT=<folder> there is also a picture of each, for whoever changes how the site looks. LOOK_ONLY has the names
  * of some screens, or parts of them: "board|idea".
@@ -330,13 +331,10 @@ async function sprints(
 const SIZES = { "a desk": DESK, "a tablet": TABLET, "an upright tablet": UPRIGHT, "a phone": PHONE };
 const { LOOK_AT, LOOK_ONLY = "." } = process.env;
 
-describe("every screen", () => {
-  for (const [size, screen] of Object.entries(SIZES))
-    for (const [language, locale] of [
-      ["English", "en"],
-      ["Japanese", "ja"],
-    ] as const)
-      it(`fits on ${size} in ${language}, and can be read and used there`, async () => {
+export const everyScreen = (language: string, locale: "en" | "ja") =>
+  describe(`every screen in ${language}`, () => {
+    for (const [size, screen] of Object.entries(SIZES))
+      it(`fits on ${size}, and can be read and used there`, async () => {
         mayLog(/404/); // of "Nothing"
         const how = { ...screen, locale, deviceScaleFactor: LOOK_AT ? 2 : 1 };
         const mine = await open("/", mika, how);
@@ -357,7 +355,9 @@ describe("every screen", () => {
         }
         expect(wrong).toEqual([]);
       });
+  });
 
+export const sameHeight = () =>
   it("has its name at the same height on a phone, so that nothing jumps from one to the next", async () => {
     mayLog(/404/); // of "Nothing"
     const page = await open("/", mika, PHONE);
@@ -375,7 +375,6 @@ describe("every screen", () => {
     }
     expect(other).toEqual([]);
   });
-});
 
 async function draw(page: Page, name: string): Promise<void> {
   await settled(page);

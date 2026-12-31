@@ -205,7 +205,7 @@ next without loading a page: it fetches the HTML of the next one and changes wha
 A screen that stays open asks twice a minute for a few words that change when anything on it does (`fronts/pulse.ts`), and
 reads the rest only then.
 
-`browser/every-screen.test.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
+`browser/every-screen.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
 phone, in both languages, in the light and in the dark: whether it fits, can be read, and is large enough for a finger. It
 draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
 
