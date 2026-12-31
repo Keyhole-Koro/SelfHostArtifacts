@@ -59,7 +59,7 @@ describe("a question about an issue that somebody else receives", () => {
       await see(`/issues/${key}`, guest),
     ];
     expect(theirs).toContain('id="ask"');
-    expect(owners, "who may answer all the same").toMatch(/id="ask"[^]*Robin is asked[^]*value="Red"/);
+    expect(owners, "who may answer all the same").toMatch(/id="ask"[\s\S]*Robin is asked[\s\S]*value="Red"/);
     expect(others).not.toContain('id="ask"');
 
     const answered = await answer(key, id, "Red", robin);
@@ -94,7 +94,9 @@ describe("a question about an issue that somebody else receives", () => {
     expect(await atHome(owner)).toMatch(/^Waiting for you 1 Rent a crane .* It costs 400 a day\. Yes\?(?!.*How tall)/);
     expect(await atHome(robin)).toMatch(/^Waiting for you 1 Rent a crane .* How tall\?/);
     expect(await atHome(robin)).not.toContain("400");
-    expect((await see(`/issues/${key}`, robin)).html).toMatch(/It costs 400 a day[^]*The owner is asked[^]*How tall/);
+    expect((await see(`/issues/${key}`, robin)).html).toMatch(
+      /It costs 400 a day[\s\S]*The owner is asked[\s\S]*How tall/,
+    );
     expect(await answer(key, cost, "Yes", robin)).toMatchObject({
       status: 403,
       text: expect.stringContaining("Only the owner can decide this one."),
@@ -172,6 +174,6 @@ describe("what is to be received", () => {
     // One that asks something as well is one thing that waits.
     await ask(first, "Tarred?");
     expect(dock((await see("/", robin)).html)[0]).toBe("Home 2");
-    expect((await see("/", robin)).html).toMatch(/class="card"[^>]*>[^]*?class="count"[^>]*>2</);
+    expect((await see("/", robin)).html).toMatch(/class="card"[^>]*>[\s\S]*?class="count"[^>]*>2</);
   });
 });
