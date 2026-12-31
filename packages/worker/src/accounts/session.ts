@@ -31,8 +31,8 @@ export const signedOut = () =>
 /** Signs somebody in, in this browser, and whoever was signed in here out. What the rest of the request does is theirs. */
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
   const before = getCookie(c, SESSION_COOKIE);
-  if (before) await deleteSession(c.env.DB, before);
   const id = randomToken();
+  if (before) await deleteSession(c.env.DB, before, { userId, sessionId: id });
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
   await insertSession(c.env.DB, {
     id,

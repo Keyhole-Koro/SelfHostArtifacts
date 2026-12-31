@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { accountScreen } from "../accounts/screens/account.ts";
 import { accountSettings } from "../accounts/screens/settings.ts";
+import { alarmForms } from "../alarms/settings.ts";
 import type { AppEnv } from "../core/app.ts";
 import { pageSettings } from "../pages/screens/settings.ts";
 import { secretSettings } from "../secrets/settings.ts";
@@ -14,6 +15,7 @@ import { trashSettings } from "./trash.ts";
  */
 export const settingsScreens = new Hono<AppEnv>();
 settingsScreens.route("/", accountScreen);
+settingsScreens.route("/", alarmForms);
 for (const part of [accountSettings, pageSettings, trashSettings, logSettings])
   settingsScreens.route("/settings", part);
 settingsScreens.route("/settings/secrets", secretSettings);

@@ -9,10 +9,12 @@
 import { type IssueState, isClosed, PRIORITY_NAMES } from "@codesk/shared";
 import { isOwnerInPerson } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
+import { run } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { keyOf } from "../issues/rows.ts";
 import type { Change } from "../issues/writing.ts";
-import { alarmOf, lower, raise } from "./store.ts";
+import type { Screen } from "../ui/screen.ts";
+import { alarmOf, lower, raise, seen } from "./store.ts";
 
 export const URGENT = PRIORITY_NAMES.indexOf("urgent");
 
@@ -22,7 +24,7 @@ export async function changeAlarm({ db, actor }: Work, change: Change, state: Is
   const closes = isClosed(state) && !isClosed(issue.state);
   if (isOwnerInPerson(actor)) {
     if (fields.priority !== undefined)
-      statements.push(fields.priority === URGENT ? raise(issue.id, at) : lower(issue.id));
+      statements.push(fields.priority === URGENT ? raise(issue.id, at, { told: true }) : lower(issue.id));
     return;
   }
   if (fields.priority === undefined && !closes) return;
@@ -40,4 +42,10 @@ export async function changeAlarm({ db, actor }: Work, change: Change, state: Is
       "alarm",
       `${keyOf(issue)} is an alarm of a check on GitHub. It is closed once that check finds it no more, or by the owner. Say on the issue what you have done; if it is none after all, ask the owner.`,
     );
+}
+
+/** The owner has these before their eyes now: what they have seen does not ring once more today (ring.ts). */
+export function noteSeen({ db, later }: Work, { viewer }: Pick<Screen, "viewer">, key?: string): void {
+  const keys = viewer.alarms.map((alarm) => alarm.key).filter((one) => !key || one === key);
+  if (keys.length) later("what was seen of the alarms", () => run(db, seen(keys, new Date().toISOString())));
 }

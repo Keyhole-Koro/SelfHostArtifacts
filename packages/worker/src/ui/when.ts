@@ -83,6 +83,13 @@ export function today({ now, ahead, lang }: Clock): [day: string, weekday: strin
   return [`${LONG_MONTHS[month]} ${day}`, WEEKDAYS[weekday]!];
 }
 
+/** When it is `hour` o'clock the next time, where the reader is. */
+export function nextHour(hour: number, { now, ahead }: Pick<Clock, "now" | "ahead">): number {
+  const day = 864e5;
+  const today = Math.floor((now + ahead * 6e4) / day) * day - ahead * 6e4 + hour * 36e5;
+  return today > now ? today : today + day;
+}
+
 const clockTime = (at: Date) => `${at.getUTCHours()}:${two(at.getUTCMinutes())}`;
 
 function dayOf(at: Date, lang: Lang, withYear: boolean): string {

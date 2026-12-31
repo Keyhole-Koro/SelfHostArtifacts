@@ -251,6 +251,19 @@ An agent can still call an issue urgent. That is a word on the issue, and no ala
 An alarm of a workflow with `--over` ends when that workflow says that it is over, or when you close it. An agent cannot
 close it, and neither does the merge of a pull request: what was mended may not have reached the place where it was found.
 
+### Let your phone ring
+
+In your account, under "Ring when something is urgent", press "Ring here" on the phone or in the browser that is to ring. On
+an iPhone or iPad the site has to stand on the home screen for that: tap Share, then "Add to Home Screen", open CoDesk from
+there, sign in, and press the button. "Try it" rings all of yours.
+
+- It rings within five minutes, by day and by night, when an alarm is found, and when one waits for you: with a question, or
+  with something to receive. It does not for what you have made urgent yourself, or while others go on with it.
+- As long as it waits for you, it rings once more after three hours unless you have looked, and each morning at 8:00. "Do not
+  ring until 8:00" at home gives you silence until then. The alarm stays where it stands.
+- A browser that you sign out rings no more. The site sends the messages itself, encrypted for that one browser; no computer
+  of yours has to run.
+
 ## Coming from Linear
 
 ```bash

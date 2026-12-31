@@ -128,9 +128,10 @@ export const passkeysMade = (db: D1Database): Promise<Pick<PasskeyRow, "rp_id" |
 export async function deletePasskey(db: D1Database, viewer: Session, id: string, hosts: string[]): Promise<boolean> {
   const theirs = sql`select 1 from passkeys where user_id = ${viewer.userId}`;
   const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id} and (rp_id is null or rp_id in ${among(hosts)}))`;
-  const [, , removed = 0] = await batch(db, [
+  const [, , , removed = 0] = await batch(db, [
     // First, for the condition holds only as long as the passkey is there.
     sql`${otherSessions(viewer)} and ${removable}`,
+    sql`${otherBells(viewer)} and ${removable}`,
     sql`${unusedLinks(viewer.userId)} and ${removable}`,
     sql`delete from passkeys where id = ${id} and ${removable}`,
   ]);
@@ -155,14 +156,24 @@ export async function insertSession(db: D1Database, s: NewSession): Promise<void
   );
 }
 
-export async function deleteSession(db: D1Database, id: string): Promise<void> {
-  await run(db, sql`delete from sessions where id = ${id}`);
+/** Signs a browser out. It rings no more either, unless the same person comes back to it at once, with the session `next`. */
+export async function deleteSession(db: D1Database, id: string, next?: Session): Promise<void> {
+  await batch(db, [
+    ...(next
+      ? [sql`update bells set session_id = ${next.sessionId} where session_id = ${id} and user_id = ${next.userId}`]
+      : []),
+    sql`delete from bells where session_id = ${id}`,
+    sql`delete from sessions where id = ${id}`,
+  ]);
 }
 
 type Session = Pick<Viewer, "userId" | "sessionId">;
 
 const otherSessions = ({ userId, sessionId }: Session): Sql =>
   sql`delete from sessions where user_id = ${userId} and id <> ${sessionId}`;
+/** Browsers in which they were signed in, and which ring for them still. */
+const otherBells = ({ userId, sessionId }: Session): Sql =>
+  sql`delete from bells where user_id = ${userId} and session_id <> ${sessionId}`;
 
 export async function countOtherSessions(db: D1Database, viewer: Session, now: string): Promise<number> {
   const { userId, sessionId } = viewer;
@@ -175,7 +186,7 @@ export async function countOtherSessions(db: D1Database, viewer: Session, now: s
 const unusedLinks = (userId: string): Sql => sql`delete from login_links where user_id = ${userId} and used_at is null`;
 
 export async function deleteOtherSessions(db: D1Database, viewer: Session): Promise<number> {
-  const [ended = 0] = await batch(db, [otherSessions(viewer), unusedLinks(viewer.userId)]);
+  const [ended = 0] = await batch(db, [otherSessions(viewer), otherBells(viewer), unusedLinks(viewer.userId)]);
   return ended;
 }
 

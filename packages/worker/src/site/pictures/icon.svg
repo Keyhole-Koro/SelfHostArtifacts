@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Two sheets on a desk. It fills the square: a phone cuts its corners, or a circle out of it. -->
+  <rect width="512" height="512" fill="#26251f"/>
+  <rect x="196" y="122" width="180" height="236" rx="20" fill="#8d8b83" transform="rotate(9 286 240)"/>
+  <rect x="136" y="150" width="184" height="240" rx="20" fill="#fff"/>
+  <g stroke="#1c1b18" stroke-width="16" stroke-linecap="round">
+    <path d="M172 206h84M172 252h112M172 298h112M172 344h60"/>
+  </g>
+</svg>

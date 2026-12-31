@@ -79,6 +79,19 @@
   background: var(--on-shu);
   color: var(--shu);
 }
+.alarm.yours .btn.flat {
+  background: none;
+  color: inherit;
+}
+.alarm .hushed {
+  align-self: center;
+  font-size: var(--t2);
+}
+.alarms > .silent {
+  padding: 0 20px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
 .alarm.yours :focus-visible,
 .alarm-line.yours:focus-visible {
   outline-color: var(--on-shu);

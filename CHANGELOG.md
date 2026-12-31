@@ -28,6 +28,9 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
   workflow on GitHub has made with your yes, such as a check that finds a hole in a library
   (`codesk issue connect --workflow … --priority urgent --over …`). Agents cannot make one, and cannot close one that a
   workflow watches. See [docs/issues.md](docs/issues.md#alarms).
+  - **Your phone rings** when one is found and when one waits for you, though no page of CoDesk is open: press "Ring here" in
+    your account on the phone or in the browser that is to ring. An iPhone needs CoDesk on its home screen for that. The site
+    looks every five minutes for what is to ring; `pnpm run deploy` sets that up.
 - **What an issue asks goes to whoever receives it.** They find the question on their first screen and answer it. What only
   the owner may decide (production, costs, secrets) agents ask with `--owner` or `for_owner`, and that goes to you. The
   number at a project counts what waits for you to be answered and what waits to be received.

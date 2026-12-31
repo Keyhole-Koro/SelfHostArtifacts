@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import { licencesIn } from "../../../scripts/licences.mjs";
@@ -19,7 +20,7 @@ const HOW = {
  *     import site from "./style/site.css?style";
  *
  * This esbuild plugin makes that text: one file without imports. A script may carry another one along in the same way. The
- * licences of the libraries in it are at its end. Whatever bundles the Worker has the plugin: build.mjs beside this folder,
+ * licences of the libraries in it are at its end. A picture, `./icon-192.png?picture`, is its bytes. Whatever bundles the Worker has the plugin: build.mjs beside this folder,
  * and the tests and the comparison in scripts/ at the root.
  *
  * @type {import("esbuild").Plugin}
@@ -31,6 +32,15 @@ export const browserScripts = {
       const [file, made] = path.split("?");
       return { path: join(resolveDir, file), namespace: "browser", pluginData: HOW[made] };
     });
+    onResolve({ filter: /\?picture$/ }, ({ path, resolveDir }) => ({
+      path: join(resolveDir, path.split("?")[0]),
+      namespace: "picture",
+    }));
+    onLoad({ filter: /./, namespace: "picture" }, async ({ path }) => ({
+      contents: await readFile(path),
+      loader: "binary",
+      watchFiles: [path],
+    }));
     onLoad({ filter: /./, namespace: "browser" }, async ({ path, pluginData }) => {
       const { outputFiles, metafile } = await build({
         ...pluginData,

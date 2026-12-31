@@ -1,7 +1,9 @@
 /** What cannot wait: a line of it over every screen of the owner, and all of it at home. */
 import { resolve } from "node:path";
 import { beforeAll, describe, it } from "@codesk/testing";
+import { run, sql } from "../src/core/sql.ts";
 import { browserPost } from "../test/support/helpers.ts";
+import { env } from "../test/support/runtime.ts";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
 import { problems, settled } from "./checks.ts";
 import { changed, issue, type Person, person, published } from "./seed.ts";
@@ -21,6 +23,17 @@ beforeAll(async () => {
   for (const key of [going, asking])
     await browserPost(`/issues/${key}`, mika.cookie, { csrf: mika.csrf, priority: "urgent" });
 });
+
+/** Two browsers of hers ring from now on, or none. */
+async function bells(ring: boolean): Promise<void> {
+  await run(env.DB, sql`delete from bells`);
+  for (const label of ring ? ["iPhone · Safari", `The computer of the ${long} · Firefox`] : [])
+    await run(
+      env.DB,
+      sql`insert into bells (id, user_id, session_id, endpoint, p256dh, auth, label, lang, ahead, created_at)
+        values (${label}, ${mika.userId}, 'x', ${label}, '', '', ${label}, 'en', 0, '2026-12-31T08:00:00.000Z')`,
+    );
+}
 
 const line = (on: Awaited<ReturnType<typeof open>>) => on.locator("a.alarm-line");
 
@@ -49,8 +62,13 @@ describe("an alarm", () => {
           issue: `/issues/${going}`,
           issues: "/p/Harbor/issues",
           writing: `/issues/${going}?edit=1`,
-          settings: "/account",
+          settings: "/account#bells",
+          hushed: "/",
+          silent: "/",
         })) {
+          if (name === "home") await bells(true);
+          if (name === "hushed") await run(env.DB, sql`update alarms set quiet_until = '2099-01-01T08:00:00.000Z'`);
+          if (name === "silent") await bells(false);
           await at.goto(address);
           await settled(at);
           for (const colorScheme of process.env.LOOK_AT ? (["dark", "light"] as const) : []) {
@@ -60,6 +78,7 @@ describe("an alarm", () => {
           }
           wrong.push(...(await problems(at, { byFinger: screen !== DESK })).map((problem) => `${name}: ${problem}`));
         }
+        await run(env.DB, sql`update alarms set quiet_until = null`);
         expect(wrong).toEqual([]);
       });
 
