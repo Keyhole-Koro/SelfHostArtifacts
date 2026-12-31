@@ -101,6 +101,24 @@ describe("page restrictions", () => {
     expect((await signedFetch(device, "GET", `/api/v1/artifacts/${child}`)).status).toBe(200);
   });
 
+  it("hold from the first moment for a page that is published closed, until the owner lets somebody in", async () => {
+    const { device, owner, editor, reader } = await setup("Quiet");
+    const words = { title: "Quiet wages", labels: ["pay"], closed: true };
+    const { status, body } = await publish(device, { "index.html": "<p>salary</p>" }, { ...words, project: "Quiet" });
+    expect(status).toBe(201);
+    expect([await sees(owner, body.id), await sees(editor, body.id)]).toEqual([true, false]);
+    expect(await (await browserGet("/activity", editor.cookie)).text()).not.toContain("Quiet wages");
+    // The next version changes nothing about that.
+    const next = await publish(device, { "index.html": "<p>pay</p>" }, { title: "Quiet wages", id: body.id });
+    expect(next.body.version).toBe(2);
+    expect(await sees(editor, body.id)).toBe(false);
+    const detail = await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`);
+    expect(await detail.json()).toMatchObject({ restriction: "view", labels: ["pay"] });
+    const letIn = { csrf: owner.csrf, user: reader.userId, can: "view" };
+    await browserPost(`/a/${body.id}/access/people`, owner.cookie, letIn);
+    expect([await sees(reader, body.id), await sees(editor, body.id)]).toEqual([true, false]);
+  });
+
   it("let everyone view but only the listed people change a page", async () => {
     const { owner, editor, other, parent, child } = await setup("Frozen");
     await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "edit" });

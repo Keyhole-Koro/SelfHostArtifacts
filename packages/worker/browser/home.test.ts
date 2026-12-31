@@ -1,6 +1,7 @@
 /** The first screen of the site: answering what waits, and going on to a project. */
 import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
+import { browserPost } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, open, PHONE } from "./browser.ts";
 import { problems } from "./checks.ts";
@@ -93,6 +94,38 @@ describe("home", () => {
       );
       await expect(page.locator(".latest time").first()).toHaveText(new RegExp(time!));
     }
+  });
+
+  it("has the urgent first, then the news, what waits, what is to be received and the pages, with no gap for what is not there", async () => {
+    const order = async (size: typeof DESK) => {
+      const page = await open("/", mika, size);
+      return page.evaluate(() => {
+        const sheets = [...document.querySelectorAll(".home > :not(.head, .cards)")].map((sheet) => {
+          const { top, bottom } = sheet.getBoundingClientRect();
+          return { name: sheet.classList.item(sheet.classList.length - 1), top, bottom };
+        });
+        sheets.sort((a, b) => a.top - b.top);
+        const from = document.querySelector(".home > .head")!.getBoundingClientRect().bottom;
+        const cards = document.querySelector(".home > .cards")!.getBoundingClientRect();
+        const isBeside = cards.left > innerWidth / 2;
+        return {
+          names: sheets.map(({ name }) => name),
+          gaps: sheets.flatMap(({ top }, i) =>
+            !isBeside && sheets[i]!.name === "latest" ? [] : Math.round(top - (sheets[i - 1]?.bottom ?? from)),
+          ),
+        };
+      });
+    };
+    await issue("Which knot?", { decision: "This one?" });
+    await issue("Mend the rails", { state: "in_review" });
+    expect(await order(DESK)).toEqual({ names: ["waiting", "to-review", "latest"], gaps: [0, 10, 10] });
+    expect(await order(PHONE)).toEqual({ names: ["waiting", "to-review", "latest"], gaps: [0, 10] });
+    await published("Morning paper", "<p>Wind.</p>", { labels: ["news"], closed: true, description: "The mast is up" });
+    const mast = await issue("The mast has a crack");
+    await browserPost(`/issues/${mast}`, mika.cookie, { csrf: mika.csrf, priority: "urgent" });
+    const names = ["alarms", "news", "waiting", "to-review", "latest"];
+    expect(await order(DESK)).toEqual({ names, gaps: [0, 10, 10, 10, 10] });
+    expect(await order(PHONE)).toEqual({ names, gaps: [0, 10, 10, 10] });
   });
 
   it("has all of it on a phone, and nothing beyond its edge", async () => {

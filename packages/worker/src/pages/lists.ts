@@ -84,6 +84,8 @@ export const labelsQuery = (
  * this label is where the project starts; new pages go under it unless told otherwise.
  */
 export const HOME_LABEL = "home";
+/** The label of the news (home/store.ts). */
+export const NEWS_LABEL = "news";
 
 export interface HomePage {
   id: string;

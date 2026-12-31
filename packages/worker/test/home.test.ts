@@ -133,6 +133,36 @@ describe("home", () => {
     expect(latest).toMatch(/All pages Activity$/);
   });
 
+  it("begins with the last edition of the news, by its headlines, and only the owner's home does", async () => {
+    const edition = (name: string, more: object = {}) => page(null, name, { labels: ["news"], closed: true, ...more });
+    const top = (html: string) => wordsOf(/class="paper news">(.*?)<\/section>/s.exec(html)?.[1] ?? "none");
+    await edition("Morning paper", { description: "Low tide" });
+    const latest = on(await home(), "latest");
+    const id = await edition("Evening paper", { description: "The crane turns again · A boat is missing · Rain" });
+    const html = await home();
+    expect(top(html)).toBe("Evening paper The crane turns again A boat is missing · Rain Past editions");
+    expect(html).toContain(`class="paper news"><a href="/a/${id}">`);
+    expect(on(html, "latest"), "not once more among the pages").toBe(latest);
+    const past = (await see("/pages?pages.label=news")).html;
+    for (const title of ["Morning paper", "Evening paper"]) expect(past).toContain(title);
+
+    const theirs = await home(guest);
+    for (const secret of ["paper news", "Evening", "crane turns", "Past editions"])
+      expect(theirs).not.toContain(secret);
+    expect(on(theirs, "cards"), "nor in a number").toMatch(/Without a project 1 page$/);
+
+    // A page of somebody who had a use of their own for that label.
+    await edition("News of the choir", { closed: false, description: "We sing" });
+    expect(top(await home())).toContain("Evening paper");
+    expect(on(await home(), "latest")).toMatch(/^Latest pages News of the choir/);
+    // What is a day old is no news.
+    const yesterday = new Date(Date.now() - 25 * 3_600_000).toISOString();
+    for (const title of ["Morning paper", "Evening paper"]) await happenedAt("artifacts", title, yesterday);
+    expect(top(await home())).toBe("none");
+    await edition("A paper without headlines");
+    expect(top(await home())).toBe("A paper without headlines Past editions");
+  });
+
   it("is in the reader's language, with the day it is for them", async () => {
     const { html } = await see("/", owner, { "accept-language": "ja" });
     expect(on(html, "waiting")).toMatch(/^判断待ち/);

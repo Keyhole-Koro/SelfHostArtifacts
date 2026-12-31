@@ -21,7 +21,7 @@ codesk-design skill.
 
 ## Publish
 
-MCP: `publish({ file_path, title?, description?, files?, url?, allow_connect?, project?, parent?, labels? })`
+MCP: `publish({ file_path, title?, description?, files?, url?, allow_connect?, project?, parent?, labels?, only_me? })`
 CLI: `codesk publish <file.html|folder> [--title …] [--description …] [--labels a,b]`
 
 - `file_path` is the absolute path of the `.html` file. For a page with data files or images,
@@ -43,6 +43,8 @@ CLI: `codesk publish <file.html|folder> [--title …] [--description …] [--lab
   page to put it under) to publish a page as a child of another; it goes into that page's
   project. Without `parent`, a new page goes under its project's front page (the top page
   labeled `home`) when there is one. `move` changes the parent or the order later.
+- `only_me` makes a new page that only the user sees, and none of the people they invited. For what is theirs alone, or when
+  they ask for that; a page that others see already is refused.
 - `labels` group pages across projects: "decision" for a decision record, "draft" for unfinished
   work, or a word the user uses. Reuse the labels already in use (`list` shows them); `labels`
   adds and removes them later, and `search` with `label:<name>` finds a label's pages.

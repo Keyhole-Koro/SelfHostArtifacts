@@ -78,16 +78,16 @@ export async function uploadBlob(device: TestDevice, content: string | Uint8Arra
 export async function publish(
   device: TestDevice,
   files: Record<string, string | Uint8Array<ArrayBuffer>>,
-  extra: Partial<Manifest> & { id?: string } = {},
+  extra: Partial<Manifest> & { id?: string; closed?: boolean } = {},
 ): Promise<{ status: number; body: any }> {
   const refs: Record<string, string> = {};
   for (const [path, content] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, content)}`;
-  const { id, ...rest } = extra;
+  const { id, closed, ...rest } = extra;
   const manifest = { title: "Test page", entry: "index.html", files: refs, ...rest };
   const res = await signedJson(
     device,
     id ? "PUT" : "POST",
-    id ? `/api/v1/artifacts/${id}` : "/api/v1/artifacts",
+    id ? `/api/v1/artifacts/${id}` : `/api/v1/artifacts${closed ? "/closed" : ""}`,
     manifest,
   );
   return { status: res.status, body: await res.json() };

@@ -14,7 +14,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `projects/` | Projects and their members |
 | `fronts/` | What stands on the screen of a project, and how its owner and agents change that |
 | `alarms/` | What cannot wait: which issues are alarms, how they stand on the owner's screens, and how a phone rings for them |
-| `home/` | The first screen: what waits for the owner, the projects, the latest pages |
+| `home/` | The first screen: the news, what waits for the owner, the projects, the latest pages |
 | `site/` | Lists of the whole site, what every screen has around it that is about no project, and the site as an app on a phone |
 | `settings/` | The settings: the list of them, the trash and the log. What belongs to one thing is in the folder of that |
 | `pages/` | Pages, their versions and their tree, comments, labels, activity, search |

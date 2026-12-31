@@ -1,6 +1,6 @@
 /*
- * Home: what waits for the reader, a card for each project beside it, and the pages that changed last. All of it scrolls
- * as one. To 999 px it is one column, with the cards two and two between the sheets.
+ * Home: the news over all of it, what waits for the reader, a card for each project beside it, and the pages that changed
+ * last. All of it scrolls as one. To 999 px it is one column, with the cards two and two between the sheets.
  */
 .home {
   min-width: 0;
@@ -12,7 +12,9 @@
   grid-template:
     "head head" 56px
     "alarms alarms" auto
+    "news news" auto
     "waiting cards" auto
+    "review cards" auto
     "latest cards" 1fr / minmax(0, 860px) minmax(340px, 392px);
   justify-content: center;
   align-items: start;
@@ -24,11 +26,69 @@
 .waiting {
   grid-area: waiting;
 }
+.to-review {
+  grid-area: review;
+}
+
+/* ---- The last edition of the news ---- */
+.news {
+  grid-area: news;
+  position: relative;
+  margin-bottom: 10px;
+  padding-block: 14px;
+}
+.news > a:first-child {
+  display: block;
+}
+/* The way to the past ones is at the end of the first line, so that the headlines have the whole width. */
+.news > a:first-child > :first-child {
+  padding-right: 120px;
+}
+.news small {
+  display: block;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.news h2 {
+  font-size: var(--t5);
+  line-height: 30px;
+}
+.news p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.news > .more {
+  position: absolute;
+  top: 2px;
+  right: 24px;
+}
+@media (hover: hover) {
+  .news > a:first-child:hover h2 {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+@container (max-width: 560px) {
+  .news h2 {
+    font-size: var(--t4);
+    line-height: 26px;
+  }
+}
+
 .latest,
 .first {
   grid-area: latest;
 }
-.waiting ~ .latest {
+:is(.waiting, .to-review) ~ .latest,
+.waiting ~ .to-review {
   margin-top: 10px;
 }
 .first {
@@ -149,12 +209,18 @@
 
 @media (max-width: 999px) {
   .home {
-    grid-template: "head" 46px "alarms" auto "waiting" auto "cards" auto "latest" auto / minmax(0, 1fr);
+    grid-template: "head" 46px / minmax(0, 1fr);
     row-gap: 10px;
     align-content: start;
   }
-  .waiting ~ .latest {
-    margin-top: 0;
+  /* One below the other as they come: a row for what is not there would leave a gap. */
+  .home > :not(.head) {
+    grid-area: auto;
+  }
+  :is(.waiting, .to-review) ~ .latest,
+  .waiting ~ .to-review,
+  .news {
+    margin-block: 0;
   }
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -162,6 +228,9 @@
   }
 }
 @media (max-width: 700px) {
+  .news > .more {
+    right: 16px;
+  }
   .home {
     padding: 0 10px 20px;
     grid-template-rows: auto;

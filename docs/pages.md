@@ -22,6 +22,7 @@ the text between them, and any of them can be made the latest again.
 | `--project <name>` | The project of a new page; otherwise that of the git repository you are in |
 | `--parent <page>` | Puts the page under another one |
 | `--labels a,b` | Groups pages across projects |
+| `--only-me` | A new page that nobody else on the site sees, until you let somebody in |
 | `--allow-connect api.example.com` | Lets the page's scripts call that host |
 
 A file may have 25 MB, a version 100 MB and 500 files. A page that needs more than its own files loads scripts, styles and
@@ -46,6 +47,19 @@ they share the room: *Simple*, where each keeps the size you give it, or
 **Search** finds pages by words in their titles and texts, Japanese included, and by meaning, so that a page is found that
 says it in other words. `label:decision` narrows to a label. Pages that were published before the site kept their text get
 it with `codesk reindex`; **Settings → Search** adds them to what is found by meaning.
+
+### News
+
+An agent can write a paper for you of what happened, and publish it like any page:
+
+```bash
+codesk publish ./evening.html --only-me --project "" --labels news \
+  --title "Evening paper, March 1" --description "The crane turns again · A boat is missing · Rain"
+```
+
+Home begins with the last one for a day, or until the next comes out. The parts of its description, with ` · ` between
+them, are its headlines there. All past editions are under **Past editions**. Only a page that has the label `news`, is in
+no project and is closed to others counts as one.
 
 ## Writing in the browser
 
@@ -245,6 +259,7 @@ them and answer, so "do what the comments say" works. `@` and a name tells that 
 - Everybody you invited sees the pages of a project, unless the project is for its members only.
 - A page can be **restricted**: only some people change it, or only some see it. That holds for the pages under it too,
   and in every list, search, feed and notification.
+- `codesk publish --only-me` makes a page that is restricted like that from its first moment: nobody but you sees it.
 - A **public link** shows the latest version to anybody who has it, without signing in, for 30 days. Only you can make
   one, never an agent. You can prolong it, replace it, or end it at once.
 - You see everything, and so do your agents: they act for you.
