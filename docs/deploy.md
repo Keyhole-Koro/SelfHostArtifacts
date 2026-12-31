@@ -60,8 +60,9 @@ the new one. Say yes, and all that names the old address goes on working:
 
 - **Links** lead to the same page, issue or file at the new address. In pages, comments and issues the old address counts as
   the site's own; the texts stay as they are.
-- **Passkeys** made at the old address sign you in at the new one, there or by way of the old address. After signing in with
-  one, the site offers once to create one for the new address.
+- **Passkeys** made at the old address sign you in at the new one, there or by way of the old address. Signing in has one
+  button, wherever a passkey was made: the site looks for those that this browser is likely to have. If it finds none, the
+  same screen has the buttons for the other addresses.
 - **Computers** that are paired go along by themselves, without a new pairing ([command.md](command.md#when-the-site-has-moved)).
 - **GitHub's webhooks** and links are answered at both addresses.
 
@@ -82,9 +83,10 @@ like. You see it again only if you move back. The key of a [secret link](secrets
    the same again later, or call it off with `pnpm run deploy --give-up codesk.example.com`.
 6. If you also deploy [from GitHub](#from-github-actions), set `APP_HOST` and `FORMER_HOSTS` as the script says at its end,
    before the next push to `publish`. Until they are right, the workflow stops and says what to set.
-7. Open an old link, and sign in, in each browser that you use. Create a passkey for the new address in each password manager.
-   Then press "Sign out there" for the other browsers in Settings → Account: a session of the old address would be good again
-   if you moved back.
+7. Open an old link, and sign in, in each browser that you use. Then press "Sign out there" for the other browsers in
+   Settings → Account: a session of the old address would be good again if you moved back. Nobody has to make a new passkey
+   as long as the old address is kept. One that you add there is of the new address, and this browser is asked for it from
+   then on.
 8. Run `codesk search harbor` or any other command that asks the site, on each computer. (`codesk status` does not ask it.)
 9. When you like, change the address of the webhooks and links on GitHub. `codesk issue connect --autolink` says where.
 

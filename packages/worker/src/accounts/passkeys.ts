@@ -190,9 +190,23 @@ const BROWSERS: [RegExp, string][] = [
 ];
 
 /** Names a passkey after the browser that made it. */
-function passkeyLabel(userAgent: string): string {
+export function passkeyLabel(userAgent: string): string {
   const oneOf = (names: [RegExp, string][]) => names.find(([mark]) => mark.test(userAgent))?.[1];
   const system = oneOf(SYSTEMS) ?? "Device";
   const browser = oneOf(BROWSERS);
   return browser ? `${system} · ${browser}` : system;
 }
+
+/**
+ * Who keeps the passkeys that a browser makes, as far as its label tells. Those of Apple and Google are on all devices of a
+ * person: what an iPhone has made, Safari finds on an iPad too, which says that it is a Mac.
+ */
+function keeperOf(label: string): string {
+  const [system = label, browser] = label.split(" · ");
+  if (browser === "Chrome" || system === "Android") return "Google";
+  return system === "Mac" || system === "iPhone / iPad" ? "Apple" : system;
+}
+
+/** How likely the one browser has what the other has made, by their labels: the more, the likelier. */
+export const likeness = (one: string, other: string): number =>
+  one === other ? 2 : keeperOf(one) === keeperOf(other) ? 1 : 0;

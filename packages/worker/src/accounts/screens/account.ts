@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Viewer } from "../../core/app.ts";
 import { rpIdsOf } from "../../core/env.ts";
-import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields, jsonBody } from "../../core/request.ts";
 import type { Work } from "../../core/work.ts";
@@ -15,6 +14,7 @@ import { inTheirWords } from "../../ui/refused.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
+import { noteHost } from "../last-passkey.ts";
 import { linkBehind, linkForPhone, signInLink } from "../login-links.ts";
 import {
   addPasskey,
@@ -123,10 +123,10 @@ accountScreen.post("/account/passkeys/verify", passkeyed, fromScript, async (c) 
   if (ceremony?.kind !== "register" || ceremony.userId !== c.var.viewer.userId || ceremony.inviteHash)
     throw new Refusal(400, "too_late", "The request took too long. Try again.");
   const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
-  await addPasskey(c.var.work, c.var.viewer, await verifyRegistration(c.var.work, ceremony, response));
-  // Another screen of ours may have asked for it, with where it goes on from there (former.ts).
-  const next = c.req.query("next");
-  return c.json({ next: next === undefined ? addressIn(c, HERE, "added") : safeNext(next, c.var.config.origin) });
+  const passkey = await verifyRegistration(c.var.work, ceremony, response);
+  await addPasskey(c.var.work, c.var.viewer, passkey);
+  noteHost(c, passkey);
+  return c.json({ next: addressIn(c, HERE, "added") });
 });
 
 accountScreen.post("/account/passkeys/:id/remove", passkeyed, fromForm, async (c) => {

@@ -1,11 +1,14 @@
 /**
  * Signing in on a site that has moved. A passkey is made for one host. Browsers can use one of a former host at the present
  * one, since that host allows it (site/moved.ts). Where a browser cannot, the passkey is used at the former host itself, at
- * /auth/former, which leads back with a link. Whoever came in with such a passkey is told once that a new one is good.
+ * /auth/former, which leads back with a link.
+ *
+ * A browser can be asked for the passkeys of one host at a time. Nobody has to know at which they made theirs: the screen
+ * for signing in has one button, and the site chooses the host.
  */
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import { atOrigin, type Config, isFormer } from "../../core/env.ts";
+import { atOrigin, isFormer } from "../../core/env.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import type { Work } from "../../core/work.ts";
 import { aloneScreen } from "../../ui/alone.ts";
@@ -13,10 +16,10 @@ import { type Html, html, type Piece } from "../../ui/html.ts";
 import { title } from "../../ui/parts.ts";
 import { type Visit, visitOf } from "../../ui/screen.ts";
 import { signInAddress } from "../../ui/sign-in-address.ts";
-import { passkeyed } from "../session.ts";
-import { listPasskeys, markTold, type PasskeyRow, passkeyHosts } from "../store.ts";
+import { likeness, passkeyLabel } from "../passkeys.ts";
+import { passkeysMade } from "../store.ts";
 import { COMING_IN } from "../words.ts";
-import { PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
+import { noPasskey, PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
 
 const OPTIONS = "/auth/passkey/login/options";
 const verifyAt = (next: string) => `/auth/passkey/login/verify?next=${encodeURIComponent(next)}`;
@@ -26,78 +29,65 @@ const formerLogin = (origin: string, next: string) => `${origin}/auth/former?nex
 
 const hostOf = (origin: string): string => new URL(origin).host;
 
+/**
+ * The hosts of which there are passkeys, first the one of which this browser most likely has one: `noted`, which it has made
+ * or used last here, then those for which browsers like it have made some. A passkey whose host is not known may be of any,
+ * and rather of a former one.
+ */
+async function likeliestFirst({ db, config, request }: Work, noted: string | undefined): Promise<string[]> {
+  const [, ...former] = config.signInOrigins;
+  if (!former.length) return [config.origin];
+  const here = passkeyLabel(request.userAgent ?? "");
+  const made = (await passkeysMade(db)).toSorted((a, b) => likeness(b.label, here) - likeness(a.label, here));
+  const isOf = (origin: string, rpId: string | null | undefined) => atOrigin(config, origin).rpId === rpId;
+  const origins = made.flatMap(({ rp_id }) =>
+    [...former, config.origin].filter((origin) => rp_id === null || isOf(origin, rp_id)),
+  );
+  return [...new Set([...origins.filter((origin) => isOf(origin, noted)), ...origins])];
+}
+
 export interface PasskeyButtons {
-  /** What has to be known before one of several is pressed. */
-  says: Piece;
-  forms: Piece;
-  /** The ways to the former hosts, for whoever has pressed them in vain. */
+  /** The one of the screen. */
+  first: Html;
+  /** For whoever has pressed it in vain: those for the other hosts. */
+  others: Piece;
+  /** For whom these find nothing either, as some password managers do: the ways to the former hosts. */
   elsewhere: Piece;
   /** The former hosts that have a button: before the script leads to one, it asks whether that is there. */
   reaches: readonly string[];
 }
 
-/**
- * The buttons that ask for a passkey: one for each host of which there may be one, as a browser can be asked for those of one
- * host at a time. First stands the present one as soon as an owner has a passkey of it. `isQuiet`: none has the keys.
- */
+/** The buttons that ask for a passkey. `isQuiet`: the first has not the keys. `noted`: see `likeliestFirst`. */
 export async function passkeyButtons(
-  { db, config }: Work,
+  work: Work,
   { lang }: Visit,
-  next: string,
-  isQuiet: boolean,
+  { next, isQuiet, noted }: { next: string; isQuiet: boolean; noted: string | undefined },
 ): Promise<PasskeyButtons> {
+  const { config } = work;
   const t = COMING_IN[lang];
-  const [, ...former] = config.signInOrigins;
-  const there = former.length ? await passkeyHosts(db) : [];
-  const has = former.filter((origin) =>
-    there.some(({ rp_id }) => rp_id === null || rp_id === atOrigin(config, origin).rpId),
-  );
-  const ownFirst = there.some(({ rp_id, owner }) => owner && rp_id === config.rpId);
-  const order = ownFirst ? [config.origin, ...has] : [...has, config.origin];
+  const order = await likeliestFirst(work, noted);
+  const [first = config.origin, ...others] = order;
+  const former = order.filter((origin) => origin !== config.origin);
 
-  const forms = order.map((origin, i) => {
+  const formFor = (origin: string, button: Html): Html => {
     const isOwn = origin === config.origin;
-    const says = has.length ? title(t.withPasskeyOf(hostOf(origin))) : t.withPasskey;
-    const button =
-      isQuiet || i > 0
-        ? html`<button class="btn">${says}</button>`
-        : html`<button class="btn go" autofocus>${says}</button>`;
     const options = isOwn ? OPTIONS : `${OPTIONS}?of=${encodeURIComponent(hostOf(origin))}`;
     const instead = isOwn ? undefined : formerLogin(origin, next);
     return passkeyForm("login", { options, verify: verifyAt(next), instead }, button);
-  });
-  return {
-    says: has.length > 0 && html`<p>${title(t.alsoAt(has.map(hostOf)))}</p>`,
-    forms,
-    elsewhere: former.map(
-      (origin) =>
-        html`<p>${title(t.ifMadeAt(hostOf(origin)))}<br><a href="${formerLogin(origin, next)}" data-part>${t.signInAt(hostOf(origin))}</a></p>`,
-    ),
-    reaches: has,
   };
-}
-
-/** The host for which new passkeys are made, also when this is asked at a former one. */
-const presentRpId = (config: Config): string => atOrigin(config, config.origins[0]!).rpId;
-
-/** Where somebody goes on to who has signed in with this passkey: `next`, or first to what they are told once. */
-export async function goingOnTo({ db, config }: Work, passkey: PasskeyRow, next: string): Promise<string> {
-  if (config.signInOrigins.length === 1 || passkey.told_for === presentRpId(config)) return next;
-  return (await usesFormer({ db, config }, passkey.user_id))
-    ? `/auth/passkey-here?next=${encodeURIComponent(next)}`
-    : next;
-}
-
-/** The former host whose passkey somebody has used last, while they have none of the present host. */
-async function usesFormer({ db, config }: Pick<Work, "db" | "config">, userId: string): Promise<string | undefined> {
-  const [, ...former] = config.signInOrigins;
-  const theirs = await listPasskeys(db, userId);
-  if (theirs.some(({ rp_id }) => rp_id === presentRpId(config))) return undefined;
-  const [last] = theirs
-    .filter(({ rp_id }) => rp_id !== null)
-    .sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? ""));
-  const origin = former.find((one) => atOrigin(config, one).rpId === last?.rp_id);
-  return origin && hostOf(origin);
+  const button = isQuiet
+    ? html`<button class="btn">${t.withPasskey}</button>`
+    : html`<button class="btn go" autofocus>${t.withPasskey}</button>`;
+  const other = (origin: string) =>
+    formFor(origin, html`<button class="btn">${title(t.withPasskeyOf(hostOf(origin)))}</button>`);
+  const there = (origin: string) =>
+    html`<br><a href="${formerLogin(origin, next)}" data-part>${t.signInAt(hostOf(origin))}</a>`;
+  return {
+    first: formFor(first, button),
+    others: others.length > 0 && html`<p>${title(t.looksFor(hostOf(first)))}</p>${others.map(other)}`,
+    elsewhere: former.length > 0 && html`<p>${title(t.ifMade)}${former.map(there)}</p>`,
+    reaches: former,
+  };
 }
 
 export const formerScreens = new Hono<AppEnv>();
@@ -109,34 +99,21 @@ formerScreens.get("/former", (c, goOn) => {
   if (!isFormer(config)) return c.redirect(signInAddress(next));
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
+  const present = config.origins[0]!;
   const button = html`<button class="btn go" autofocus>${t.withPasskey}</button>`;
   return c.html(
     aloneScreen(visit, {
       heading: t.signIn,
-      inner: html`<p>${title(t.isFormer(hostOf(config.origins[0]!)))}</p>${passkeyForm("login", { options: OPTIONS, verify: verifyAt(next) }, button)}`,
+      inner: html`<p>${title(t.isFormer(hostOf(present)))}</p>${passkeyForm("login", { options: OPTIONS, verify: verifyAt(next) }, button)}`,
+      // The site has chosen this host for them, and may have been wrong.
+      under: noPasskey(
+        visit,
+        html`<p><a href="${present}${signInAddress(next)}" data-part>${t.signInAt(hostOf(present))}</a></p>`,
+      ),
       scripts: [PASSKEY_SCRIPT],
     }),
   );
 });
 
-formerScreens.get("/passkey-here", passkeyed, async (c) => {
-  const { work, viewer, config } = c.var;
-  if (config.signInOrigins.length === 1) return c.notFound();
-  const next = safeNext(c.req.query("next"), config.origin);
-  const isTold = (await listPasskeys(work.db, viewer.userId)).every(({ told_for }) => told_for === config.rpId);
-  const host = isTold ? undefined : await usesFormer(work, viewer.userId);
-  if (!host) return c.redirect(next);
-  await markTold(work.db, viewer.userId, config.rpId);
-  const visit = visitOf(c);
-  const t = COMING_IN[visit.lang];
-  const acts: Html = html`<p class="acts"><button class="btn go" autofocus>${t.createPasskey}</button><a class="btn" href="${next}" data-part>${t.later}</a></p>`;
-  const verify = `/account/passkeys/verify?next=${encodeURIComponent(next)}`;
-  return c.html(
-    aloneScreen(visit, {
-      heading: t.newPasskey(config.host),
-      inner: html`<p>${title(t.usedFormer(host))}</p><p>${title(t.whyNew(config.host, host))}</p>${passkeyForm("register", { options: "/account/passkeys/options", verify }, acts)}`,
-      csrf: viewer.csrf,
-      scripts: [PASSKEY_SCRIPT],
-    }),
-  );
-});
+// Here a screen asked, up to December 2026, whether to make a passkey of the present host. Browsers may still know the address.
+formerScreens.get("/passkey-here", (c) => c.redirect(safeNext(c.req.query("next"), c.var.config.origin)));

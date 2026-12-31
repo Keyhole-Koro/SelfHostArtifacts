@@ -65,28 +65,42 @@ async function moveWithPasskey(): Promise<string> {
   return tides;
 }
 
+/** For which hosts the screen asks: with its one button first, then with those that stand below. */
+const asksFor = () =>
+  page
+    .locator("form[data-passkey]")
+    .evaluateAll((forms) => forms.map((form) => new URLSearchParams(form.dataset.options!.split("?")[1]).get("of")));
+
+async function signOut(): Promise<void> {
+  await page.goto(`https://${NOW}/account`);
+  await button("Sign out").click();
+  await expect(heading("Signed out")).toBeVisible();
+}
+
+/** What a browser of its own accord notes of the last passkey, as the site does (accounts/last-passkey.ts). */
+const note = (host: string) =>
+  window.addCookies([{ name: "__Host-codesk_passkey_of", value: host, url: `https://${NOW}/`, secure: true }]);
+
 describe("a passkey from before the site moved", () => {
-  it("signs in at the new address at once, is told of once, and gives way to a new one", inChromium, async () => {
+  it("signs in at the new address with the one button, until there is a new one", inChromium, async () => {
     const tides = await moveWithPasskey();
     // An old link leads there, and the passkey is asked for in one step.
     await page.goto(`https://${BEFORE}${tides}#low-water`);
     await expect(page).toHaveURL(`https://${NOW}/auth/login?next=${encodeURIComponent(tides)}#low-water`);
-    await expect(button(`Use a passkey of ${BEFORE}`)).toBeFocused();
+    await expect(button("Sign in with a passkey")).toBeFocused();
     await page.keyboard.press("Enter");
-
-    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
-    await button("Create a passkey").click();
     await expect(page).toHaveURL(`https://${NOW}${tides}#low-water`);
 
     await page.goto(`https://${NOW}/account`);
     await expect(page.locator("#passkeys")).toContainText(`Made at ${BEFORE}`);
+    await button("Add a passkey").click();
     await expect(page.locator("#passkeys li")).toHaveCount(2);
-    await button("Sign out").click();
-    await expect(heading("Signed out")).toBeVisible();
+    await signOut();
 
-    // Now the new one comes first.
+    // This browser is asked for the new one now.
     await page.goto(`https://${NOW}${tides}`);
-    await expect(button(`Use a passkey of ${NOW}`)).toBeFocused();
+    expect(await asksFor()).toEqual([null, BEFORE]);
+    await expect(button("Sign in with a passkey")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(`https://${NOW}${tides}`);
   });
@@ -97,13 +111,9 @@ describe("a passkey from before the site moved", () => {
     // request is the browser's own, and no route of the page sees it.
     hosts.isRelated = false;
     await page.goto(`https://${NOW}${tides}#low-water`);
-    await button(`Use a passkey of ${BEFORE}`).click();
+    await button("Sign in with a passkey").click();
     await expect(page).toHaveURL(`https://${BEFORE}/auth/former?next=${encodeURIComponent(tides)}#low-water`);
     await button("Sign in with a passkey").click();
-
-    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
-    expect(new URL(page.url()).host).toBe(NOW);
-    await page.getByRole("link", { name: "Later" }).click();
     await expect(page).toHaveURL(`https://${NOW}${tides}#low-water`);
     // Nobody is signed in at the old one.
     expect((await window.cookies(`https://${BEFORE}`)).map(({ name }) => name)).not.toContain(
@@ -111,26 +121,53 @@ describe("a passkey from before the site moved", () => {
     );
   });
 
-  it("leads nowhere when nothing answers at the address that it is of", inChromium, async () => {
+  it(
+    "is found below when the button has looked at another address, and with the button after that",
+    inChromium,
+    async () => {
+      const tides = await moveWithPasskey();
+      await note(NOW);
+      await page.goto(`https://${NOW}${tides}#low-water`);
+      expect(await asksFor()).toEqual([null, BEFORE]);
+      await expect(button(`Use a passkey of ${BEFORE}`)).toBeHidden();
+      await button("Sign in with a passkey").click();
+      await expect(page.getByRole("alert").filter({ hasText: "No passkey was used." })).toBeVisible();
+      // Whoever has only closed what the browser showed presses the same again, and is asked for the same.
+      await expect(button("Sign in with a passkey")).toBeFocused();
+      await button(`Use a passkey of ${BEFORE}`).click();
+      await expect(page).toHaveURL(`https://${NOW}${tides}#low-water`);
+      await signOut();
+
+      await page.goto(`https://${NOW}${tides}`);
+      expect(await asksFor()).toEqual([BEFORE]); // of which it is, the site has learned meanwhile
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(`https://${NOW}${tides}`);
+    },
+  );
+
+  it("leads nowhere when nothing answers at the address that it is of, and names the others", inChromium, async () => {
     const tides = await moveWithPasskey();
     env.FORMER_HOSTS = `${BEFORE}, older.example.com`; // of which the browser finds nothing
+    await note("older.example.com");
     await page.goto(`https://${NOW}${tides}`);
-    await button("Use a passkey of older.example.com").click();
+    await button("Sign in with a passkey").click();
     await expect(page.getByRole("alert").filter({ hasText: "older.example.com" })).toHaveText(
       "This browser uses a passkey of older.example.com only at that address, and it does not answer now. Try again later, or sign in with another passkey.",
     );
     expect(new URL(page.url()).host).toBe(NOW);
     await button(`Use a passkey of ${BEFORE}`).click();
-    await expect(heading(`Create a passkey for ${NOW}`)).toBeVisible();
+    await expect(page).toHaveURL(`https://${NOW}${tides}`);
   });
 
-  it("is found by the link below when the button has found none", inChromium, async () => {
+  it("can be used at its address when no button finds it, and a way leads back from there", inChromium, async () => {
     const tides = await moveWithPasskey();
     await page.goto(`https://${NOW}${tides}#low-water`);
-    await button(`Use a passkey of ${NOW}`).click();
-    await expect(page.getByRole("alert").filter({ hasText: "No passkey was used." })).toBeVisible();
+    await page.getByText("Passkey not found?").click();
     await page.getByRole("link", { name: `Sign in at ${BEFORE}` }).click();
     await expect(page).toHaveURL(`https://${BEFORE}/auth/former?next=${encodeURIComponent(tides)}#low-water`);
+    await page.getByText("Passkey not found?").click();
+    await page.getByRole("link", { name: `Sign in at ${NOW}` }).click();
+    await expect(page).toHaveURL(`https://${NOW}/auth/login?next=${encodeURIComponent(tides)}#low-water`);
   });
 });
 
