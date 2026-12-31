@@ -21,8 +21,9 @@ const post = (at: string, path: string, body: unknown, headers: Record<string, s
     headers: { "content-type": "application/json", origin, ...headers },
     body: JSON.stringify(body),
   });
-const passkeys = async (key: SoftPasskey) =>
-  (await env.DB.prepare("select rp_id, told_for from passkeys where id = ?").bind(key.id).first<any>())!;
+const hostOf = async (key: SoftPasskey) =>
+  (await env.DB.prepare("select rp_id from passkeys where id = ?").bind(key.id).first<{ rp_id: string | null }>())!
+    .rp_id;
 const setHost = (key: SoftPasskey, host: string | null) =>
   env.DB.prepare("update passkeys set rp_id = ? where id = ?").bind(host, key.id).run();
 
@@ -35,9 +36,9 @@ async function someone(name: string, host: string | null = FORMER, role: "root" 
   const cookie = cookieFrom(asked, "__Host-artifact_webauthn");
   const res = await post(ORIGIN, `${invite}/verify`, { name, response }, { cookie });
   expect(res.status).toBe(200);
-  expect(await passkeys(key)).toEqual({ rp_id: PRESENT, told_for: null });
+  expect(await hostOf(key)).toBe(PRESENT);
   await setHost(key, host);
-  return { key, session: cookieFrom(res, "__Host-artifact_session") };
+  return { key, session: cookieFrom(res, "__Host-artifact_session"), noted: notedBy(res) };
 }
 
 /** Signs in at `at` with a passkey of the host `of`. `origin`: what the browser says of the page that asked. */
@@ -54,7 +55,13 @@ interface Asked {
   next?: string;
 }
 const signsIn = (res: Response) => res.headers.getSetCookie().some((one) => one.startsWith("__Host-artifact_session="));
-const HERE = "/auth/passkey-here?next=";
+/** The cookie that says of which host the passkey is that a browser has used or made last. */
+const NOTED = "__Host-codesk_passkey_of";
+const notedBy = (res: Response): string | undefined =>
+  res.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith(`${NOTED}=`))
+    ?.split(";")[0];
 
 beforeEach(async () => {
   env.FORMER_HOSTS = FORMER;
@@ -68,11 +75,11 @@ describe("a passkey of the former host", () => {
     const { key } = await someone("Alex", null);
     const res = await signIn(ORIGIN, key, { of: FORMER });
     expect([res.status, signsIn(res)]).toEqual([200, true]);
-    expect(await passkeys(key)).toMatchObject({ rp_id: FORMER });
+    expect(await hostOf(key)).toBe(FORMER);
     // One of the present host stays one.
     const { key: own } = await someone("Sam", null);
     expect((await signIn(ORIGIN, own)).status).toBe(200);
-    expect(await passkeys(own)).toMatchObject({ rp_id: PRESENT });
+    expect(await hostOf(own)).toBe(PRESENT);
   });
 
   it("is asked for only of a host that is or was the site's", async () => {
@@ -111,75 +118,188 @@ describe("a passkey of the former host", () => {
     const cookie = cookieFrom(asked, "__Host-artifact_webauthn");
     expect((await post(ORIGIN, "/auth/passkey/login/verify", { response }, { cookie })).status).toBe(403);
     expect(await (await browserGet("/auth/login")).text()).not.toContain(FORMER);
-    for (const path of ["/auth/former", "/auth/passkey-here"])
-      expect((await browserGet(path)).headers.get("location")).toBe(`/auth/login?next=${encodeURIComponent(path)}`);
+    expect((await browserGet("/auth/former")).headers.get("location")).toBe("/auth/login?next=%2Fauth%2Fformer");
   });
 });
 
 describe("the screen for signing in", () => {
-  const screen = async (path = "/auth/login?next=/a/x", lang = "en") => {
-    const res = await SELF.fetch(ORIGIN + path, { headers: { "accept-language": lang }, redirect: "manual" });
-    const html = await res.text();
-    const forms = [...html.matchAll(/<form [^>]*data-passkey[\s\S]*?<\/form>/g)].map(([form]) => form);
-    return {
-      html,
-      csp: res.headers.get("content-security-policy"),
-      buttons: forms.map((form) => wordsOf(`>${form}`)),
-      asks: forms.map((form) => /data-options="([^"]*)"/.exec(form)![1]!),
-      first: forms.map((form) => form.includes("autofocus")),
-      instead: forms.map((form) => /data-instead="([^"]*)"/.exec(form)?.[1]),
-    };
-  };
-  const OF_FORMER = `Use a passkey of ${FORMER}`;
-  const OF_PRESENT = "Use a passkey of localhost:8787";
   const LOGIN = "/auth/passkey/login/options";
+  const OF_FORMER = `${LOGIN}?of=${FORMER}`;
+  const OLDER = "older.example.com";
+  const SIGN_IN = "Sign in with a passkey";
 
-  it("is as before when nobody has a passkey of a former host, but for the way there", async () => {
+  const screen = async (path = "/auth/login?next=/a/x", headers: Record<string, string> = {}) => {
+    const res = await SELF.fetch(ORIGIN + path, {
+      headers: { "accept-language": "en", ...headers },
+      redirect: "manual",
+    });
+    const html = await res.text();
+    const [sheet, under] = html.split("</section>").map((part) => ({
+      says: wordsOf(part.slice(Math.max(part.indexOf("<h1"), 0))),
+      forms: [...part.matchAll(/<form [^>]*data-passkey[\s\S]*?<\/form>/g)].map(([form]) => ({
+        says: wordsOf(`>${form}`),
+        asks: /data-options="([^"]*)"/.exec(form)![1]!,
+        instead: /data-instead="([^"]*)"/.exec(form)?.[1],
+        hasKeys: form.includes("autofocus"),
+      })),
+    }));
+    return { html, csp: res.headers.get("content-security-policy"), sheet: sheet!, under: under! };
+  };
+  /** For which hosts it asks: that of its button first, then those that stand below. */
+  const asksFor = async (headers: Record<string, string> = {}) => {
+    const { sheet, under } = await screen("/auth/login", headers);
+    expect(sheet.forms.map(({ says }) => says)).toEqual([SIGN_IN]);
+    return [...sheet.forms, ...under.forms].map(({ asks }) => asks.split("?of=")[1] ?? PRESENT);
+  };
+  /** As if a browser with this label had made it. */
+  const madeBy = (key: SoftPasskey, label: string) =>
+    env.DB.prepare("update passkeys set label = ? where id = ?").bind(label, key.id).run();
+
+  it("is that of a site that has never moved when nobody has a passkey of a former host", async () => {
     await someone("Alex", PRESENT, "root");
-    const { buttons, asks, html } = await screen();
-    expect([buttons, asks]).toEqual([["Sign in with a passkey"], [LOGIN]]);
-    expect(html).toContain(`href="${BEFORE}/auth/former?next=%2Fa%2Fx"`);
-    expect(wordsOf(html)).toContain(
-      `If your passkey was made at ${FORMER} and this browser does not find it, use it there.`,
-    );
+    const { html, csp, sheet, under } = await screen();
+    expect(sheet.says).toBe(`Sign in ${SIGN_IN}`);
+    expect(sheet.forms).toEqual([{ says: SIGN_IN, asks: LOGIN, instead: undefined, hasKeys: true }]);
+    expect(under.forms).toEqual([]);
+    expect(csp).not.toContain("connect-src");
     env.FORMER_HOSTS = "";
-    const without = await screen();
-    expect(without.csp).not.toContain("connect-src");
-    expect(without.buttons).toEqual(buttons);
-    expect(without.html).not.toContain("/auth/former");
+    const plain = (html: string) => html.replaceAll(/nonce="[^"]*"/g, "");
+    expect(plain(html)).toBe(plain((await screen()).html));
   });
 
-  it("has a button for each host: the former one first, until the owner has a passkey of the present one", async () => {
-    const { key } = await someone("Alex", null, "root");
-    const before = await screen();
-    expect(before.buttons).toEqual([OF_FORMER, OF_PRESENT]);
-    expect(before.first).toEqual([true, false]);
+  it("has one button, which looks for passkeys of the former host while all are of that", async () => {
+    await someone("Alex", FORMER, "root");
+    const { csp, sheet, under } = await screen();
+    expect(sheet.says).toBe(`Sign in ${SIGN_IN}`);
+    const instead = `${BEFORE}/auth/former?next=%2Fa%2Fx`;
+    expect(sheet.forms).toEqual([{ says: SIGN_IN, asks: OF_FORMER, instead, hasKeys: true }]);
     // It may ask whether that host is there, before it leads there.
-    expect(before.csp).toContain(`connect-src 'self' ${BEFORE};`);
-    expect(before.asks).toEqual([`${LOGIN}?of=${FORMER}`, LOGIN]);
-    expect(before.instead).toEqual([`${BEFORE}/auth/former?next=%2Fa%2Fx`, undefined]);
-    expect(wordsOf(before.html)).toContain(
-      `This site also has the address ${FORMER}. A passkey made there signs you in here too.`,
+    expect(csp).toContain(`connect-src 'self' ${BEFORE};`);
+    // Nobody can have one of the present host, so it is not named either.
+    expect(under.forms).toEqual([]);
+    expect(under.says).not.toContain("The button above");
+    expect(under.says).toContain(
+      `sign in at the address where it was made. You come back here signed in. Sign in at ${FORMER}`,
     );
-    // A guest with one of the present host does not change what the owner needs.
-    const { key: guest } = await someone("Sam", PRESENT);
-    expect((await screen()).buttons).toEqual([OF_FORMER, OF_PRESENT]);
-    await setHost(key, PRESENT);
-    await setHost(guest, FORMER);
-    const after = await screen();
-    expect([after.buttons, after.first]).toEqual([
-      [OF_PRESENT, OF_FORMER],
-      [true, false],
+  });
+
+  it("has those of the other hosts below, for whoever finds none with it", async () => {
+    await someone("Alex", FORMER, "root");
+    await someone("Sam", PRESENT);
+    const { sheet, under } = await screen();
+    expect(sheet.forms.map(({ asks }) => asks)).toEqual([OF_FORMER]);
+    expect(under.says).toMatch(
+      new RegExp(
+        `^Passkey not found\\? The button above looks for a passkey that was made at ${FORMER}\\. If yours was`,
+      ),
+    );
+    expect(under.forms).toEqual([
+      { says: "Use a passkey of localhost:8787", asks: LOGIN, instead: undefined, hasKeys: false },
     ]);
+  });
+
+  it("looks first for that of the host whose passkey was used last in this browser, or made", async () => {
+    await someone("Alex", FORMER, "root");
+    const { key, session, noted } = await someone("Sam", PRESENT);
+    expect(noted).toBe(`${NOTED}=${PRESENT}`); // of the one that they have made with their invite
+    expect(await asksFor()).toEqual([FORMER, PRESENT]);
+    const used = await signIn(ORIGIN, key);
+    const cookie = cookieFrom(used, NOTED);
+    expect(cookie).toBe(noted);
+    expect(used.headers.getSetCookie().find((one) => one.startsWith(NOTED))).toMatch(
+      /HttpOnly; Secure; SameSite=Strict$/,
+    );
+    expect(await asksFor({ cookie })).toEqual([PRESENT, FORMER]);
+    // It stays when they sign out.
+    const csrf = /<meta name="csrf" content="([^"]+)"/.exec(await (await browserGet("/account", session)).text())![1]!;
+    const out = await browserPost("/auth/logout", session, { csrf });
+    expect([out.status, notedBy(out)]).toEqual([200, undefined]);
+
+    // Another browser, in which one of the former host was used, and then a new one made.
+    const { key: old } = await someone("Robin", FORMER);
+    const signedIn = await signIn(ORIGIN, old, { of: FORMER });
+    expect(notedBy(signedIn)).toBe(`${NOTED}=${FORMER}`);
+    const theirs = cookieFrom(signedIn, "__Host-artifact_session");
+    const token = /<meta name="csrf" content="([^"]+)"/.exec(await (await browserGet("/account", theirs)).text())![1]!;
+    const headers = { cookie: theirs, "x-csrf": token };
+    const asked = await post(ORIGIN, "/account/passkeys/options", {}, headers);
+    const response = await (await softPasskey()).register(await asked.json(), ORIGIN);
+    const both = `${theirs}; ${cookieFrom(asked, "__Host-artifact_webauthn")}`;
+    const made = await post(ORIGIN, "/account/passkeys/verify", { response }, { ...headers, cookie: both });
+    expect(notedBy(made)).toBe(`${NOTED}=${PRESENT}`);
+  });
+
+  it("does not go by a note of a host that is not the site's any more, or of which nobody has a passkey", async () => {
+    await someone("Alex", FORMER, "root");
+    for (const host of [OLDER, PRESENT, "evil.example", ""])
+      expect(await asksFor({ cookie: `${NOTED}=${host}` })).toEqual([FORMER]);
+    // Nor does a site write one that has never moved.
+    env.FORMER_HOSTS = "";
+    const { key, noted } = await someone("Sam", PRESENT);
+    expect([noted, notedBy(await signIn(ORIGIN, key))]).toEqual([undefined, undefined]);
+  });
+
+  it("looks first for what a browser like this one has made", async () => {
+    env.FORMER_HOSTS = `${OLDER}, ${FORMER}`;
+    const { key: laptop } = await someone("Alex", FORMER, "root");
+    await madeBy(laptop, "Linux · Chrome");
+    const { key: tablet } = await someone("Alex", OLDER, "root");
+    await madeBy(tablet, "iPhone / iPad · Safari");
+    const { key: desk } = await someone("Sam", PRESENT);
+    await madeBy(desk, "Windows · Edge");
+
+    const chrome = (system: string, more = "") =>
+      `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36${more}`;
+    const safari = (system: string, more = "") =>
+      `Mozilla/5.0 (${system}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.2${more} Safari/605.1.15`;
+    const first = async (agent: string) => (await asksFor({ "user-agent": agent }))[0];
+    expect(await first(chrome("X11; Linux x86_64"))).toBe(FORMER);
+    expect(await first(safari("iPhone; CPU iPhone OS 19_2 like Mac OS X", " Mobile/15E148"))).toBe(OLDER);
+    expect(await first(chrome("Windows NT 10.0; Win64; x64", " Edg/158.0.0.0"))).toBe(PRESENT);
+    // The keeper of passkeys has them on other devices too. An iPad says that it is a Mac.
+    expect(await first(safari("Macintosh; Intel Mac OS X 10_15_7"))).toBe(OLDER);
+    expect(await first(chrome("Linux; Android 10; K"))).toBe(FORMER);
+    expect(await first(chrome("Macintosh; Intel Mac OS X 10_15_7"))).toBe(FORMER);
+    expect(await first("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0")).toBe(
+      PRESENT,
+    );
+    // What it has used itself says more than that.
+    const linux = { "user-agent": chrome("X11; Linux x86_64") };
+    expect(await asksFor({ ...linux, cookie: `${NOTED}=${OLDER}` })).toEqual([OLDER, FORMER, PRESENT]);
+  });
+
+  it("goes by the owner where it knows nothing of a browser, and then by what was used last", async () => {
+    env.FORMER_HOSTS = `${FORMER}, ${OLDER}`;
+    const { key } = await someone("Alex", FORMER, "root");
+    const { key: guest } = await someone("Sam", PRESENT);
+    await someone("Robin", OLDER);
+    const used = (one: SoftPasskey, at: string) =>
+      env.DB.prepare("update passkeys set last_used_at = ? where id = ?").bind(at, one.id).run();
+    await used(key, "2001-01-01T00:00:00.000Z");
+    await used(guest, "2002-01-01T00:00:00.000Z"); // Robin has made theirs just now
+    expect(await asksFor()).toEqual([FORMER, OLDER, PRESENT]);
+    await used(guest, "2999-01-01T00:00:00.000Z");
+    expect(await asksFor()).toEqual([FORMER, PRESENT, OLDER]);
+  });
+
+  it("supposes that a passkey is of a former host where it is not known, but offers the present one too", async () => {
+    await someone("Alex", null, "root");
+    expect(await asksFor()).toEqual([FORMER, PRESENT]);
+    env.FORMER_HOSTS = `${FORMER}, ${OLDER}`;
+    expect(await asksFor()).toEqual([FORMER, OLDER, PRESENT]);
+    expect((await screen()).html.match(/\/auth\/former\?/g)!.length).toBe(4); // two buttons, and a link for each
   });
 
   it("asks for nothing by itself where a public page led to it, and speaks Japanese", async () => {
     await someone("Alex", FORMER, "root");
-    expect((await screen("/auth/login?next=/&amp;from=public".replace("&amp;", "&"))).first).toEqual([false, false]);
-    const { html, buttons } = await screen("/auth/login", "ja");
-    expect(buttons).toEqual([`${FORMER} のパスキーを使う`, "localhost:8787 のパスキーを使う"]);
-    expect(wordsOf(html)).toContain(
-      `このサイトには ${FORMER} というアドレスもあります。そこで作ったパスキーでも、ここにログインできます。`,
+    await someone("Sam", PRESENT);
+    const led = await screen("/auth/login?next=/&from=public");
+    expect([...led.sheet.forms, ...led.under.forms].map(({ hasKeys }) => hasKeys)).toEqual([false, false]);
+    const { sheet, under } = await screen("/auth/login", { "accept-language": "ja" });
+    expect(sheet.says).toBe("ログイン パスキーでログイン");
+    expect(under.forms.map(({ says }) => says)).toEqual(["localhost:8787 のパスキーを使う"]);
+    expect(under.says).toContain(
+      `上のボタンは、${FORMER} で作ったパスキーを探します。ほかのアドレスで作ったものは、ここから使えます。`,
     );
   });
 
@@ -224,18 +344,8 @@ describe("the screen for signing in", () => {
     expect(api.headers.get("x-codesk-hosts")).toBe("localhost:8787, next.example.com");
     expect((await post(ORIGIN, `${LOGIN}?of=next.example.com`, {})).status).toBe(400);
     env.FORMER_HOSTS = FORMER;
-    expect((await screen()).buttons).toEqual([OF_FORMER, OF_PRESENT]);
+    expect(await asksFor()).toEqual([FORMER, PRESENT]);
     expect((await screen()).html).not.toContain("next.example.com");
-  });
-
-  it("has one for each of several former hosts", async () => {
-    env.FORMER_HOSTS = `${FORMER}, older.example.com, unused.example.com`;
-    await someone("Alex", FORMER, "root");
-    await someone("Sam", "older.example.com");
-    const { buttons, html } = await screen();
-    expect(buttons).toEqual([OF_FORMER, "Use a passkey of older.example.com", OF_PRESENT]);
-    expect(wordsOf(html)).toContain(`This site also has the addresses ${FORMER} and older.example.com.`);
-    expect(html.match(/\/auth\/former\?/g)!.length).toBe(5); // the two buttons, and a link for each of the three
   });
 });
 
@@ -249,6 +359,10 @@ describe("signing in at the former host", () => {
       "This is another address of the site. With your passkey you go on to localhost:8787.",
     );
     expect(html.match(/data-passkey=/g)).toHaveLength(1);
+    // The site has chosen the host for them. Where that was wrong, a way leads back to the others.
+    expect(html).toMatch(
+      new RegExp(`<details id="no-passkey">.*href="${ORIGIN}/auth/login\\?next=%2Fa%2Fx"[^>]*>Sign in at localhost`),
+    );
     expect(there.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
 
     const res = await signIn(BEFORE, key, { next: "/a/x?v=2" });
@@ -257,7 +371,7 @@ describe("signing in at the former host", () => {
     expect(next.startsWith(`${ORIGIN}/auth/link/`)).toBe(true);
     const led = await followLink(next);
     expect([led.status, signsIn(led)]).toEqual([200, true]);
-    expect(await led.text()).toContain(`data-to="${HERE}${encodeURIComponent("/a/x?v=2")}"`);
+    expect(await led.text()).toContain('data-to="/a/x?v=2"');
     const session = await browserGet("/account", cookieFrom(led, "__Host-artifact_session"));
     expect(session.status).toBe(200); // as with the passkey itself
     expect((await followLink(next)).status).toBe(403);
@@ -275,7 +389,7 @@ describe("signing in at the former host", () => {
     const { key, session } = await someone("Alex");
     for (const next of ["https://evil.example/", "//evil.example", "/\\evil.example"]) {
       const { next: to } = (await (await signIn(BEFORE, key, { next })).json()) as any;
-      expect(await (await followLink(to)).text()).toContain(`data-to="${HERE}%2F"`);
+      expect(await (await followLink(to)).text()).toContain('data-to="/"');
     }
     const { next } = (await (await signIn(BEFORE, key)).json()) as any;
     await env.DB.prepare(
@@ -298,69 +412,16 @@ describe("signing in at the former host", () => {
 describe("a new passkey for the present host", () => {
   const nextOf = async (res: Response) => ((await res.json()) as { next: string }).next;
 
-  it("is offered once, whichever passkey of theirs it was, and not to who has one", async () => {
+  it("is pushed on nobody: whoever signs in with one of the former host is where they wanted, every time", async () => {
     const { key } = await someone("Alex");
-    const second = await softPasskey();
-    await env.DB.prepare(
-      "insert into passkeys (id, user_id, public_key, counter, label, created_at, rp_id) select ?, user_id, public_key, 0, 'Mac', created_at, rp_id from passkeys where id = ?",
-    )
-      .bind(second.id, key.id)
-      .run();
-    const res = await signIn(ORIGIN, key, { of: FORMER, next: "/a/x" });
-    const session = cookieFrom(res, "__Host-artifact_session");
-    const next = await nextOf(res);
-    expect(next).toBe(`${HERE}%2Fa%2Fx`);
-    const shown = await browserGet(next, session);
-    expect(shown.status).toBe(200);
-    const html = await shown.text();
-    expect(wordsOf(html)).toContain(
-      `You signed in with a passkey made at ${FORMER}. It goes on working as long as that address leads here.`,
-    );
-    expect(html).toContain('data-verify="/account/passkeys/verify?next=%2Fa%2Fx"');
-    expect(html).toMatch(/<a [^>]*href="\/a\/x"[^>]*>Later<\/a>/);
-    expect(html).toContain('<meta name="csrf"');
-    for (const one of [key, second]) expect((await passkeys(one)).told_for).toBe(PRESENT);
-    expect((await browserGet(next, session)).headers.get("location")).toBe("/a/x");
-    expect(await nextOf(await signIn(ORIGIN, key, { of: FORMER, next: "/a/x" }))).toBe("/a/x");
-
-    const { key: old } = await someone("Sam");
-    await env.DB.prepare(
-      "insert into passkeys (id, user_id, public_key, counter, label, created_at, rp_id) select 'new', user_id, public_key, 0, 'Mac', created_at, ? from passkeys where id = ?",
-    )
-      .bind(PRESENT, old.id)
-      .run();
-    expect(await nextOf(await signIn(ORIGIN, old, { of: FORMER, next: "/a/x" }))).toBe("/a/x");
+    for (let time = 0; time < 2; time++)
+      expect(await nextOf(await signIn(ORIGIN, key, { of: FORMER, next: "/a/x" }))).toBe("/a/x");
+    // The address of the screen that asked about it leads on to where that did.
+    const from = async (next: string) => (await browserGet(`/auth/passkey-here?next=${next}`)).headers.get("location");
+    expect([await from("/a/x"), await from("//evil.example")]).toEqual(["/a/x", "/"]);
   });
 
-  it("names the address that it is for, and is offered once more when the site has moved on", async () => {
-    // It may be the address of old to which the site has come back: nothing says that one is new, or the other one old.
-    const { key } = await someone("Alex");
-    const at = async (host: string, headers = {}) => {
-      env.APP_HOST = host;
-      const res = await signIn(`https://${host}`, key, { of: FORMER, next: "/a/x" });
-      const cookie = cookieFrom(res, "__Host-artifact_session");
-      const next = await nextOf(res);
-      const shown =
-        next.startsWith(HERE) && (await SELF.fetch(`https://${host}${next}`, { headers: { cookie, ...headers } }));
-      return shown ? wordsOf(await shown.text()) : next;
-    };
-    const { APP_HOST } = env;
-    try {
-      const said = await at("codesk.example.com");
-      expect(said).toContain("Create a passkey for codesk.example.com You signed in");
-      expect(said).not.toMatch(/\b(new|old|former) address/i);
-      expect(await at("codesk.example.com")).toBe("/a/x");
-      const ja = await at("third.example.com", { "accept-language": "ja" });
-      expect(ja).toContain("third.example.com のパスキーを作りませんか");
-      expect(ja).toContain(`third.example.com のパスキーを作っておくと、${FORMER} がなくなっても困りません。`);
-      expect(ja).not.toMatch(/新しいアドレス|前のアドレス/);
-      expect(await at("third.example.com")).toBe("/a/x");
-    } finally {
-      env.APP_HOST = APP_HOST!;
-    }
-  });
-
-  it("is made though the device holds one of the former host, and leads on to where they wanted", async () => {
+  it("is made though the device holds one of the former host", async () => {
     const { key, session } = await someone("Alex");
     const csrf = /<meta name="csrf" content="([^"]+)"/.exec(await (await browserGet("/account", session)).text())![1]!;
     const headers = { cookie: session, "x-csrf": csrf };
@@ -375,15 +436,12 @@ describe("a new passkey for the present host", () => {
     expect(await excluded()).toEqual([key.id]);
 
     env.FORMER_HOSTS = FORMER;
-    const add = async (next: string) => {
-      const [asked, made] = [await options(), await softPasskey()];
-      const response = await made.register(await asked.json(), ORIGIN);
-      const cookie = `${session}; ${cookieFrom(asked, "__Host-artifact_webauthn")}`;
-      return nextOf(await post(ORIGIN, `/account/passkeys/verify${next}`, { response }, { ...headers, cookie }));
-    };
-    expect(await add("?next=%2Fa%2Fx")).toBe("/a/x");
-    expect(await add("?next=https://evil.example")).toBe("/");
-    expect(await add("")).toMatch(/^\/account\?did=/);
+    const [asked, made] = [await options(), await softPasskey()];
+    const response = await made.register(await asked.json(), ORIGIN);
+    const cookie = `${session}; ${cookieFrom(asked, "__Host-artifact_webauthn")}`;
+    const res = await post(ORIGIN, "/account/passkeys/verify", { response }, { ...headers, cookie });
+    expect(await nextOf(res)).toMatch(/^\/account\?did=/);
+    expect(await hostOf(made)).toBe(PRESENT);
   });
 
   it("is told from the others in the account, and the last one that works cannot be removed", async () => {

@@ -270,9 +270,11 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   - Links to the old address open the same page, issue, comment or public link at the new one. In pages, issues and
     comments they are links to a page of the site as before: with its title, as a paper, and counted under "linked from".
     The texts themselves stay as they were written.
-  - Passkeys that were made at the old address sign in at the new one. Signing in has a button for each address while
-    somebody has such a passkey. A browser that cannot use it from there asks for it at the old address and comes back
-    signed in. Once you are asked whether to create a passkey for the new address, and Account says where each one was made.
+  - Passkeys that were made at the old address sign in at the new one, and nobody has to remember where they made theirs:
+    signing in has one button. It looks for a passkey of the address whose passkey this browser used last, or else of the
+    one where a browser like it has made some. If that finds none, buttons for the other addresses come up below. A browser
+    that cannot use a passkey from there asks for it at the old address and comes back signed in. Account says where each
+    one was made.
   - Computers that are paired go along by themselves: the command says once that the site has moved, and goes on there with
     the same key, so the vault stays open to it. It takes addresses of pages with the old host and the new one.
     `codesk setup --host <new host>` does not pair such a computer again; when the old address is gone, it asks first.

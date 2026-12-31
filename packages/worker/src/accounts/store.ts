@@ -78,11 +78,9 @@ export interface PasskeyRow {
   last_used_at: string | null;
   /** The host that it was made for, without a port. Null: made before that was noted. */
   rp_id: string | null;
-  /** The host of which its owner was told last, once, that a passkey for it is good to have. */
-  told_for: string | null;
 }
 
-export type NewPasskey = Omit<PasskeyRow, "last_used_at" | "told_for">;
+export type NewPasskey = Omit<PasskeyRow, "last_used_at">;
 
 export const listPasskeys = (db: D1Database, userId: string): Promise<PasskeyRow[]> =>
   all(db, sql`select * from passkeys where user_id = ${userId} order by created_at`);
@@ -115,17 +113,13 @@ export async function markPasskeyUsed(
   );
 }
 
-/** For which hosts there are passkeys. `owner`: an owner has one. */
-export const passkeyHosts = (db: D1Database): Promise<{ rp_id: string | null; owner: number }[]> =>
+/** For which hosts which browsers have made passkeys: those of an owner first, then the ones that were used last. */
+export const passkeysMade = (db: D1Database): Promise<Pick<PasskeyRow, "rp_id" | "label">[]> =>
   all(
     db,
-    sql`select p.rp_id, max(u.role = 'root') as owner from passkeys p join users u on u.id = p.user_id group by p.rp_id`,
+    sql`select p.rp_id, p.label from passkeys p join users u on u.id = p.user_id group by p.rp_id, p.label
+      order by max(u.role = 'root') desc, max(coalesce(p.last_used_at, p.created_at)) desc`,
   );
-
-/** It is the person who was told, whichever of their passkeys it was about. */
-export async function markTold(db: D1Database, userId: string, host: string): Promise<void> {
-  await run(db, sql`update passkeys set told_for = ${host} where user_id = ${userId}`);
-}
 
 /**
  * Removes a passkey and ends the other sessions, for which passkey one came from is not known. False, and nothing is

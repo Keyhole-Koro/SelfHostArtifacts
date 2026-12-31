@@ -120,7 +120,8 @@ on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
     goTo(await (login ? signIn(options, verify) : register(options, verify, name)));
   } catch (error) {
     let why = error as Error;
-    if (instead && why.name === "SecurityError") {
+    const isSilent = instead !== undefined && why.name === "SecurityError";
+    if (isSilent) {
       // This browser uses no passkeys of a former host here. They can be used there.
       if (await isThere(instead)) return goTo({ next: instead });
       why = new Error(t.silent(new URL(instead).host));
@@ -128,8 +129,8 @@ on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
     said.textContent = whatWentWrong(why, login);
     setBusy(false);
     button.focus(); // which it has lost
-    // Perhaps they have none on this device. How to get one stands below.
-    if (said.textContent === t.notUsed) document.querySelector("#no-passkey")?.setAttribute("open", "");
+    // Perhaps they have none on this device, or one of another host. What to do about that stands below.
+    if (isSilent || said.textContent === t.notUsed) document.querySelector("#no-passkey")?.setAttribute("open", "");
   }
 });
 
