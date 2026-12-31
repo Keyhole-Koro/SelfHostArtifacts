@@ -50,7 +50,7 @@ interface PullEvent {
     updated_at?: string;
     merged_at?: string | null;
     closed_at?: string | null;
-    head?: { ref?: string; repo?: Repo | null };
+    head?: { ref?: string; sha?: string; repo?: Repo | null };
     base?: { ref?: string; repo?: Repo };
   };
   repository?: Repo;
@@ -85,6 +85,7 @@ async function onPull(work: Work, hook: HookRow, e: PullEvent): Promise<string> 
     since: p.merged_at ?? p.closed_at ?? undefined,
     into_default: p.base.ref === (e.repository?.default_branch ?? p.base.ref),
     by: e.sender?.login?.slice(0, 100),
+    head: p.head.sha,
   });
   if (!pull.success) return "a pull request that says too little";
   const [issues] = await applyPulls(work, [pull.data], hook.project);

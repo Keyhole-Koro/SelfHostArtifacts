@@ -252,17 +252,19 @@ describe("a double tap", () => {
     await isMeantOnce(page, () => row.click(), hemp(beside(page, "CRE-1")));
   });
 
-  it("on what opens an issue in review does not mark it as done, or go to its pull request", async () => {
+  it("on what opens an issue in review does not go on to what was made, or to its pull request", async () => {
     const key = await issue("Paint the pier", { project: "Shoal", key: "SHO", state: "in_review" });
     const url = "https://github.com/x/shoal/pull/7";
     const pull = { url, title: key, state: "open", branch: "pier", body: "", into_default: true, by: "sam" };
     await send("/issues/pulls", { pulls: [pull] });
-    for (const name of ["View PR", "Mark as done"]) {
+    const open7 = async () => {
       const page = await open("/p/Shoal/issues", mika, PHONE);
       await page.context().route(url, (route) => route.fulfill({ body: "Pull request 7" }));
-      const row = centre(page).getByRole("link", { name: "Paint the pier" });
-      await isMeantOnce(page, () => row.click(), beside(page, key).locator(".review").getByText(name));
-    }
+      return { page, row: centre(page).getByRole("link", { name: "Paint the pier" }) };
+    };
+    const first = await open7();
+    const toPull = beside(first.page, key).locator(".review").getByText("View PR");
+    await isMeantOnce(first.page, () => first.row.click(), toPull);
   });
 
   it("on what takes a sentence for an agent back leaves the next one there", async () => {

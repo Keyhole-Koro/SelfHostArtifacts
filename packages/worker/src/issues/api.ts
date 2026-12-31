@@ -103,6 +103,7 @@ issuesApi.get("/", async (c) => {
       parent: parent?.id,
       deciding: q["deciding"] === "1",
       reviewed: q["reviewed"] === undefined ? undefined : q["reviewed"] === "1",
+      accepted: q["accepted"] === "1",
       text: q["q"],
       since: q["since"],
     },

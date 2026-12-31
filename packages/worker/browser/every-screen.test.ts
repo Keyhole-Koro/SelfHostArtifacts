@@ -9,7 +9,7 @@ import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";
-import { env } from "../test/support/runtime.ts";
+import { env, ORIGIN } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems, settled } from "./checks.ts";
 import { asked, change, UPRIGHT } from "./project.ts";
@@ -21,6 +21,7 @@ import {
   type Person,
   person,
   published,
+  received,
   reviewed,
   shared,
   takesUp,
@@ -50,7 +51,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 - [x] lamp
 `;
   mika = await person("Mika", "root");
-  await person(`Noa ${long}`);
+  const noa = await person(`Noa ${long}`);
   const device = await agent();
   const send = (method: string, path: string, body: object) => signedJson(device, method, `/api/v1${path}`, body);
 
@@ -100,6 +101,42 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   for (const one of [oil, coil]) await reviewed(one, mika);
   for (const body of [`Red is ${long}.\n\n`.repeat(12), `Blue is ${long}.`])
     await send("POST", `/issues/${key}/comments`, { body });
+  // What agents hand over, and who receives it.
+  const pull = (n: number, title: string, state = "open") => ({
+    ...{
+      url: `https://github.com/harbor/boat/pull/${n}`,
+      title,
+      state,
+      branch: "work",
+      body: "",
+      head: `${n}`.repeat(40),
+    },
+    ...{ into_default: true, by: "sam" },
+  });
+  const buoys = await issue(`Light the buoys as far as ${long}`, {
+    body: plan,
+    priority: "high",
+    links: [{ url: ORIGIN + page }],
+  });
+  const rails = await issue("Mend the rails of the pier", { body: "All of them.", state: "in_review" });
+  const flags = await issue("Sew new flags", { body: "Three of them.", state: "in_review" });
+  const nets = await issue("Dry the nets", { state: "in_review" });
+  await send("POST", "/issues/pulls", {
+    pulls: [
+      pull(7, `${buoys}: the lamps`, "merged"),
+      pull(8, `${buoys}: what ${long} said of it`),
+      pull(9, `${flags}: x`),
+    ],
+  });
+  const report = `All buoys are lit now, and each says **by itself** when its lamp is out.
+
+- Look at [the map](${page}) after dark: the red ones are at the left.
+- The lamp at \`${long}\` is weaker than the others. It is the last one of the old kind.`;
+  await changed(buoys, { report });
+  await send("POST", `/issues/${buoys}/comments`, { body: "The lamp by the pier is changed too." });
+  await send("POST", `/issues/${rails}/comments`, { body: `The rails hold ${long} now.` });
+  await received(flags, "Harbor", mika);
+  await browserPost(`/issues/${nets}/receiver`, mika.cookie, { csrf: mika.csrf, receiver: noa.userId });
   // Runs of a workflow make issues, and those of another one are to.
   const alerts = { project: "Harbor", source: "harbor/boat", run_name: "alert-check {env} {id} | {title}" };
   const rule = { ...alerts, labels: ["Alert"], question: `What now, ${long}?`, choices: ["Look into it", "Wait"] };
@@ -188,6 +225,12 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["An issue that is reviewed and waits", `/issues/${coil}`, `once ${sail} is done`],
     ["Issues that are reviewed", "/issues?issues.reviewed=true", "Coil the ropes"],
     ["A description from before", `/issues/${empty}${was}`, "Put this back"],
+    ["The review", "/p/Harbor/review", "All buoys are lit now"],
+    ["The review without a report", `/p/Harbor/review?issue=${rails}`, "The last comment of an agent"],
+    ["The review of what is received", `/p/Harbor/review?issue=${flags}`, "Received"],
+    ["The review of what somebody else receives", `/p/Harbor/review?issue=${nets}`, "has not said what there is"],
+    ["The review of what is not in review", `/p/Harbor/review?issue=${oil}`, "is not in review any more"],
+    ["An issue in review", `/issues/${buoys}`, "All buoys are lit now"],
     ["Notifications", "/notifications", "Who has the"],
     ["Activity", "/activity", "Sailing plan"],
     ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],

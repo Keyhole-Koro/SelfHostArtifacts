@@ -15,6 +15,7 @@ import { type AskedIssue, answers, folded, QUESTIONS } from "./asked.ts";
 import type { AgentOf } from "./history.ts";
 import { blockersOfRow } from "./links.ts";
 import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
+import { receivePart, receives } from "./receive-part.ts";
 import { reviewPart } from "./review-part.ts";
 import { takersIn, takersOfRow } from "./reviewed.ts";
 import { OPEN_QUESTION } from "./rows.ts";
@@ -49,6 +50,10 @@ export interface PaneRow extends AskedIssue, AgentOf {
   reviewed_at: string | null;
   blockers: string;
   takers: string | null;
+  /** Who receives what was made, and since when they have (receiving.ts). */
+  receiver: string | null;
+  receiver_name: string | null;
+  accepted_at: string | null;
   /** The conversations that work on it, and for the owner the computers in whose Deck one can begin (work.ts). */
   work: string;
   decks: string | null;
@@ -77,11 +82,12 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
       ${other(sql`o.id = i.parent`)} as above,
       ${other(sql`o.parent = i.id`)} as parts,
       ${workOfRow({ actor })} as work, ${decksOfRow({ actor })} as decks,
+      i.receiver, (select name from users where id = i.receiver) as receiver_name, i.accepted_at,
       i.version, i.reviewed_at, ${takersOfRow({ actor })} as takers,
       ${blockersOfRow({ actor })} as blockers,
       ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from issue_comments c where ${SAID}) as talks,
       (select json_group_array(json_object('id', id, 'author_name', author_name, 'author_user', author_user, 'agent_of', agent_of,
-          'agent_of_id', agent_of_id, 'created_at', created_at, 'body', body, 'asks', asks, 'answers', answers))
+          'agent_of_id', agent_of_id, 'created_at', created_at, 'body', body, 'asks', asks, 'answers', answers, 'reports', reports))
         from (select c.*, u.name as agent_of, u.id as agent_of_id from issue_comments c left join devices d on d.id = c.author_device
           left join users u on u.id = d.user_id where ${SAID} order by c.created_at desc, c.n desc limit ${LAST_COMMENTS})) as talk
     from issue_trackers t join issues i on i.project = t.project and i.number = ${Number(number)}
@@ -148,17 +154,17 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
     talk.length > 0 && html`<div class="talk">${talk.map(said)}</div>`,
   )}<a class="more" href="/issues/${key}">${t.whole}${icon("next", 16)}</a>${mayWrite && !isClosed(issue.state) && tell()}</section>`;
 
-  /** What is to be done with it: to look at what was made, and to say that it is good. A question comes first. */
+  /** What is to be done with it: to look at what was made, and for who receives it to say that it is good. A question comes first. */
   function review(): Piece {
     const pull = pulls.find(({ state }) => state === "open") ?? pulls.at(-1);
-    const back = addressAfter(screen, "moved", `${key}.in_review`);
+    const isTheirs = receives(screen, issue!) && !issue!.accepted_at;
     const look =
       pull &&
-      html`<a class="btn${isAsked ? "" : " go"}" href="${pull.url}" target="_blank" rel="noopener noreferrer">${t.seePull}${icon("out", 18)}</a>`;
-    const finish =
-      mayChange &&
-      form(screen, `/issues/${key}`, { state: "done", back }, html`<button class="btn">${t.finish}</button>`);
-    return (look || finish) && html`<div class="review">${look}${finish}</div>`;
+      html`<a class="btn${isAsked || isTheirs ? "" : " go"}" href="${pull.url}" target="_blank" rel="noopener noreferrer">${t.seePull}${icon("out", 18)}</a>`;
+    const receive = receivePart(issue!, screen, { first: !isAsked });
+    return isTheirs
+      ? html`<div class="review">${receive}${look}</div>`
+      : html`${receive}${look && html`<div class="review">${look}</div>`}`;
   }
 
   function reviewed(): Piece {

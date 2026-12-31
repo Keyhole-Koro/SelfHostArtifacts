@@ -253,6 +253,23 @@ describe("what a request asks of the database", () => {
     }
     await cost("owner: settings", get(`/projects/${P}`), 200);
 
+    // Half of the issues are in review: one of them is looked at, with 40 comments, and is received or given back.
+    await env.DB.prepare("update issues set state = 'in_review' where project = ? and (number % 2 = 1 or number = 12)")
+      .bind(P)
+      .run();
+    for (const [who, session] of [
+      ["owner", owner],
+      ["viewer", viewer],
+    ] as const)
+      await cost(`${who}: review`, get(`/p/${P}/review?issue=LIM-1`, session), 200);
+    const { version } = (await env.DB.prepare("select version from issues where project = ? and number = 1")
+      .bind(P)
+      .first<{ version: number }>())!;
+    await cost("form: receive", form("/issues/LIM-1/accept", { version: `${version}` }), 303);
+    await cost("form: take back", form("/issues/LIM-1/accept", { take_back: "1" }), 303);
+    await cost("form: give back", form("/issues/LIM-1/return", { body: "Once more." }), 303);
+    await cost("form: who receives it", form("/issues/LIM-3/receiver", { receiver: viewer.userId }), 303);
+
     await cost(
       "form: decide",
       form(`/issues/${key}/comments`, {

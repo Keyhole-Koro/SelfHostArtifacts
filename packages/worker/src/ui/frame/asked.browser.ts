@@ -42,7 +42,7 @@ function bringUp(question: Question, behavior: ScrollBehavior): void {
  * What else takes an answer at one tap: what one issue asks or what was made for it, what agents would like to change, and
  * what they are told.
  */
-const AT_ONE_TAP = ".now, .review, .offer, .wishes";
+const AT_ONE_TAP = ".now, .review, .decide, .offer, .wishes";
 
 /**
  * Notes before the screen changes which question of each list is open. What it returns keeps that afterwards, also when

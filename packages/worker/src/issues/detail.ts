@@ -149,6 +149,7 @@ const commentView = (comment: CommentBy): IssueCommentView => ({
   recommended: comment.recommended,
   settled: comment.settled_at !== null,
   answers: comment.answers === 1,
+  reports: comment.reports === 1,
   created_at: comment.created_at,
   edited_at: comment.edited_at,
 });

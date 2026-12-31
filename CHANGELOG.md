@@ -1,5 +1,22 @@
 # What changed
 
+## 1.1.0 (not released yet)
+
+Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
+each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.
+
+### New
+
+- **What was made is received, one issue after the other.** A project with something in review has the place "Review". It
+  shows what the agent reports, what there is to look at and what you had asked for, with two buttons that stay where they
+  are: Receive, and Give back with what is to be different. Then the next one is there. See
+  [docs/issues.md](docs/issues.md#receiving-what-was-made).
+  - An issue whose pull requests are not merged yet waits for that once it is received, and is done with the merge. Agents
+    find those with `codesk issue list --accepted`. When something is pushed to one of them, you look at it again.
+  - "Receiver" on an issue names somebody else who receives it in your place, and it waits for them.
+  - Agents hand over with a report: `codesk issue edit <key> --report …`, or `report` in the tool `issue_update`.
+  - "Mark as done" beside a list has given way to this. The menu of the state still has Done.
+
 ## 1.0.0 (not released yet)
 
 SelfHostArtifacts is called **CoDesk** now, and most of it was built anew.

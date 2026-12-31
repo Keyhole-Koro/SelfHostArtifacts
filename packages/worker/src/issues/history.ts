@@ -59,7 +59,11 @@ export type Happening =
   | "settled"
   | "reviewed"
   | "unreviewed"
-  | "taken";
+  | "taken"
+  | "receiver"
+  | "accepted"
+  | "unaccepted"
+  | "returned";
 
 const COLUMNS = sql`id, issue_id, at, actor_user, actor_device, actor_name, kind, detail`;
 

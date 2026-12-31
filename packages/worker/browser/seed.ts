@@ -132,6 +132,14 @@ export async function reviewed(key: string, owner: Person): Promise<void> {
   if (status !== 303) throw new Error(`${key} was not reviewed: ${status}`);
 }
 
+/** Whoever receives an issue says on its review that what was made is good, as it is now. */
+export async function received(key: string, project: string, receiver: Person): Promise<void> {
+  const review = await (await browserGet(`/p/${project}/review?issue=${key}`, receiver.cookie)).text();
+  const [, version = ""] = /name="version" value="(\d+)"/.exec(review) ?? [];
+  const { status } = await browserPost(`/issues/${key}/accept`, receiver.cookie, { csrf: receiver.csrf, version });
+  if (status !== 303) throw new Error(`${key} was not received: ${status}`);
+}
+
 /** An agent asks the question of an issue in other words. */
 export async function reworded(key: string, question: string): Promise<void> {
   const api = `/api/v1/issues/${key}`;

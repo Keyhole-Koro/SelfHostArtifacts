@@ -227,6 +227,8 @@ function issueStatements(
     source: source(issue.id),
     // What comes is not what the owner has read here.
     reviewed_at: null,
+    accepted_at: null,
+    accepted_by: null,
     ...(is !== "moved" && {
       state: issue.state,
       branch: issue.branch ?? null,

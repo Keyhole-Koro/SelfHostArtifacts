@@ -1,4 +1,4 @@
-import type { FrontKind, Region, Shape } from "@codesk/shared";
+import type { Region, Shape } from "@codesk/shared";
 import type { Asset } from "../ui/assets.ts";
 import { asset } from "../ui/assets.ts";
 import {
@@ -23,6 +23,8 @@ import type { Around } from "./around.ts";
 import arrangeScript from "./arrange.browser.ts?script";
 import { doneLine } from "./done.ts";
 import { placeIn, placesOf } from "./regions.ts";
+import type { At } from "./scene.ts";
+import { FRONT_WORDS } from "./words.ts";
 
 /** For whoever can arrange blocks. */
 export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
@@ -30,7 +32,7 @@ export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
 /** What stands on one of the screens of a project. */
 export interface Drawn {
   /** The place inside the project that it is, or in which it is. */
-  at: "top" | FrontKind;
+  at: At;
   /** What it is called, if it is one thing of that place: a page, an issue. */
   title?: string | undefined;
   /** How that is reached from the project. */
@@ -86,13 +88,16 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     writing,
     folded: shape.folded ?? [],
   };
-  const called = title ?? (at === "top" ? undefined : KIND_WORDS[screen.lang][at]);
+  const { lang } = screen;
+  const called =
+    title ?? (at === "top" ? undefined : at === "review" ? FRONT_WORDS[lang].review : KIND_WORDS[lang][at]);
   return frame(screen, {
     title: [called, project.name, screen.url.host].filter(Boolean).join(" – "),
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar || writing ? null : dockOf(screen, trail ? dockInside(it, drawn) : dockPlaces(it, drawn)),
+    dock:
+      bar || writing ? null : dockOf(screen, trail || at === "review" ? dockInside(it, drawn) : dockPlaces(it, drawn)),
     toast: drawn.toast ?? doneLine(it),
     pulse: writing ? undefined : { ...(drawn.pulse ?? pulseOn(it)), marks: it.marks },
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
@@ -142,7 +147,10 @@ function dockPlaces(it: Around, { at, shape }: Drawn): DockPlace[] {
   ];
 }
 
-/** The same where one thing of the project stands: home, all else at the left, the list that it is in, and what one does. */
+/**
+ * The same where one thing of the project stands, or one after the other: home, all else at the left, the list that it is
+ * in, and what one does.
+ */
 function dockInside(it: Around, { at, shape, acts = [] }: Drawn): DockPlace[] {
   return [
     homePlace(it.screen),

@@ -17,6 +17,7 @@ const INSTRUCTIONS =
   "It also keeps the issues of the user's projects (HAR-12). Look with issue_list before you make one. When you start on one, call issue_update with " +
   "state in_progress and your branch, whose name has the key in it; when it is refused because another branch has the issue, leave it and tell the user. " +
   'Write "Closes HAR-12" in the pull request ("Part of HAR-12" when more remains): opening it moves the issue to In Review, merging it to Done. ' +
+  "Then hand over what you made (issue_update with report): a person reads that to receive it or give it back. " +
   "When the user has you work through the issues that they have reviewed, issue_next gives you one after another. " +
   "When only the user can decide how to go on, ask with issue_comment and ask: the issue then waits at the top of their list. " +
   "Give two to four choices whenever the question can be answered by choosing, and name the one you would take (recommended).\n" +

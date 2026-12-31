@@ -18,6 +18,7 @@ interface GhPull {
   title: string;
   body: string;
   headRefName: string;
+  headRefOid: string;
   baseRefName: string;
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
@@ -29,7 +30,7 @@ interface GhPull {
   author?: { login?: string };
 }
 const FIELDS =
-  "url,title,body,headRefName,baseRefName,state,isDraft,isCrossRepository,createdAt,mergedAt,closedAt,updatedAt,author";
+  "url,title,body,headRefName,headRefOid,baseRefName,state,isDraft,isCrossRepository,createdAt,mergedAt,closedAt,updatedAt,author";
 
 export function pullOf(p: GhPull, defaultBranch: string): Pull {
   return {
@@ -41,6 +42,7 @@ export function pullOf(p: GhPull, defaultBranch: string): Pull {
     at: p.updatedAt,
     since: p.mergedAt ?? p.closedAt ?? p.createdAt,
     into_default: p.baseRefName === defaultBranch,
+    head: p.headRefOid,
     ...(p.author?.login ? { by: p.author.login } : {}),
   };
 }

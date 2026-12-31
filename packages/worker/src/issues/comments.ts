@@ -32,6 +32,7 @@ interface NewComment {
   thread?: string;
   asks?: Choosing;
   answers?: boolean;
+  reports?: boolean;
 }
 
 /** What the owner can pick from, and which of it whoever asks would take. */
@@ -44,13 +45,13 @@ const picks = ({ choices, recommended }: Choosing = {}): Pick<CommentRow, "choic
 });
 
 const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
-  const { id, body, thread, asks, answers } = comment;
+  const { id, body, thread, asks, answers, reports } = comment;
   const { choices, recommended } = picks(asks);
   return [
     sql`insert into issue_comments (id, issue_id, reply_to, author_user, author_device, author_name, body, asks, choices,
-        recommended, answers, created_at)
+        recommended, answers, reports, created_at)
       values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
-        ${choices}, ${recommended}, ${answers ? 1 : 0}, ${at})`,
+        ${choices}, ${recommended}, ${answers ? 1 : 0}, ${reports ? 1 : 0}, ${at})`,
     ...indexComment(id),
     ...followText(origins, { issueId, at }, "", body),
   ];
@@ -63,6 +64,10 @@ export const question = (origins: readonly string[], stamp: Stamp, body: string,
 /** Something said, as a part of a larger change. */
 export const remark = (origins: readonly string[], stamp: Stamp, body: string): Sql[] =>
   newComment(origins, stamp, { id: randomId(), body });
+
+/** What an agent says that it has made, for whoever receives the issue (receiving.ts), as a part of a larger change. */
+export const handOver = (origins: readonly string[], stamp: Stamp, body: string): Sql[] =>
+  newComment(origins, stamp, { id: randomId(), body, reports: true });
 
 /** A reply to a reply stands with it under the comment that both are about. */
 const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;

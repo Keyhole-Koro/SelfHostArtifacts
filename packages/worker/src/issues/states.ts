@@ -17,6 +17,8 @@ export const stateFields = (
   closed_at: isClosed(to) ? (closed_at ?? at) : null,
   // That the owner has reviewed it holds until somebody begins it, or puts it off (reviewed.ts).
   ...(to !== "todo" && { reviewed_at: null }),
+  // That somebody received it is about what was made until then (receiving.ts).
+  ...(to !== "done" && { accepted_at: null, accepted_by: null }),
 });
 
 /** `pull`: the address of the pull request or commit that moves it; without one, somebody says so. */

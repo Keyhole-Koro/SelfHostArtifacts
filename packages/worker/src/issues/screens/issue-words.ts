@@ -60,7 +60,6 @@ export const ISSUE_WORDS = inLanguages({
 
     // Deciding
     seePull: "View PR",
-    finish: "Mark as done",
     waits: "Waits for your decision",
     toWaiting: "Put on my list",
     remove: "Delete the issue",
@@ -77,6 +76,15 @@ export const ISSUE_WORDS = inLanguages({
       `${anyOf(computers)} starts on it once ${keys.join(", ")} ${keys.length > 1 ? "are" : "is"} done.`,
     beginsAfterParts: (computers: readonly string[]) => `${anyOf(computers)} starts on it once its parts are done.`,
     noTakers: "Just now, no computer starts on issues by itself.",
+
+    // Receiving what was made
+    receiver: "Receiver",
+    owner: "Owner",
+    lookAt: "Look at what was made",
+    receives: (who: string | null) => `${who ?? "The owner"} receives it.`,
+    received: "Received",
+    toMerge: "It is done once its pull requests are merged.",
+    report: "Report",
 
     // Talking
     talk: "Comments and history",
@@ -172,7 +180,6 @@ export const ISSUE_WORDS = inLanguages({
     unref: "リンクを外しました",
 
     seePull: "PRを見る",
-    finish: "完了にする",
     waits: "判断待ち",
     toWaiting: "判断待ちにする",
     remove: "課題を削除",
@@ -187,6 +194,14 @@ export const ISSUE_WORDS = inLanguages({
     beginsAfter: (computers, keys) => `${keys.join("、")}が終わると、${computers.join("か")}のエージェントが始めます。`,
     beginsAfterParts: (computers) => `内訳が終わると、${computers.join("か")}のエージェントが始めます。`,
     noTakers: "いまは、自分で始めるパソコンがありません。",
+
+    receiver: "受け取る人",
+    owner: "オーナー",
+    lookAt: "確かめる",
+    receives: (who) => `${who ?? "オーナー"}が受け取ります。`,
+    received: "受け取り済み",
+    toMerge: "PRがマージされると完了です。",
+    report: "報告",
 
     talk: "コメントと履歴",
     comments: "コメント",
