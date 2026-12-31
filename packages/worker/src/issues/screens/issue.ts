@@ -1,6 +1,7 @@
 import { isClosed } from "@codesk/shared";
 import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
+import { noteSeen } from "../../alarms/alarms.ts";
 import type { AppEnv } from "../../core/app.ts";
 import type { SomeAnswers } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
@@ -39,6 +40,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
 
   const { screen } = it;
   const { lang } = screen;
+  noteSeen(work, screen, key);
   const editing = c.req.query("edit");
   const draw = (answers: SomeAnswers<ShownRows>) => {
     const shown = shownFrom(answers, { screen, row: issue, whole, editing });

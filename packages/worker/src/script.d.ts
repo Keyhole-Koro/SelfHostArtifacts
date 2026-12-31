@@ -11,3 +11,9 @@ declare module "*?style" {
   const style: string;
   export default style;
 }
+
+/** A picture, as its bytes. */
+declare module "*?picture" {
+  const picture: Uint8Array<ArrayBuffer>;
+  export default picture;
+}

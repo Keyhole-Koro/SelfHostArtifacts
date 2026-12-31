@@ -89,7 +89,7 @@ export async function planIssue(
     ...related.flatMap((ref) => link(stamp, "related", others(ref).id)),
     ...followText(origins, stamp, "", body),
     ...(decision ? question(origins, stamp, decision, input) : []),
-    ...(input.priority === URGENT && isOwnerInPerson(work.actor) ? [raise(id, at)] : []),
+    ...(input.priority === URGENT && isOwnerInPerson(work.actor) ? [raise(id, at, { told: true })] : []),
   ];
 }
 

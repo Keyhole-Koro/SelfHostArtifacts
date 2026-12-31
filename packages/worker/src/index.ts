@@ -3,6 +3,8 @@ import { pairingScreen } from "./accounts/screens/pairing.ts";
 import { PASSKEY_SCRIPT } from "./accounts/screens/passkey-form.ts";
 import { auth, invites } from "./accounts/screens/sign-in.ts";
 import { signedIn } from "./accounts/session.ts";
+import { ringAll } from "./alarms/ring.ts";
+import { BELL_SCRIPT } from "./alarms/settings.ts";
 import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
 import { atOrigin, type Env, loadConfig } from "./core/env.ts";
@@ -36,6 +38,7 @@ import { projectPages } from "./projects/settings.ts";
 import { content } from "./render/serve.ts";
 import { SECRET_SCRIPT, secretScreen } from "./secrets/screen.ts";
 import { settingsScreens } from "./settings/screens.ts";
+import { homeScreenApp } from "./site/app.ts";
 import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
 import { moved, sayHosts } from "./site/moved.ts";
@@ -88,6 +91,7 @@ app.route("/api/v1", api);
 app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
+app.route("/", homeScreenApp);
 const ASSETS = [
   SITE_STYLE,
   FRAME_SCRIPT,
@@ -97,6 +101,7 @@ const ASSETS = [
   BOARD_SCRIPT,
   ISSUE_SCRIPT,
   PASSKEY_SCRIPT,
+  BELL_SCRIPT,
   INDEX_SCRIPT,
   PAGE_SCRIPT,
   PIP_SCRIPT,
@@ -138,9 +143,13 @@ for (const screens of [
   app.route("/", screens);
 app.all("*", signedIn, (c) => c.notFound());
 
+/** When it looks whether an alarm is to ring; the other time in wrangler.toml is that of the daily cleanup. */
+export const EVERY_FEW_MINUTES = "*/5 * * * *";
+
 export default {
   fetch: app.fetch,
-  async scheduled(_event, env, ctx) {
+  async scheduled({ cron, scheduledTime }, env, ctx) {
+    if (cron === EVERY_FEW_MINUTES) return ctx.waitUntil(ringAll(env, scheduledTime));
     ctx.waitUntil(cleanup(env, loadConfig(env)).then((report) => console.log("cleanup", JSON.stringify(report))));
   },
 } satisfies ExportedHandler<Env>;

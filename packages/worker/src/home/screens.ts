@@ -2,6 +2,7 @@ import type { Shape } from "@codesk/shared";
 import { Hono } from "hono";
 import { isOwner, projectVisibleTo } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
+import { noteSeen } from "../alarms/alarms.ts";
 import { band } from "../alarms/band.ts";
 import { alarmsQuery } from "../alarms/store.ts";
 import type { AppEnv } from "../core/app.ts";
@@ -60,6 +61,7 @@ homeScreens.get("/", signedIn, async (c) => {
     justSaidQuery(screen),
     screen.viewer.alarms.length ? alarmsQuery(ALARMS) : NOTHING,
   ]);
+  noteSeen(work, screen);
   const projects = railProjects(rail);
   const isEmpty = !projects.length && !latest.length;
   const works = owner && rows.some(({ issue }) => issue);

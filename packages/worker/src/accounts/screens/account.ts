@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
+import { bellsOf } from "../../alarms/bells.ts";
+import { BELL_SCRIPT, bellSection } from "../../alarms/settings.ts";
+import { ALARM_WORDS } from "../../alarms/words.ts";
 import type { AppEnv, Viewer } from "../../core/app.ts";
 import { rpIdsOf } from "../../core/env.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields, jsonBody } from "../../core/request.ts";
+import { all } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { addressIn, backTo, type Settings, settings } from "../../settings/frame.ts";
 import { copyLine, field, item, items, sure } from "../../ui/forms.ts";
@@ -47,9 +51,11 @@ accountScreen.get(HERE, passkeyed, (c) => settings(c, "account", (screen) => acc
 
 async function account({ db, config }: Work, screen: Screen): Promise<Settings> {
   const { viewer, lang } = screen;
-  const [passkeys, others] = await Promise.all([
+  const isOwner = viewer.role === "root";
+  const [passkeys, others, bells] = await Promise.all([
     listPasskeys(db, viewer.userId),
     countOtherSessions(db, viewer, new Date().toISOString()),
+    isOwner ? all(db, bellsOf(viewer.userId)) : [],
   ]);
   return {
     body: [
@@ -57,9 +63,10 @@ async function account({ db, config }: Work, screen: Screen): Promise<Settings> 
       passkeysSection(screen, passkeys, rpIdsOf(config)),
       browsersSection(screen, others),
       phoneSection(screen),
+      isOwner && (await bellSection(screen, bells)),
     ],
-    toast: saysDone(screen, ACCOUNT_WORDS[lang].did),
-    scripts: [PASSKEY_SCRIPT],
+    toast: saysDone(screen, { ...ACCOUNT_WORDS[lang].did, ...ALARM_WORDS[lang].did }),
+    scripts: [PASSKEY_SCRIPT, ...(isOwner ? [BELL_SCRIPT] : [])],
   };
 }
 

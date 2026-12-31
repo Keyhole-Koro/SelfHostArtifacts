@@ -10,6 +10,7 @@ export type AuditResult = "success" | "denied" | "error";
 export type AuditAction =
   | `artifact.${"create" | "update" | "move" | "labels" | "access" | "restrict" | "external_access_revoke" | "trash" | "restore"}`
   | `auth.${"login" | "logout" | "device_link_create" | "passkey_link_create" | "phone_link_create"}`
+  | `bell.${"add" | "remove"}`
   | `comment.${"create" | "delete"}`
   | `device.${"approve" | "deny" | "revoke"}`
   | `front.${"propose" | "accept" | "refuse" | "reopen" | "change"}`

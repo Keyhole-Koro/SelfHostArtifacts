@@ -13,9 +13,9 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `access/` | Who may see and change what |
 | `projects/` | Projects and their members |
 | `fronts/` | What stands on the screen of a project, and how its owner and agents change that |
-| `alarms/` | What cannot wait: which issues are alarms, and how they stand on the owner's screens |
+| `alarms/` | What cannot wait: which issues are alarms, how they stand on the owner's screens, and how a phone rings for them |
 | `home/` | The first screen: what waits for the owner, the projects, the latest pages |
-| `site/` | Lists of the whole site, and what every screen has around it that is about no project |
+| `site/` | Lists of the whole site, what every screen has around it that is about no project, and the site as an app on a phone |
 | `settings/` | The settings: the list of them, the trash and the log. What belongs to one thing is in the folder of that |
 | `pages/` | Pages, their versions and their tree, comments, labels, activity, search |
 | `render/` | What the frame of a page shows: Markdown, macros, diagrams, PDF files, and `/c/…`, which serves it |
@@ -25,7 +25,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `ui/` | What all our own pages share |
 | `core/` | Tools that know nothing of the folders above |
 | `index.ts` | Which address leads where, and the headers for each kind of answer |
-| `cron.ts` | The daily cleanup |
+| `cron.ts` | The daily cleanup. `index.ts` tells it from what runs every five minutes (`alarms/ring.ts`) |
 
 ## Inside a folder
 
@@ -180,7 +180,8 @@ asked for in one round trip.
    (`sure()`). What is refused is thrown, as everywhere, and `inTheirWords()` gives it words for people.
 6. **An address that was there before leads on** to where the thing is now.
 
-A file `<name>.browser.ts` is for the browser, and comes in as text: `import script from "./<name>.browser.ts?script"`. It may
+A file `<name>.browser.ts` is for the browser, and comes in as text: `import script from "./<name>.browser.ts?script"`. (A
+picture comes in as its bytes, with `?picture`.) It may
 import others like it and what needs no zod. `ui/frame.browser.ts` is on every screen. It turns from one screen to the
 next without loading a page: it fetches the HTML of the next one and changes what differs (`ui/frame/morph.browser.ts`). Hence
 

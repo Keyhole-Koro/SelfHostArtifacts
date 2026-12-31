@@ -37,6 +37,8 @@ export const documentOf = ({ lang, clock }: Visit, { title, body, csrf, scripts 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${csrf && html`<meta name="csrf" content="${csrf}">`}${goesOn && html`<script src="${GOING_ON_SCRIPT.url}" data-to="${goesOn}"></script><noscript><meta http-equiv="refresh" content="0;url=${goesOn}"></noscript>`}
 <title>${title}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="${SITE_STYLE.url}">
 ${[FRAME_SCRIPT, PHRASES_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
 </head>
