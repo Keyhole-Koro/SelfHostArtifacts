@@ -21,6 +21,10 @@ export interface RunRuleRow {
   workflow: string;
   /** How the name of a run is read (runNamed). */
   run_name: string;
+  /** The same of a run that says that an earlier one is over. */
+  over_name: string | null;
+  /** Of its issues; URGENT: they are alarms. */
+  priority: number;
   /** JSON, as the choices. */
   labels: string;
   question: string;
@@ -63,19 +67,22 @@ export const rulesFor = (
 export async function askForRuns(work: Work, wanted: RunRule): Promise<{ rule: RunRuleRow; asked: boolean }> {
   const { db } = work;
   const { deviceId } = authorOf(work);
-  const { project, source, workflow, run_name, question } = wanted;
+  const { project, source, workflow, run_name, over_name = null, priority = 0, question } = wanted;
   const [labels, choices] = [wanted.labels, wanted.choices].map((all = []) => JSON.stringify(all)) as [string, string];
   const before = await first<RunRuleRow>(
     db,
-    sql`${RULES} where ${aboutThe(wanted)} and run_name = ${run_name} and labels = ${labels} and question = ${question}
-      and choices = ${choices} order by r.approved_at is null, r.created_at limit 1`,
+    sql`${RULES} where ${aboutThe(wanted)} and run_name = ${run_name} and over_name is ${over_name}
+      and priority = ${priority} and labels = ${labels} and question = ${question} and choices = ${choices}
+      order by r.approved_at is null, r.created_at limit 1`,
   );
   if (before) return { rule: before, asked: false };
   const [id, now] = [randomId(), new Date().toISOString()];
   await batch(db, [
     sql`delete from issue_run_rules where ${aboutThe(wanted)} and approved_at is null and device_id = ${deviceId}`,
-    sql`insert into issue_run_rules (id, project, source, workflow, run_name, labels, question, choices, created_at, device_id)
-      values (${id}, ${project}, ${source}, ${workflow}, ${run_name}, ${labels}, ${question}, ${choices}, ${now}, ${deviceId})`,
+    sql`insert into issue_run_rules (id, project, source, workflow, run_name, over_name, priority, labels, question, choices,
+        created_at, device_id)
+      values (${id}, ${project}, ${source}, ${workflow}, ${run_name}, ${over_name}, ${priority}, ${labels}, ${question},
+        ${choices}, ${now}, ${deviceId})`,
   ]);
   await audit(work, "issue.runs_ask", { type: "runs", id }, { metadata: { source, project, workflow } });
   return { rule: (await first<RunRuleRow>(db, sql`${RULES} where r.id = ${id}`))!, asked: true };
@@ -105,8 +112,12 @@ export async function removeRuns(work: Work, id: string): Promise<void> {
 /** So long a run is known: GitHub starts none again that is older than a month. */
 const KNOWN_DAYS = 90;
 
-/** A request that the owner has not answered for a day is forgotten, and so are runs of long ago. */
+/**
+ * A request that the owner has not answered for a day is forgotten, and so are runs of long ago. But an alarm waits for a
+ * run that says that it is over, however long that takes.
+ */
 export const expireRuns = (now: Date): Sql[] => [
   sql`delete from issue_run_rules where approved_at is null and created_at <= ${daysBefore(now, 1)}`,
-  sql`delete from issue_runs where at <= ${daysBefore(now, KNOWN_DAYS)}`,
+  sql`delete from issue_runs where at <= ${daysBefore(now, KNOWN_DAYS)}
+    and not (over_at is null and issue_id in (select issue_id from alarms))`,
 ];

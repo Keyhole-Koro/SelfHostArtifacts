@@ -228,8 +228,28 @@ yes the ones before stay. To end it, open the settings of the project.
   `repository_dispatch`) or by the clock, and at most 30 a day in a project.
 - An issue has nothing from a run but its title, number, time and address: no logs, no commits, and nothing that an agent
   wrote there. The title comes from the name of the run. Agents read it, so let no words of strangers into that name.
+- `--priority high` is the priority of the issues. With `--priority urgent` each of them is an [alarm](#alarms).
+- `--over "alert-over {env} {id} | {title}"` is what a run of the same workflow is called that says of an earlier one, by its
+  `{env}` and `{id}`, that it is over. That is noted on the issue, which is done with it, unless another run was noted there
+  that is not over.
 - The webhook has to send "Workflow runs". The command makes one that does; one that is there already it leaves as it is,
   and says what to change.
+
+## Alarms
+
+What cannot wait stands at the top of every screen of yours until it is over: in one line, and at home in full. With a red
+edge others go on with it, and there is nothing for you to do. Red all over, it waits for you.
+
+If everything were urgent, nothing would be. So an agent cannot make an alarm. There are two ways:
+
+- You give an issue the priority "Urgent". With another priority it is none any more.
+- A workflow on GitHub finds something, such as a hole in a library that your site uses, and you have allowed its runs to
+  make urgent issues: `codesk issue connect --workflow … --priority urgent` ([above](#runs-of-a-workflow-make-them)).
+
+An agent can still call an issue urgent. That is a word on the issue, and no alarm.
+
+An alarm of a workflow with `--over` ends when that workflow says that it is over, or when you close it. An agent cannot
+close it, and neither does the merge of a pull request: what was mended may not have reached the place where it was found.
 
 ## Coming from Linear
 

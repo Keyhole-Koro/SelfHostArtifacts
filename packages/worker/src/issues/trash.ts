@@ -40,6 +40,7 @@ export function purgeIssues(cutoff: string): Sql[] {
     theirs(sql`issue_events`),
     theirs(sql`issue_file_uses`),
     theirs(sql`issue_work`),
+    theirs(sql`alarms`),
     sql`delete from issue_links where from_id in (${purged}) or to_id in (${purged})`,
     sql`update issues set parent = null where parent in (${purged})`,
     sql`delete from issues where deleted_at is not null and deleted_at <= ${cutoff}`,

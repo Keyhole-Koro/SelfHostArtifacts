@@ -238,6 +238,8 @@ describe("codesk issue connect", () => {
       question: "What now?",
       choices: ["Mend it", "Wait"],
       labels: ["Alert"],
+      over_name: "over {env} {id} | {title}",
+      priority: "urgent",
     };
     const r = await connect({ runs: alerts });
     expect(said[0]).toContain("Runs of alerts.yml are to make issues of Deck. The owner says yes to that here:");

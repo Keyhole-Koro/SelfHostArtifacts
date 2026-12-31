@@ -264,6 +264,10 @@ export interface RunRuleSummary {
   workflow: string;
   /** How the name of a run is read (runNamed). */
   run_name: string;
+  /** The same of one that says that an earlier one is over. Null: none does. */
+  over_name: string | null;
+  /** A place in PRIORITY_NAMES. */
+  priority: number;
   labels: string[];
   question: string;
   choices: string[];

@@ -1,6 +1,8 @@
 /** Writing an issue down, and changing it. What cannot be done is refused as a whole, and then nothing is written. */
 import { type IssueCreate, type IssueState, type IssueUpdate, isClosed, STATE_NAMES } from "@codesk/shared";
 import { isOwnerInPerson } from "../access/access.ts";
+import { changeAlarm, URGENT } from "../alarms/alarms.ts";
+import { raise } from "../alarms/store.ts";
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -87,6 +89,7 @@ export async function planIssue(
     ...related.flatMap((ref) => link(stamp, "related", others(ref).id)),
     ...followText(origins, stamp, "", body),
     ...(decision ? question(origins, stamp, decision, input) : []),
+    ...(input.priority === URGENT && isOwnerInPerson(work.actor) ? [raise(id, at)] : []),
   ];
 }
 
@@ -108,6 +111,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   changeTitle(change, update);
   changePriority(change, update);
   const state = changeState(change, update);
+  await changeAlarm(work, change, state);
   if (rewritten || fields.title !== undefined) changeReviewed(work, change, state);
   if (update.milestone !== undefined) await changeMilestone(db, change, update.milestone);
   await changeLabels(db, change, update);

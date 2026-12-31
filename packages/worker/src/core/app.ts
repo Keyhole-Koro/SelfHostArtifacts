@@ -4,6 +4,14 @@ import type { Work } from "./work.ts";
 export type Role = "root" | "viewer";
 export type SessionKind = "full" | "device";
 
+/** An issue that cannot wait (alarms/alarms.ts). */
+export interface Alarm {
+  key: string;
+  title: string;
+  /** 1: for the owner, to answer something or to receive what was made. 0: others go on with it by themselves. */
+  waits: number;
+}
+
 export interface Viewer {
   userId: string;
   name: string;
@@ -18,6 +26,8 @@ export interface Viewer {
   unread: number;
   /** For the owner: how many issues wait for a decision. */
   deciding: number;
+  /** For the owner: what cannot wait, and first of it what waits for them. */
+  alarms: readonly Alarm[];
 }
 
 export interface Device {

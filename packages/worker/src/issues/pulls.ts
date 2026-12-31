@@ -73,6 +73,8 @@ interface Case extends Omit<Change, "by"> {
   was: Standing;
   /** When somebody last said where it stands (or it was brought here so): older news links, and does not move it. */
   setAt: string | undefined;
+  /** It is an alarm that only the check closes that has found it (alarms/alarms.ts): a merge mends nothing yet. */
+  watched: boolean;
   /** The newest of the news that say something new. */
   news?: News;
   /** Of the news: the branch of a pull request that is open, and those of the ones that were merged. */
@@ -96,7 +98,7 @@ interface About {
 async function casesFor(db: D1Database, { keys, urls, project }: About): Promise<Case[]> {
   const about = sql`(select i.id from ${issuesNamed(keys.map((key) => issueRef(key)!))}
     union select issue_id from issue_refs where url in ${among(urls)})`;
-  const [issues, refs, set] = await allOf(db, [
+  const [issues, refs, set, watched] = await allOf(db, [
     sql<IssueRow>`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id in ${about} and i.deleted_at is null
       and ${project === null ? sql`true` : sql`i.project = ${project}`} order by i.project, i.number`,
     sql<RefRow>`select * from issue_refs where kind in ('pull', 'commit') and issue_id in ${about}`,
@@ -105,6 +107,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
         or (kind = 'created' and detail is not null)
         or (kind = 'state' and json_extract(detail, '$.by') is null))
       group by issue_id`,
+    sql<{ issue_id: string }>`select issue_id from alarms where watched = 1 and issue_id in ${about}`,
   ]);
   const at = new Date().toISOString();
   return issues.map((issue) => {
@@ -118,6 +121,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
       refs: new Map(own.map((ref) => [ref.url, ref])),
       was: standing(own),
       setAt: set.find((one) => one.issue_id === issue.id)?.at,
+      watched: watched.some((one) => one.issue_id === issue.id),
       landed: [],
     };
   });
@@ -158,7 +162,8 @@ function move(c: Case): void {
   const moves = news && !isPast(news, c.setAt) ? stateAfter(issue.state, c.was, is) : undefined;
   // Once somebody has received it, it only waits for all of them to be merged, also where they do not say that they end it.
   const isMerged = moves === "done" || !refs.some(isOnItsWay);
-  const to = news && isReceived(c) && is !== "dropped" ? (isMerged ? "done" : undefined) : moves;
+  const next = news && isReceived(c) && is !== "dropped" ? (isMerged ? "done" : undefined) : moves;
+  const to = next && isClosed(next) && c.watched ? undefined : next;
   if (news && to) {
     moveTo({ ...c, by: news.by }, to, news.url);
     if (isClosed(issue.state) && !isClosed(to)) c.statements.push(waitAgain(issue.id));

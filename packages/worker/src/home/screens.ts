@@ -2,9 +2,11 @@ import type { Shape } from "@codesk/shared";
 import { Hono } from "hono";
 import { isOwner, projectVisibleTo } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
+import { band } from "../alarms/band.ts";
+import { alarmsQuery } from "../alarms/store.ts";
 import type { AppEnv } from "../core/app.ts";
 import { attempt } from "../core/attempt.ts";
-import { allOf, sql } from "../core/sql.ts";
+import { allOf, NOTHING, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { thingLine } from "../fronts/done.ts";
@@ -32,6 +34,7 @@ import { HOME_WORDS } from "./words.ts";
 /** The first screen of the site: what waits for whoever opens it, the projects, and the pages that changed last. */
 export const homeScreens = new Hono<AppEnv>();
 
+const ALARMS = 5;
 const QUESTIONS = 4;
 const PAGES = 8;
 
@@ -41,7 +44,7 @@ homeScreens.get("/", signedIn, async (c) => {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, review, [said]] = await allOf(work.db, [
+  const [[pulse], rail, rows, latest, [loose], asked, review, [said], alarms] = await allOf(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
@@ -55,6 +58,7 @@ homeScreens.get("/", signedIn, async (c) => {
     ),
     toReceiveByProject(work),
     justSaidQuery(screen),
+    screen.viewer.alarms.length ? alarmsQuery(ALARMS) : NOTHING,
   ]);
   const projects = railProjects(rail);
   const isEmpty = !projects.length && !latest.length;
@@ -62,6 +66,7 @@ homeScreens.get("/", signedIn, async (c) => {
   const body = isEmpty
     ? nothing(screen, owner, c.var.config.host)
     : [
+        band(alarms, screen),
         waiting(asked, screen, works, owner),
         toReview(review, screen, projects),
         await cards(work, screen, projects, rows, loose!.n),
