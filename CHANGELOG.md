@@ -28,7 +28,7 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
   the owner may decide (production, costs, secrets) agents ask with `--owner` or `for_owner`, and that goes to you. The
   number at a project counts what waits for you to be answered and what waits to be received.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2026-12-31)
 
 SelfHostArtifacts is called **CoDesk** now, and most of it was built anew.
 
