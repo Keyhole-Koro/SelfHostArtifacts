@@ -6,7 +6,7 @@ import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, type Sql, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
-import { DECIDING } from "../issues/store.ts";
+import { WAITING } from "../issues/whose.ts";
 import { UNREAD } from "../pages/notifications.ts";
 import { signInAddress } from "../ui/sign-in-address.ts";
 import {
@@ -68,7 +68,7 @@ export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void
 export const tagOf = async (csrf: string): Promise<string> => (await sha256Hex(csrf)).slice(0, 8);
 
 /** For the bell and for home, on every screen. */
-const COUNTS = sql`${UNREAD} as unread, case when u.role = 'root' then ${DECIDING} else 0 end as deciding`;
+const COUNTS = sql`${UNREAD} as unread, ${WAITING} as deciding`;
 const NO_COUNTS = sql`0 as unread, 0 as deciding`;
 
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */

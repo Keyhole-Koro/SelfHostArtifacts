@@ -83,6 +83,7 @@ const whole = (more: Partial<IssueDetail> = {}): IssueDetail => ({
 const NOON = "2026-12-02T12:00:00.000Z";
 const question = (id: string, body: string, choices: string[] = []): IssueQuestion => ({
   id,
+  to: null,
   body,
   choices,
   recommended: null,

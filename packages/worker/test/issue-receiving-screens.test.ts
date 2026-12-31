@@ -72,14 +72,14 @@ describe("the way there", () => {
     const places = async (who = owner, headers = {}) =>
       wordsOf(partOf((await see("/p/Harbor", who, headers)).html, 'class="places"').split("</nav>")[0]!);
     const key = await issue("Harbor", "Mend the crane");
-    expect(await places()).toBe("Top Issues 1");
+    expect(await places()).toBe("Top Sprint Issues 1");
     await handOver(key, "It turns.");
     await issue("Harbor", "Mend the hook", { state: "in_review" });
-    expect(await places()).toBe("Top Review 2 Issues 2");
-    expect(await places(owner, JA)).toBe("トップ レビュー 2 課題 2");
+    expect(await places()).toBe("Top Sprint Review 2 Issues 2");
+    expect(await places(owner, JA)).toBe("トップ スプリント レビュー 2 課題 2");
     expect(await places(guest), "who receives none of them").toBe("Top Review Issues 2");
     await name(key, robin);
-    expect(await places()).toBe("Top Review 1 Issues 2");
+    expect(await places()).toBe("Top Sprint Review 1 Issues 2");
     expect(await places(robin)).toBe("Top Review 1 Issues 2");
   });
 
@@ -126,7 +126,7 @@ describe("one after the other", () => {
       ),
     );
     expect(centre(html)).toMatch(new RegExp(`^${urgent} Urgent in review since \\S+ 1 of 3 Urgent `));
-    expect(dock(html)).toEqual(["Home", "Menu", "Review 3", "Previous", "Next"]);
+    expect(dock(html)).toEqual(["Home 4", "Menu", "Review 3", "Previous", "Next"]);
     expect(linkTo(html, "Next")).toBe(`/p/Shoal/review?issue=${low}`);
 
     // Received, the next one is there, and the line that says so can take it back.
@@ -166,7 +166,7 @@ describe("one after the other", () => {
     expect(decide(next.html)).toBe("Once you receive it, the issue is done. … Receive");
     const none = await receive(next.html, two);
     expect(centre(none.html)).toBe("Review Nothing waits for you to receive it.");
-    expect(dock(none.html)).toEqual(["Home", "Menu", "Review"]);
+    expect(dock(none.html)).toEqual(["Home 4", "Menu", "Review"]);
 
     const waits = (await see(`/p/Creek/review?issue=${one}`)).html;
     expect(decide(waits)).toMatch(/^Received \S+( now)? Take back It is done once its pull requests are merged\.$/);

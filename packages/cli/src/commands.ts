@@ -3,6 +3,7 @@ import { FRONT_COMMANDS } from "./fronts/commands.ts";
 import { askedForHelp, helpFor, type Section } from "./help.ts";
 import { ISSUE_COMMANDS, issueCommandOf } from "./issues/commands.ts";
 import { verbOf } from "./issues/line.ts";
+import { SPRINT_COMMANDS } from "./issues/sprint.ts";
 import { type Command, command } from "./operation.ts";
 import { type Line, lineOf, optionsOf, parseLine, wordsIn } from "./options.ts";
 import { PAGE_COMMANDS } from "./pages/commands.ts";
@@ -37,6 +38,7 @@ export const SECTIONS: readonly Section[] = [
   { heading: "Setup", commands: SETUP_COMMANDS },
   { heading: "Pages", commands: PAGE_COMMANDS },
   { heading: "Issues", commands: ISSUE_COMMANDS },
+  { heading: "Sprints (what a project does now, and next)", commands: SPRINT_COMMANDS },
   { heading: "Fronts (what one sees first of a project)", commands: FRONT_COMMANDS },
   { heading: "Secrets (only the recipient's browser can decrypt)", commands: SECRET_COMMANDS },
   { heading: "Vault (secrets only this computer's key and the owner's key can open)", commands: VAULT_COMMANDS },
@@ -58,7 +60,10 @@ export function helpOn(words: string[]): string {
 /** The command that these words begin with, and the words after its name. */
 function commandOf(words: string[]): { command: Command; words: string[] } {
   const named = OTHER_COMMANDS.map((command) => ({ command, name: command.name.split(" ") }));
-  const found = named.find(({ name }) => name.every((word, i) => word === words[i]));
+  // One name may begin with another one: "sprint add" is not "sprint" with a word after it.
+  const [found] = named
+    .filter(({ name }) => name.every((word, i) => word === words[i]))
+    .sort((a, b) => b.name.length - a.name.length);
   if (found) return { command: found.command, words: words.slice(found.name.length) };
   // Only the beginning of a name is there: say what may come next.
   for (let n = Math.min(words.length, 2); n > 0; n--) {

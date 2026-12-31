@@ -117,8 +117,13 @@ export const choosing = {
     .refine((all) => new Set(all).size === all.length, "a choice is there twice")
     .optional(),
   recommended: choice.optional(),
+  /** Only the owner can decide it, whoever receives the issue: about production, costs, secrets, or what is wanted at all. */
+  for_owner: z.boolean().optional(),
 };
-/** For choices that came without a question: there is nothing to pick then. */
+type Choosing = { choices?: string[] | undefined; for_owner?: boolean | undefined };
+/** Whether what is said about a question is there without one: there is nothing to pick then, and nobody to ask. */
+export const isAboutNothing = ({ choices, for_owner }: Choosing, isAsked: boolean): boolean =>
+  !isAsked && (!!choices?.length || !!for_owner);
 export const NO_QUESTION = "choices are for a question; there is none";
 export const isAChoice = ({ choices = [], recommended }: { choices?: string[]; recommended?: string }): boolean =>
   recommended === undefined || choices.includes(recommended);

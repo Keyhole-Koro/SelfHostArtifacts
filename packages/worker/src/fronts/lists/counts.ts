@@ -1,6 +1,7 @@
 import { type FrontKind, type IssueState, isClosed } from "@codesk/shared";
 import { isOwner } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
+import { waitsFor } from "../../issues/whose.ts";
 import { KINDS, rowsOf, type WideLook } from "../kinds.ts";
 
 /**
@@ -11,7 +12,7 @@ export interface CountRow {
   /** Null: of pages. */
   state: IssueState | null;
   n: number;
-  /** How many of them wait for the owner. */
+  /** How many of them wait for the owner to answer. */
   waits: number;
   /** While one looks for words: which issues have them, as JSON. To look through all texts costs much, so it is done once. */
   found: string | null;
@@ -45,7 +46,7 @@ export function countQuery(kind: FrontKind, look: WideLook): Sql<CountRow> | und
   }
 
   const found = look.text ? sql`json_group_array(${row})` : sql`null`;
-  const waits = isOwner(look.reader.actor) ? sql`count(i.decision_at)` : sql`0`;
+  const waits = isOwner(look.reader.actor) ? sql`coalesce(sum(${waitsFor(look.reader.actor)}), 0)` : sql`0`;
   const byState = (closed: boolean) =>
     sql<CountRow>`select i.state, count(*) as n, ${waits} as waits, ${found} as found
       from ${from} where ${rowsOf(kind, free, {}, { closed })} group by i.state`;

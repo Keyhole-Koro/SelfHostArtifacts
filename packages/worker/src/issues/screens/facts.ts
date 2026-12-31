@@ -1,5 +1,7 @@
-import { type IssueLinked, isClosed, PRIORITY_NAMES } from "@codesk/shared";
+import { type IssueLinked, isClosed, isToBegin, PRIORITY_NAMES } from "@codesk/shared";
 import { placeAddress } from "../../fronts/scene.ts";
+import { sprintAddress } from "../../sprints/address.ts";
+import { SPRINT_WORDS } from "../../sprints/words.ts";
 import { card, field, select } from "../../ui/forms.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -65,10 +67,46 @@ function values(shown: Shown): Piece {
         : milestone && html`<a href="${listOf(shown, { milestone })}">${title(milestone)}</a>`,
     ],
     [t.labels, labels(shown)],
+    [SPRINT_WORDS[screen.lang].sprint, sprint(shown)],
+    [SPRINT_WORDS[screen.lang].does, !isClosed(issue.state) && shown.issue.doer],
     [t.branch, issue.branch && branch(shown, issue.branch)],
     [t.receiver, receiver(shown)],
     [t.updated, time(issue.updated_at, screen.clock)],
   ]);
+}
+
+/**
+ * The sprint that it is in. The owner puts it into the plan for the next one here, or has it done now. Nothing of that is
+ * said in a project that has no sprints.
+ */
+function sprint(shown: Shown): Piece {
+  const { screen, key, row: issue, isOwner, mayWrite } = shown;
+  const { running, planned } = shown.sprints;
+  const t = SPRINT_WORDS[screen.lang];
+  const own = shown.issue.sprint;
+  const says = own && (own.state === "running" ? t.isNow(own.n) : own.state === "planned" ? t.isNext : t.nth(own.n));
+  const where = (n?: number) => sprintAddress(issue.project, own?.state === "planned" ? "plan" : "sprint", n);
+  if (!isOwner || !mayWrite || isClosed(issue.state) || !(running || planned || own))
+    return own && html`<a href="${where(own.state === "ended" ? own.n : undefined)}">${says}</a>`;
+  const now = own && own.state !== "ended" ? own.state : "none";
+  // What somebody works on is not put off from here, and what is in review does not begin.
+  const mayBegin = isToBegin(issue.state);
+  const options = [
+    running && (now === "running" || mayBegin) && { is: "running", value: "now", says: t.isNow(running.n) },
+    { is: "planned", value: "in", says: t.isNext },
+    (now !== "running" || mayBegin) && { is: "none", value: now === "running" ? "leave" : "out", says: t.none },
+  ].filter((one) => !!one);
+  return valueMenu(screen, {
+    ...{ name: "what", label: t.sprint, says: options.find(({ is }) => is === now)!.says },
+    shows: html`<span${attributes({ class: now === "none" && "soft" })}>${now === "none" ? t.none : says}</span>`,
+    action: `/issues/${key}/sprint`,
+    back: here(shown),
+    also: { version: issue.version },
+    options: options.map(({ is, value, says }) => ({
+      ...{ value, isNow: is === now },
+      shows: html`<span class="t">${says}</span>${is === now && icon("check", 18)}`,
+    })),
+  });
 }
 
 /** Who receives what is made for it. As long as that can only be the owner, nothing is said of it. */

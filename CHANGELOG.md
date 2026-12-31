@@ -16,6 +16,17 @@ each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later 
   - "Receiver" on an issue names somebody else who receives it in your place, and it waits for them.
   - Agents hand over with a report: `codesk issue edit <key> --report …`, or `report` in the tool `issue_update`.
   - "Mark as done" beside a list has given way to this. The menu of the state still has Done.
+- **Work goes in sprints, if you like.** A project with issues has the place "Sprint". There you say what will be different,
+  choose the issues that lead there from what agents propose, put them in order, and start. Agents begin with the first.
+  While it runs the same place says how far it is and what waits for you. What comes up on the way stands apart: later, or
+  now. In the end it says what took the time. See [docs/issues.md](docs/issues.md#sprints).
+  - An issue in a sprint can be done by a person: "Done by" names them, and no agent begins it.
+  - Agents read the sprints and propose a goal and issues: `codesk sprint`, `sprint add`, `sprint goal`, and the tools
+    `sprint_read` and `sprint_plan`. None of them starts a sprint.
+  - An agent that takes up a reviewed issue is told what the sprint is for, and makes an issue of what else it finds.
+- **What an issue asks goes to whoever receives it.** They find the question on their first screen and answer it. What only
+  the owner may decide (production, costs, secrets) agents ask with `--owner` or `for_owner`, and that goes to you. The
+  number at a project counts what waits for you to be answered and what waits to be received.
 
 ## 1.0.0 (2026-12-31)
 

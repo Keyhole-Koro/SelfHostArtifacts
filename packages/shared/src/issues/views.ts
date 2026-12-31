@@ -1,6 +1,7 @@
 /** What the site answers about issues. */
 import type { Noted } from "../front-views.ts";
 import type { Pull } from "./input.ts";
+import type { IssueSprint } from "./sprints.ts";
 import type { IssueState } from "./states.ts";
 import type { WorkState } from "./work.ts";
 
@@ -12,10 +13,12 @@ export interface IssuePull {
   closes: boolean;
 }
 
-/** Something the owner has to decide. */
+/** Something that has to be decided. */
 export interface IssueQuestion {
   /** The comment that asks it. */
   id: string;
+  /** Who is asked: whoever receives the issue, by name. Null: the owner. An older site does not say. */
+  to: string | null;
   body: string;
   choices: string[];
   /** The choice that whoever asks would take. */
@@ -79,6 +82,9 @@ export interface IssueSummary {
   /** When they received it, and who did. In review, it only waits for its pull requests to be merged since then. */
   accepted_at: string | null;
   accepted_by: string | null;
+  /** The sprint that it is in, and who does it there: a person by name, or null for an agent. An older site says neither. */
+  sprint?: IssueSprint | null;
+  doer?: string | null;
   milestone: string | null;
   parent: string | null;
   branch: string | null;
@@ -112,17 +118,19 @@ export interface IssueCommentView {
   by_agent: boolean;
   /** Written by the owner of the site. */
   by_owner: boolean;
+  /** Written by whoever receives the issue in the owner's place: what they decide holds. An older site does not say. */
+  by_receiver?: boolean;
   /** For a person's comment that came through their computer (not this site's pages): its name. */
   via: string | null;
   /** For an agent's comment: the person whose agent it is. */
   agent_of: string | null;
   body: string;
-  /** It asks the owner to decide something, what they can choose from, and whether that is settled. */
+  /** It asks for a decision, what one can choose from, and whether that is settled. */
   asks: boolean;
   choices: string[];
   recommended: string | null;
   settled: boolean;
-  /** The owner decided with it. */
+  /** Whoever was asked decided with it. */
   answers: boolean;
   /** An agent handed over with it what it had made. An older site does not say. */
   reports: boolean;

@@ -2,6 +2,7 @@ import { mayChangeQuery } from "../../access/access.ts";
 import type { Queries, SomeAnswers } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
+import { type SprintRow, type Sprints, sprintsIn, sprintsQuery } from "../../sprints/store.ts";
 import { type Html, raw } from "../../ui/html.ts";
 import type { Screen } from "../../ui/screen.ts";
 import type { WholeIssue } from "../detail.ts";
@@ -31,6 +32,8 @@ export interface Shown extends WholeIssue {
   takers: readonly Taker[];
   /** For the owner: who can receive what is made for it, if there is anybody but them. */
   receivers: readonly Person[];
+  /** The sprint of its project that runs, and the one that is planned. */
+  sprints: Sprints;
   /** The reader is the owner, for whom questions wait. */
   isOwner: boolean;
   /** They have signed in with a passkey: whoever came by a link of their computer only looks. */
@@ -42,7 +45,10 @@ export interface Shown extends WholeIssue {
 }
 
 /** What the database is asked about it besides the issue as a whole. */
-export type ShownRows = [may: { may: number }, MilestoneName, UsedLabel, DeckRow, Taker, Person, NamedIssue, NamedPage];
+export type ShownRows = [
+  may: { may: number },
+  ...[MilestoneName, UsedLabel, DeckRow, Taker, Person, SprintRow, NamedIssue, NamedPage],
+];
 
 export const shownQueries = (work: Work, row: IssueRow, whole: WholeIssue): Queries<ShownRows> => [
   mayChangeQuery(work.actor, row.project),
@@ -51,6 +57,7 @@ export const shownQueries = (work: Work, row: IssueRow, whole: WholeIssue): Quer
   decksQuery(work),
   takersQuery(work, row.project),
   receiversQuery(work, row.project),
+  sprintsQuery(work, row.project),
   ...titleQueries(work, textsOf(whole), work.config.origins),
 ];
 
@@ -65,7 +72,8 @@ export function shownFrom(
   answers: SomeAnswers<ShownRows>,
   { screen, row, whole, editing }: { screen: Screen; row: IssueRow; whole: WholeIssue; editing?: string | undefined },
 ): Shown {
-  const [may, milestones = [], labels = [], decks = [], takers = [], receivers = [], issues, pages] = answers;
+  const [may, milestones = [], labels = [], decks = [], takers = [], receivers = [], sprints = [], issues, pages] =
+    answers;
   const { viewer, origins } = screen;
   const titles = titlesFrom(issues, pages);
   const mayWrite = viewer.sessionKind === "full";
@@ -81,6 +89,7 @@ export function shownFrom(
     decks,
     takers,
     receivers,
+    sprints: sprintsIn(sprints),
     isOwner: viewer.role === "root",
     mayWrite,
     mayChange: mayWrite && !!may?.[0]?.may,

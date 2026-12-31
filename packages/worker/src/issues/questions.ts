@@ -1,8 +1,10 @@
 /**
- * What the owner has to decide. It is asked in a comment, and each question is settled by itself. The issue's decision_at
- * tells since when it waits for them, so that "waiting for you" cannot go stale the way a label does.
+ * What has to be decided: by whoever receives the issue, or by the owner alone (whose.ts). It is asked in a comment, and
+ * each question is settled by itself. The issue's decision_at tells since when it waits, so that "waiting for you" cannot
+ * go stale the way a label does.
  */
 import { type IssueState, isClosed, STATE_NAMES } from "@codesk/shared";
+import { isOwner } from "../access/access.ts";
 import type { Role } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, first, type Sql, sql } from "../core/sql.ts";
@@ -11,10 +13,24 @@ import type { Work } from "../core/work.ts";
 import { needComment } from "./issues.ts";
 import { asOf, CLOSED, type CommentRow, type IssueRow, keyOf, OPEN_QUESTION } from "./rows.ts";
 import { findComment } from "./store.ts";
+import { canAnswer, isReceiver } from "./whose.ts";
 import { changing, tell } from "./writing.ts";
 
 export function checkOwner(role: Role): void {
   if (role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
+}
+
+/** Whether they are asked anything about the issue at all. */
+export function checkAsked(work: Work, issue: IssueRow): void {
+  if (isOwner(work.actor) || isReceiver(work, issue)) return;
+  throw new Refusal(403, "not_asked", `Somebody else decides what ${keyOf(issue)} asks.`, { issue: keyOf(issue) });
+}
+
+/** The same of these questions. Without one, the issue waits for the owner. */
+export function checkAnswers(work: Work, issue: IssueRow, questions: readonly CommentRow[]): void {
+  checkAsked(work, issue);
+  if (questions.length ? questions.every((one) => canAnswer(work, issue, one)) : isOwner(work.actor)) return;
+  throw new Refusal(403, "for_owner", "Only the owner can decide this one.");
 }
 
 export const closedAsk = (issue: IssueRow, state: IssueState): Refusal =>
@@ -25,7 +41,7 @@ export const closedAsk = (issue: IssueRow, state: IssueState): Refusal =>
     { issue: keyOf(issue), state },
   );
 
-/** An open issue waits for the owner since its oldest question that is not settled. Without one, since `otherwise`. */
+/** An open issue waits since its oldest question that is not settled. Without one, since `otherwise`. */
 export const waitAgain = (issueId: string, otherwise: string | null = null): Sql =>
   sql`update issues set decision_at = case when state not in ${CLOSED} then coalesce((select min(c.created_at)
       from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION}), ${otherwise}) end
@@ -117,11 +133,24 @@ const decidedOn = async (db: D1Database, { issue_id, settled_at }: CommentRow): 
     )
   )?.body ?? null;
 
-/** Takes a question off the owner's list, or an issue that they put there themselves, without an answer. */
+/** Takes a question off the list of whoever is asked, or an issue that the owner put on theirs, without an answer. */
 export const nothingToDecide = (work: Work, issue: IssueRow, answered: Answered): Promise<void> =>
   changing(work, issue, async (change) => {
+    checkAsked(work, change.issue);
     if (isClosed(change.issue.state)) throw closedAsk(change.issue, change.issue.state);
     const settled = await toSettle(work.db, change.issue, answered);
+    checkAnswers(work, change.issue, settled);
     change.statements.push(settle(settled, change.at), waitAgain(issue.id));
     tell(change, "settled", {});
+  });
+
+/** Whoever receives the issue leaves a question to the owner. */
+export const leaveToOwner = (work: Work, issue: IssueRow, id: string): Promise<void> =>
+  changing(work, issue, async (change) => {
+    checkAsked(work, change.issue);
+    const question = await questionFor(work.db, change.issue, id);
+    checkAnswers(work, change.issue, [question]);
+    if (question.for_owner || !change.issue.receiver) return;
+    change.statements.push(sql`update issue_comments set for_owner = 1 where id = ${question.id}`);
+    tell(change, "left_to_owner", {});
   });

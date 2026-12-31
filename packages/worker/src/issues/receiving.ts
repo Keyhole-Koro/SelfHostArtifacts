@@ -9,28 +9,23 @@
  * nothing to GitHub. It holds for what they have seen: it ends when the issue leaves the review (states.ts), and when
  * something is pushed to one of its pull requests.
  *
- * Given back, the issue goes on with what they wrote: in the conversation that works on it, or as one that is up next.
+ * Given back, the issue goes on with what they wrote: in the conversation that works on it, with the person who does it, or
+ * as one that is up next.
  */
 import { type IssueState, STATE_NAMES } from "@codesk/shared";
 import { isOwnerInPerson, projectVisibleTo, whoSeesProject } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, first, NOTHING, type Sql, sql } from "../core/sql.ts";
-import type { Actor, Reader, Work } from "../core/work.ts";
+import type { Reader, Work } from "../core/work.ts";
+import { RUNNING } from "../sprints/store.ts";
 import { remark } from "./comments.ts";
 import { isOnItsWay } from "./pulls.ts";
 import { openQuestions, waitAgain } from "./questions.ts";
 import { ISSUES_BY_KEY, type IssueRow, keyOf, type RefRow } from "./rows.ts";
 import { moveTo } from "./states.ts";
+import { isReceiver, isTheirs } from "./whose.ts";
 import { staleBefore } from "./work.ts";
 import { changing, tell } from "./writing.ts";
-
-/** Whether whoever asks is the one who receives it. */
-export const isReceiver = ({ actor }: Pick<Reader, "actor">, { receiver }: Pick<IssueRow, "receiver">): boolean =>
-  receiver === null ? isOwnerInPerson(actor) : actor.type === "user" && actor.id === receiver;
-
-/** The same of the issue `i` of a query. */
-const isTheirs = (actor: Actor): Sql =>
-  sql`(case when i.receiver is null then ${isOwnerInPerson(actor) ? 1 : 0} else i.receiver is ${actor.type === "user" ? actor.id : null} end)`;
 
 function checkReceiver(work: Work, issue: IssueRow): void {
   if (isReceiver(work, issue)) return;
@@ -95,9 +90,13 @@ export const giveBack = (work: Work, issue: IssueRow, body: string): Promise<voi
       sql`select 1 from issue_work w join devices d on d.id = w.device_id and d.revoked_at is null
         where w.issue_id = ${now.id} and w.heard_at > ${staleBefore(new Date(at))}`,
     );
-    moveTo(change, isWorkedOn ? "in_progress" : "todo");
-    // Nobody is there who would go on with it, so whichever agent is free does (reviewed.ts). Only the owner starts agents.
-    if (!isWorkedOn && isOwnerInPerson(work.actor)) fields.reviewed_at = at;
+    if (isWorkedOn || now.doer) return moveTo(change, "in_progress");
+    moveTo(change, "todo");
+    // Nobody is there who would go on with it, so whichever agent is free does (reviewed.ts). Only the owner starts agents:
+    // they have done so for all that is in the sprint. Of anything else they are to look at it first.
+    const inSprint = sql`select 1 from sprints s where s.id = ${now.sprint} and ${RUNNING}`;
+    if (isOwnerInPerson(work.actor) || (await first(work.db, inSprint))) fields.reviewed_at = at;
+    else fields.decision_at = now.decision_at ?? at;
   });
 
 /** The owner names who receives it, of those who see its project. Null: they do so themselves. */

@@ -61,8 +61,14 @@ What runs in the frame, beside the page's own scripts, is in `render/`.
 batch. `changes.ts`, `comments.ts` and `questions.ts` say what is changed, `links.ts`, `refs.ts` and `milestones.ts` what an
 issue has to do with other things. `rows.ts` has what the queries share. `lists.ts` and `summaries.ts` read many issues,
 `detail.ts` all of one, and `pane.ts` the one that is open beside a list. `reviewed.ts` is about the issues that the owner
-has reviewed, and which of them an agent takes up next, and `receiving.ts` about who receives what was made. `trackers.ts` is about the projects that keep issues and their
-keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts` and `runs.ts` about GitHub.
+has reviewed, and which of them an agent takes up next, `receiving.ts` about who receives what was made, and `whose.ts`
+about whom an issue waits for: whoever counts or lists what waits asks there. `trackers.ts` is about the projects that keep
+issues and their keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts` and `runs.ts` about GitHub.
+
+**`sprints/`**: `sprints.ts` has the rules (what goes into a plan, the start, what comes up on the way), `store.ts` which
+sprint is planned, runs or is over, and `rows.ts` and `times.ts` what the screens read. The screens are `plan.ts`, `run.ts` and
+`look-back.ts`. An issue is in one sprint at most, and that stands on the issue. The start goes through no function of
+`issues/`: it changes all issues of the plan in one batch, or none.
 
 **`fronts/`**: a front is what stands first on the screen of a project. Its `shape` is JSON: which blocks are in which region
 (header, left, centre, right, footer). Both words, and what a block can be, are in `packages/shared/src/front.ts`. A `step`
@@ -199,7 +205,7 @@ next without loading a page: it fetches the HTML of the next one and changes wha
 A screen that stays open asks twice a minute for a few words that change when anything on it does (`fronts/pulse.ts`), and
 reads the rest only then.
 
-`browser/every-screen.test.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
+`browser/every-screen.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
 phone, in both languages, in the light and in the dark: whether it fits, can be read, and is large enough for a finger. It
 draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
 

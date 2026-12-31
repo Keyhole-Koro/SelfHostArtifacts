@@ -68,6 +68,7 @@ export const CHANGES = {
   ask: value,
   choice: values,
   recommend: value,
+  owner: flag,
 };
 const { state: _, ...CHANGES_BUT_STATE } = CHANGES;
 
@@ -105,6 +106,7 @@ const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
     decision: o.ask,
     choices: o.choice,
     recommended: o.recommend,
+    for_owner: o.owner,
   });
 
 const editCommand = command({
@@ -113,7 +115,7 @@ const editCommand = command({
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
-                      [--ask <question> [--choice <c>]… [--recommend <c>]] [--report <text> | --report-file <file>]
+                      [--ask <question> [--choice <c>]… [--recommend <c>] [--owner]] [--report <text> | --report-file <file>]
                                     --report hands over what you made: the issue is in review, and its receiver reads this`,
   words: [0, Infinity],
   options: { ...CHANGES, ...REPORT },

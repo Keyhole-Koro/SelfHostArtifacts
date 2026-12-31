@@ -25,6 +25,15 @@ export interface InHand {
 export const receives = ({ viewer }: Pick<Screen, "viewer">, { receiver }: Pick<InHand, "receiver">): boolean =>
   receiver === null ? viewer.role === "root" : viewer.userId === receiver;
 
+/** What an issue asks of whoever looks at it, on its own screen: the owner is shown whatever it asks. */
+export const isAskedHere = (
+  screen: Pick<Screen, "viewer">,
+  issue: Pick<InHand, "receiver"> & { decision_at: string | null },
+  questions: readonly { to: string | null }[],
+): boolean =>
+  issue.decision_at !== null &&
+  (screen.viewer.role === "root" || (receives(screen, issue) && questions.some(({ to }) => to !== null)));
+
 /** That it was received, since when, and what it waits for. */
 export const isReceived = (accepted_at: string, { lang, clock }: Screen, undo?: Piece): Html => {
   const t = ISSUE_WORDS[lang];

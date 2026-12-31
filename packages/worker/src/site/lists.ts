@@ -75,7 +75,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
         chosen: open
           ? {
               label: open,
-              inner: drawPane(pane, screen, { mayAnswer: mayChange, projects }),
+              inner: drawPane(pane, screen, { projects }),
               close: addressWith(screen.url, { open: null }),
             }
           : undefined,

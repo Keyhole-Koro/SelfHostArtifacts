@@ -39,6 +39,8 @@ const TOOLS = [
   "issue_update",
   "issue_comment",
   "issue_milestone",
+  "sprint_read",
+  "sprint_plan",
   "front_read",
   "front_change",
 ];

@@ -69,7 +69,8 @@ const DID = inLanguages<Did>({
     comment_deleted: ({ author }) => `deleted a comment${author ? ` of ${text(author)}` : ""}`,
     unanswered: ({ author }) => `took back an answer${author ? ` of ${text(author)}` : ""}`,
     waiting: () => "put it on the owner’s list",
-    settled: () => "took it off the owner’s list",
+    settled: () => "found that there is nothing to decide",
+    left_to_owner: () => "left the question to the owner",
     reviewed: () => "reviewed it",
     unreviewed: ({ why }) => (why ? "so it has to be reviewed again" : "took back that it is reviewed"),
     taken: () => "took it up, as it was reviewed",
@@ -78,6 +79,13 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? ["pushed to ", naming(text(url)), ", so it has to be looked at again"] : "took back that they received it",
     returned: () => "gave it back",
+    sprint({ from, to, now }) {
+      if (!to) return `took it out of sprint ${from}`;
+      if (now) return `had it done now, in sprint ${to}`;
+      return from ? `took it along into sprint ${to}` : `put it in sprint ${to}`;
+    },
+    put_by: () => "put it by for the next sprint",
+    doer: ({ to }) => (to ? `had ${text(to)} do it` : "had an agent do it"),
   },
   ja: {
     imported: ({ from }) => `${place(from)}から取り込み`,
@@ -121,6 +129,7 @@ const DID = inLanguages<Did>({
     unanswered: ({ author }) => `${author ? `${text(author)}の` : ""}答えを取り消し`,
     waiting: () => "判断待ちに変更",
     settled: () => "判断不要に変更",
+    left_to_owner: () => "質問をオーナーに回送",
     reviewed: () => "レビュー済みに変更",
     unreviewed: ({ why }) => (why ? "レビュー済みを解除" : "レビュー済みを取り消し"),
     taken: () => "レビュー済みの課題として着手",
@@ -129,6 +138,13 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? [naming(text(url)), "にpushしたため、確かめ直しに変更"] : "受け取りを取り消し",
     returned: () => "戻し",
+    sprint({ from, to, now }) {
+      if (!to) return `スプリント${from}から除外`;
+      if (now) return `スプリント${to}の先頭に追加`;
+      return from ? `スプリント${to}へ繰り越し` : `スプリント${to}に追加`;
+    },
+    put_by: () => "次のスプリントの候補に追加",
+    doer: ({ to }) => `やる人を${to ? text(to) : "エージェント"}に変更`,
   },
 });
 

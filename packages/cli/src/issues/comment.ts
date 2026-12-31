@@ -19,10 +19,11 @@ import { uploadPictures, withPictures } from "./pictures.ts";
 interface NewComment {
   body: string;
   reply_to?: string;
-  /** A question for the owner, what they can pick from, and which of it whoever asks would take. */
+  /** A question, what one can pick from, which of it whoever asks would take, and whether only the owner can decide it. */
   ask?: boolean;
   choices?: string[];
   recommended?: string;
+  for_owner?: boolean;
   /** Written by the person at this computer, not an agent; decides: it is the owner's answer to the question in reply_to, as it read then (as_of). */
   as_me?: boolean;
   decides?: boolean;
@@ -47,13 +48,13 @@ async function commentOnIssue(key: string, input: NewComment): Promise<IssueComm
 async function editIssueComment(
   key: string,
   id: string,
-  { body: text, pictures, choices, recommended }: Partial<NewComment>,
+  { body: text, pictures, choices, recommended, for_owner }: Partial<NewComment>,
 ): Promise<IssueChangeResponse> {
   if (pictures?.length && text === undefined)
     throw badArgs("Pictures stand in the text: give the whole text of the comment with them.");
   const k = await keyOf(key);
   const body = text === undefined ? undefined : await illustrated(k, text, pictures);
-  const said: IssueCommentEdit = { body, choices, recommended };
+  const said: IssueCommentEdit = { body, choices, recommended, for_owner };
   return signedJson(session(), "PATCH", `/api/v1/issues/${k}/comments/${encodeURIComponent(id)}`, said);
 }
 
@@ -62,7 +63,7 @@ export const comment = {
     name: "issue comment",
     help: `  codesk issue comment <key> <text…|--body-file …> [--reply-to <id>] [--picture <file>]… [--as-me | --settles]
                                     --settles: it tells what the owner decided elsewhere (of the question it replies to, or of all)
-  codesk issue comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>]
+  codesk issue comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>] [--owner]
                                     Give a comment that you wrote another text, and a question other choices. The rest stays`,
     words: [0, Infinity],
     options: {
@@ -73,6 +74,7 @@ export const comment = {
       edit: value,
       choice: values,
       recommend: value,
+      owner: flag,
       picture: values,
     },
     run: async (line): Promise<IssueCommentResponse | IssueChangeResponse> => {
@@ -87,11 +89,12 @@ export const comment = {
           body,
           choices: o.choice,
           recommended: o.recommend,
+          for_owner: o.owner,
           pictures: o.picture,
         });
       }
       const [key, body] = issueAndText("comment", "text", line);
-      if (o.choice || o.recommend !== undefined)
+      if (o.choice || o.recommend !== undefined || o.owner)
         throw badArgs("Choices are for a question: `codesk issue ask <key> <question…> [--choice <c>]…` asks one.");
       if (o["as-me"] && o.settles)
         throw badArgs(
@@ -112,8 +115,8 @@ export const comment = {
     name: "issue_comment",
     title: "Comment on an issue",
     description:
-      "Write under an issue: what you found or did, or a question. With ask, it asks the user for a decision that only they can make: the issue waits at the top of their list, " +
-      "with the choices as buttons. With settles, it records what the user decided in this conversation: the question in reply_to, or all that is asked, waits no more.",
+      "Write under an issue: what you found or did, or a question. With ask, it asks for a decision that only the user can make, or whoever receives the issue in their place: " +
+      "the issue waits at the top of their list, with the choices as buttons. With settles, it records what the user decided in this conversation: the question in reply_to, or all that is asked, waits no more.",
     input: (z) => ({
       issue: key(z),
       body: z
@@ -150,10 +153,11 @@ export const comment = {
 
 export const ask = command({
   name: "issue ask",
-  help: `  codesk issue ask <key> <question…|--body-file …> [--choice <c>]… [--recommend <c>] [--reply-to <id>] [--picture <file>]…
-                                    Put it among what the owner has to decide; --recommend: which choice you would take`,
+  help: `  codesk issue ask <key> <question…|--body-file …> [--choice <c>]… [--recommend <c>] [--owner] [--reply-to <id>] [--picture <file>]…
+                                    Ask whoever receives the issue, which is the owner unless they named somebody; --recommend: which
+                                    choice you would take; --owner: only the owner can decide it (production, costs, secrets)`,
   words: [0, Infinity],
-  options: { ...BODY, choice: values, recommend: value, "reply-to": value, picture: values },
+  options: { ...BODY, choice: values, recommend: value, owner: flag, "reply-to": value, picture: values },
   run: async (line) => {
     const [key, question] = issueAndText("ask", "question", line);
     const o = line.options;
@@ -164,6 +168,7 @@ export const ask = command({
         ask: true,
         choices: o.choice,
         recommended: o.recommend,
+        for_owner: o.owner,
         reply_to: o["reply-to"],
         pictures: o.picture,
       }),

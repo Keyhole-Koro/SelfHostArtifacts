@@ -22,6 +22,7 @@ afterwards. `codesk uninstall` takes both away.
 | `codesk list`, `search`, `read`, `activity`, `projects` | Find pages, read them, see what changed |
 | `codesk comments`, `comment`, `labels`, `move`, `delete` | Work with a page |
 | `codesk issue …` | Issues ([issues.md](issues.md)) |
+| `codesk sprint`, `sprint add`, `sprint goal` | What a project does now, and what you propose for the next time ([issues.md](issues.md#sprints)) |
 | `codesk front read`, `front change` | What a project shows first ([projects.md](projects.md)) |
 | `codesk design` | Your design instructions, as agents get them, and the kinds of diagram that you have added |
 | `codesk vault …`, `codesk secret …` | Secrets ([secrets.md](secrets.md)) |
@@ -84,10 +85,12 @@ every copy of it on a computer at the same time.
 | `issue_list`, `issue_read` | The issues of the project; one of them whole |
 | `issue_next` | Take up the next issue that you have reviewed, when you told it to work through them |
 | `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | Make and change them, hand over what was made, write under them, ask you to decide |
+| `sprint_read`, `sprint_plan` | What a project does now and what is planned next; propose the goal and the issues of that |
 | `front_read`, `front_change` | What a project shows first, and what you wished for there; change it |
 | `secret_share`, `secret_request`, `secret_send`, `secret_status`, `secret_delete` | Hand somebody a value that only their browser can read |
 | `vault_list`, `vault_status`, `vault_devices` | What the vault has, where it was delivered, which computers have a key. Never a value |
 | `vault_create`, `vault_put`, `vault_grant`, `vault_destroy` | Make a collection, store a value from a file or a new random one, let a computer in, destroy a value |
 | `vault_use`, `vault_target`, `vault_push` | Pipe a value to where it belongs |
 
-An agent cannot make a page public, invite anybody, or change who sees a page.
+An agent cannot make a page public, invite anybody, or change who sees a page. Nor can it review an issue, start a sprint,
+or receive what was made.

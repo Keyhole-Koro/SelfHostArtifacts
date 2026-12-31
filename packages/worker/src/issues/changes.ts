@@ -219,18 +219,18 @@ function report({ config }: Work, change: Change, { report }: IssueUpdate, state
   change.statements.push(...handOver(config.origins, change, report));
 }
 
-/** What the owner has to decide: a question, nothing any more (null), or that they put it on top. */
+/** What is to be decided: a question, nothing any more (null), or that the owner put it on top. */
 async function changeDecision(
   { db, config }: Work,
   change: Change,
-  { decision, choices, recommended, waiting }: IssueUpdate,
+  { decision, choices, recommended, for_owner, waiting }: IssueUpdate,
   state: IssueState,
 ): Promise<string[]> {
   const { issue, fields, statements, at } = change;
   if (decision) {
     if (isClosed(state)) throw closedAsk(issue, state);
     fields.decision_at = issue.decision_at ?? at;
-    statements.push(...question(config.origins, change, decision, { choices, recommended }));
+    statements.push(...question(config.origins, change, decision, { choices, recommended, for_owner }));
   } else if (decision === null) {
     const open = await openQuestions(db, issue.id);
     if (!open.length && !issue.decision_at) return [];

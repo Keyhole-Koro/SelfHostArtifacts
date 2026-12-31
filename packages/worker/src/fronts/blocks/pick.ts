@@ -44,7 +44,7 @@ export function pickQuery({ of, field }: PickBlock, look: WideLook): Sql<PickRow
   }
   return sql`select ${value(look.reader)[field] ?? sql`null`} as value, count(*) as count
     from ${field === "reviewed" ? sql`${aReviewedOne(look)} cross join ${from}` : from} where ${rows} group by 1
-    having value is not null order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
+    having value is not null order by min(${rank(look.reader)[field] ?? sql`0`}) limit ${MOST}`;
 }
 
 /**

@@ -65,6 +65,7 @@ interface FrontWords {
   told: (key: string) => string;
   /** The issue has another state now. */
   settled: (key: string) => string;
+  left: (key: string) => string;
   moved: (key: string, state: string) => string;
   deleted: (key: string) => string;
   trashed: string;
@@ -171,7 +172,10 @@ interface FrontWords {
     lost: string;
   };
   /** What was just done (done.ts). What they have "made" of the screen themselves, the history says in `deeds`. */
-  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted" | "made" | "placed">, string>;
+  did: Record<
+    Exclude<Done, "answered" | "told" | "settled" | "left" | "moved" | "deleted" | "made" | "placed">,
+    string
+  >;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */
@@ -257,6 +261,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     answered: (key, answer) => `${key} is answered${answer && `: “${answer}”`}`,
     told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
+    left: (key) => `${key} is left to the owner`,
     moved: (key, state) => `${key} is now in “${state}”`,
     deleted: (key) => `${key} is deleted`,
     trashed: "The page is in the trash",
@@ -483,6 +488,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     answered: (key, answer) => `${key}に${answer && `「${answer}」と`}答えました`,
     told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
+    left: (key) => `${key}の質問をオーナーに任せました`,
     moved: (key, state) => `${key}を${state}にしました`,
     deleted: (key) => `${key}を削除しました`,
     trashed: "ページをゴミ箱に入れました",

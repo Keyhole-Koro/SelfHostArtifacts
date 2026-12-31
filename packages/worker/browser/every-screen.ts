@@ -1,5 +1,6 @@
 /**
  * What holds on every screen of the site, at each size, in both languages, in light and in dark, whatever it looks like.
+ * There are many, so each language has a file of its own, and they run side by side.
  *
  * With LOOK_AT=<folder> there is also a picture of each, for whoever changes how the site looks. LOOK_ONLY has the names
  * of some screens, or parts of them: "board|idea".
@@ -24,6 +25,7 @@ import {
   received,
   reviewed,
   shared,
+  started,
   takesUp,
 } from "./seed.ts";
 
@@ -137,6 +139,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await send("POST", `/issues/${rails}/comments`, { body: `The rails hold ${long} now.` });
   await received(flags, "Harbor", mika);
   await browserPost(`/issues/${nets}/receiver`, mika.cookie, { csrf: mika.csrf, receiver: noa.userId });
+  await sprints(long, noa, send);
   // Runs of a workflow make issues, and those of another one are to.
   const alerts = { project: "Harbor", source: "harbor/boat", run_name: "alert-check {env} {id} | {title}" };
   const rule = { ...alerts, labels: ["Alert"], question: `What now, ${long}?`, choices: ["Look into it", "Wait"] };
@@ -231,6 +234,13 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The review of what somebody else receives", `/p/Harbor/review?issue=${nets}`, "has not said what there is"],
     ["The review of what is not in review", `/p/Harbor/review?issue=${oil}`, "is not in review any more"],
     ["An issue in review", `/issues/${buoys}`, "All buoys are lit now"],
+    ["A plan without anything", "/p/Cove/plan", "Nothing is planned yet"],
+    ["The plan of the next sprint", "/p/Regatta/plan", "Proposed goals"],
+    ["An issue of the plan, beside it", "/p/Regatta/plan?open=REG-7", "Received by"],
+    ["The sprint that runs", "/p/Regatta/sprint", "Came up on the way"],
+    ["The sprint that is over", "/p/Regatta/sprint?n=1", "The first boat is in the water"],
+    ["A sprint of which all is done", "/p/Slipway/sprint", "All of it is done"],
+    ["An issue of the sprint", "/issues/REG-2", "Which way round"],
     ["Notifications", "/notifications", "Who has the"],
     ["Activity", "/activity", "Sailing plan"],
     ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],
@@ -262,16 +272,69 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     SCREENS.set(name, [address, words]);
 });
 
+/** Two projects that go by sprints: Regatta is in its second one and plans the third, and Slipway is through with its first. */
+async function sprints(
+  long: string,
+  noa: Person,
+  send: (method: string, path: string, body: object) => Promise<Response>,
+): Promise<void> {
+  const planned = async (project: string, plan: object) => {
+    const answer = await send("POST", "/sprints/plan", { project, ...plan });
+    if (!answer.ok) throw new Error(await answer.text());
+  };
+  /** Only the owner sets a goal; what an agent says of it is a proposal. */
+  const aims = async (n: number, goal: string) => {
+    const form = { csrf: mika.csrf, n: `${n}`, goal };
+    const { status } = await browserPost("/p/Regatta/plan/goal", mika.cookie, form);
+    if (status !== 303) throw new Error(`The goal was not taken: ${status}`);
+  };
+  const regatta = (title: string, more: object = {}) => issue(title, { project: "Regatta", key: "REG", ...more });
+  const named = (key: string, who: "doer" | "receiver") =>
+    browserPost(`/issues/${key}/${who}`, mika.cookie, { csrf: mika.csrf, [who]: noa.userId });
+  await issue("Grease the slip", { project: "Slipway", key: "SLI" });
+  await planned("Slipway", { add: [{ key: "SLI-1" }] });
+  await started("Slipway", mika);
+  await changed("SLI-1", { state: "done" });
+
+  const launch = await regatta(`Launch the ${long}`);
+  await planned("Regatta", { add: [{ key: launch, why: `${long} asks for it` }] });
+  await aims(1, "The first boat is in the water");
+  await started("Regatta", mika);
+  await changed(launch, { state: "done" });
+
+  const course = await regatta(`Lay out the course around ${long}`, {
+    decision: `Which way round ${long}?`,
+    choices: ["With the sun", `Against it, as at ${long}`],
+  });
+  const lines = await regatta("Paint the line at the start", { priority: "high" });
+  const boats = await regatta(`Count the boats that come from ${long}`);
+  const judge = await regatta(`Find somebody who judges, from ${long} or from elsewhere`);
+  await named(course, "receiver");
+  await named(judge, "doer");
+  const why = `Without it nobody at ${long} knows where to go, and half of them went home the last time`;
+  await planned("Regatta", {
+    add: [{ key: course, why }, { key: lines }, { key: boats, why }, { key: judge }],
+  });
+  await aims(2, `Whoever comes to ${long} can sail at once, and finds the way without asking`);
+  await started("Regatta", mika);
+  await send("POST", `/issues/${course}/work`, { session: "claude:course", state: "working", agent: "claude" });
+  await changed(lines, { report: "The line is white now." });
+  await changed(boats, { state: "done" });
+
+  await regatta(`The horn of ${long} is too quiet to be heard`, { priority: "urgent" });
+  const flags = await regatta(`Order flags in the colours of ${long}`, { priority: "high" });
+  await named(flags, "receiver");
+  for (const goal of [`Everybody at ${long} hears the horn`, "Nobody waits at the start"])
+    await planned("Regatta", { goal, add: goal.startsWith("Nobody") ? [] : [{ key: flags, why }] });
+}
+
 const SIZES = { "a desk": DESK, "a tablet": TABLET, "an upright tablet": UPRIGHT, "a phone": PHONE };
 const { LOOK_AT, LOOK_ONLY = "." } = process.env;
 
-describe("every screen", () => {
-  for (const [size, screen] of Object.entries(SIZES))
-    for (const [language, locale] of [
-      ["English", "en"],
-      ["Japanese", "ja"],
-    ] as const)
-      it(`fits on ${size} in ${language}, and can be read and used there`, async () => {
+export const everyScreen = (language: string, locale: "en" | "ja") =>
+  describe(`every screen in ${language}`, () => {
+    for (const [size, screen] of Object.entries(SIZES))
+      it(`fits on ${size}, and can be read and used there`, async () => {
         mayLog(/404/); // of "Nothing"
         const how = { ...screen, locale, deviceScaleFactor: LOOK_AT ? 2 : 1 };
         const mine = await open("/", mika, how);
@@ -292,7 +355,9 @@ describe("every screen", () => {
         }
         expect(wrong).toEqual([]);
       });
+  });
 
+export const sameHeight = () =>
   it("has its name at the same height on a phone, so that nothing jumps from one to the next", async () => {
     mayLog(/404/); // of "Nothing"
     const page = await open("/", mika, PHONE);
@@ -310,7 +375,6 @@ describe("every screen", () => {
     }
     expect(other).toEqual([]);
   });
-});
 
 async function draw(page: Page, name: string): Promise<void> {
   await settled(page);

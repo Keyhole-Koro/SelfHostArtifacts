@@ -113,7 +113,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
       chosen: open
         ? {
             label: open,
-            inner: drawPane(pane, screen, { mayAnswer: mayChange }),
+            inner: drawPane(pane, screen),
             close: addressWith(screen.url, { open: null }),
           }
         : undefined,

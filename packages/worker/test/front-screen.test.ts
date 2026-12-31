@@ -37,7 +37,7 @@ describe("the screen of a project", () => {
     const { status, html } = await see("/p/Harbor");
     expect(status).toBe(200);
     expect(read(html, "header")).toContain("In flight 1");
-    expect(read(html, "left")).toContain("Top Issues 3 Pages 1");
+    expect(read(html, "left")).toContain("Top Sprint Issues 3 Pages 1");
     expect(read(html, "centre")).toMatch(
       /Waiting for you 1 Which rope\? HAR-3 Hemp or steel\? 1 Hemp 2 Steel .*In progress 1 Repair/,
     );
@@ -117,7 +117,7 @@ describe("the screen of a project", () => {
     expect(html).toContain('data-copy="File what is left to do as issues in Empty"');
     expect(linkTo(html, "New issue")).toBe("/issues/new?project=Empty");
     expect(linkTo(html, "New page")).toBe("/new?project=Empty");
-    expect(read(html, "left")).toBe("Top Issues 0");
+    expect(read(html, "left")).toBe("Top Sprint Issues 0");
     expect(html, "there is no front to change").not.toContain("panel=ask");
 
     await env.DB.prepare("update spaces set description = 'Boxes for the ferry' where name = 'Empty'").run();
@@ -168,7 +168,7 @@ describe("the screen of a project", () => {
     await issue("Buoy", "Paint it red", { state: "done" });
     const { html } = await see("/p/Buoy");
     expect(blocks(html, "centre")).toEqual(["ask", "work", "next"]);
-    expect(read(html, "left")).toContain("Top Issues 0");
+    expect(read(html, "left")).toContain("Top Sprint Issues 0");
     await page("Buoy", "Colours");
     expect(dock((await see("/p/Buoy")).html)[3], "also on a phone").toBe("Issues");
   });

@@ -283,6 +283,40 @@ describe("what a request asks of the database", () => {
     await cost("form: move", form(`/issues/${key}`, { state: "done" }), 303);
     await cost("form: comment", form(`/issues/${key}/comments`, { body: keys(0).join(" ") }), 303);
 
+    // A sprint of 25 issues: one plans it, looks at it, starts it and follows it.
+    const sprints = async (method: string, path: string, json?: object) =>
+      signedRequest(device, method, `/api/v1/sprints${path}`, json ? { body: JSON.stringify(json) } : {});
+    await env.DB.prepare("update issues set state = 'todo' where project = ? and number between 10 and 50")
+      .bind(P)
+      .run();
+    const add = some(25, (k) => ({ key: `LIM-${k + 20}`, why: "It is time" }));
+    await cost("bring 25 into the plan", await sprints("POST", "/plan", { project: P, goal: "All is new", add }), 200);
+    await cost("sprint: put one more in", form("/issues/LIM-12/sprint", { what: "in" }), 303);
+    await cost("sprint: move it", form("/issues/LIM-12/sprint", { what: "up" }), 303);
+    const plan = await cost("sprint: the plan", get(`/p/${P}/plan`), 200);
+    const seen = [...plan.matchAll(/name="seen" value="([^"]+)"/g)].map(([, value]) => ["seen", value!]);
+    expect(seen).toHaveLength(26);
+    const start = new URLSearchParams([["csrf", owner.csrf], ...seen]);
+    const headers = { cookie: owner.cookie, origin: ORIGIN };
+    await cost(
+      "sprint: start",
+      new Request(`${ORIGIN}/p/${P}/plan/start`, { method: "POST", headers, body: start }),
+      303,
+    );
+    await env.DB.prepare("update issues set version = version + 1, state = 'done' where project = ? and number < 40")
+      .bind(P)
+      .run();
+    await cost("sprint: read by an agent", await sprints("GET", `?project=${P}`), 200);
+    for (const [who, session] of [
+      ["owner", owner],
+      ["viewer", viewer],
+    ] as const)
+      for (const path of ["sprint", "sprint?open=LIM-41", "plan"])
+        await cost(`sprint, ${who}: ${path}`, get(`/p/${P}/${path}`, session), 200);
+    await env.DB.prepare("update issues set state = 'done' where project = ?").bind(P).run();
+    await cost("sprint: once it is over", get(`/p/${P}/sprint`), 200);
+    await env.DB.prepare("update issues set state = 'todo' where project = ? and number > 20").bind(P).run();
+
     // Conversations with agents change with every turn, and each change is told: 46 of them on two computers.
     const desk = await createDevice("desk");
     const told = (who: TestDevice, method: string, path: string, json?: object) =>

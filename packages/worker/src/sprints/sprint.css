@@ -1,0 +1,279 @@
+/* What a project does now, and what it does next (screens/). */
+
+/* ---- Which of the two it is, and the goal ---- */
+.sprint-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.sprint-head > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sprint > h2.goal,
+.goal > h2 {
+  display: block;
+  max-width: 32em;
+  margin: 0;
+  font-size: var(--t5);
+  line-height: 1.4;
+}
+.goal > h2 .soft,
+h2.goal .soft {
+  font-size: var(--t3);
+  font-weight: 400;
+}
+div.goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 46em;
+}
+.goal > .edit > summary {
+  margin-top: -4px;
+  color: var(--ink-3);
+}
+/* The field takes the place of the goal. */
+.goal > :is(form, .edit[open]) {
+  flex: 1;
+  min-width: 0;
+}
+.goal:has(> .edit[open]) > h2,
+.goal > .edit[open] > summary {
+  display: none;
+}
+.goal .acts {
+  justify-content: flex-end;
+}
+.sprint > .part {
+  max-width: 46em;
+}
+/* Once there is a goal, the others are for whoever changes it. */
+.sprint:has(> .goal > h2):not(:has(> .goal > .edit[open])) > .part {
+  display: none;
+}
+.sprint > .part .choices {
+  margin-top: 6px;
+}
+
+/* ---- How far it is: a piece for each issue, and what the colours mean ---- */
+.far {
+  margin-top: 20px;
+}
+.stages {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+.stages > i {
+  flex: 1;
+  border-radius: 2px;
+}
+.stages > i:first-child {
+  border-radius: 5px 2px 2px 5px;
+}
+.stages > i:last-child {
+  border-radius: 2px 5px 5px 2px;
+}
+.stages > i:only-child {
+  border-radius: 5px;
+}
+.far .done i,
+.stages > .done {
+  background: var(--p);
+}
+.far .yours i,
+.stages > .yours {
+  background: var(--shu);
+}
+.far .going i,
+.stages > .going {
+  background: color-mix(in oklab, var(--p) 45%, var(--paper));
+}
+.far .todo i,
+.stages > .todo {
+  background: var(--line-2);
+}
+.far > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 10px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.far > ul > li {
+  font-weight: 400;
+  color: inherit;
+}
+.far > ul i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+.far b {
+  color: var(--ink);
+}
+
+/* ---- Issues with what can be done about them at the end of the line ---- */
+.held > .acts {
+  margin: 2px 8px 0 0;
+}
+.held > .acts .btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--t2);
+}
+/* Buttons with an edge end where the text of the sheet does; the ground of a sign reaches beyond it. */
+.held.wide > .acts {
+  gap: 8px;
+  margin: 4px 12px 0 0;
+}
+@container sheet (max-width: 580px) {
+  /* Under the title, where that begins: after the sign and the gap. */
+  .held:has(> .acts .btn) {
+    flex-wrap: wrap;
+  }
+  .held:has(> .acts .btn) > .row {
+    flex-basis: 100%;
+    padding-bottom: 4px;
+  }
+  .held:has(> .acts .btn) > .acts {
+    gap: 8px;
+    margin: 4px 12px 12px 38px;
+  }
+}
+.block > h2 + .soft {
+  margin: -2px 0 6px;
+}
+.besides {
+  margin: -18px 0 -10px;
+}
+
+/* ---- The plan: in which order, who does it, and what has to be decided first ---- */
+.plan > li + li {
+  border-top: 1px solid var(--line);
+}
+.plan > li {
+  padding: 4px 0 6px;
+}
+.plan .held {
+  margin: 0 -12px;
+}
+/* The ground of the one that is open is under all of it, and not only under its first line. */
+.plan > li:has(> .held > .row[aria-current]) {
+  position: relative;
+  z-index: 0;
+}
+.plan > li:has(> .held > .row[aria-current])::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px;
+  border-radius: 10px;
+  background: var(--fill-2);
+}
+.plan .row[aria-current] {
+  background: none;
+}
+.plan .row > .n {
+  width: 16px;
+  line-height: 22px;
+  text-align: center;
+}
+.who:is(dl) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: -4px 0 0 26px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+dl.who > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+dl.who dt {
+  color: var(--ink-2);
+}
+dl.who .stands > summary {
+  margin-block: 0;
+}
+/* With a long name the two are below each other, and a finger is to hit the one that is meant. */
+@media (pointer: coarse) {
+  dl.who > div {
+    min-height: 40px;
+  }
+}
+.plan .now {
+  margin: 6px 0 14px 26px;
+}
+.block > .fold + .plan {
+  margin-top: 6px;
+}
+
+/* What to find is one thing with what is found. */
+.block > .find {
+  margin: 10px 0 6px;
+}
+
+/* ---- What took the time, once it is over ---- */
+.block > h2 + .numbers {
+  margin-top: 10px;
+}
+.spent > h3 {
+  font-size: var(--t3);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+}
+.spent > dl {
+  display: grid;
+  gap: 10px;
+  max-width: 46em;
+  margin: 12px 0;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.spent > dl > div {
+  display: grid;
+  grid-template-columns: 11em minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.spent dt {
+  color: var(--ink-2);
+}
+.spent dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8em;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.spent dd > i {
+  height: 10px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--p) 45%, var(--paper));
+}
+.spent dd > .most {
+  background: var(--p);
+}
+@container sheet (max-width: 580px) {
+  .spent > dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

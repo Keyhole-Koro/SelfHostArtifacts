@@ -32,4 +32,10 @@ export const answers = (z: Zod) => ({
     .string()
     .optional()
     .describe("The one of the choices that you would take, word for word. The question says why"),
+  for_owner: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a question that only the owner of the site can decide, whoever receives the issue: about production, costs, secrets or access",
+    ),
 });

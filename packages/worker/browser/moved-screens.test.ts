@@ -1,6 +1,6 @@
 /**
  * The screens that only a site has which has moved: each at every size, in both languages, can be read and used. With
- * LOOK_AT=<folder> there is a picture of each in light and in dark, as in every-screen.test.ts.
+ * LOOK_AT=<folder> there is a picture of each in light and in dark, as in every-screen.ts.
  */
 import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "@codesk/testing";
