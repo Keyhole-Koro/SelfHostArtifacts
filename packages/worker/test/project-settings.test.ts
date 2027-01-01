@@ -99,12 +99,13 @@ describe("the issues of a project", () => {
     const at = "/projects/Slipway/milestones";
     const now = async () => section((await see("/projects/Slipway")).html, "milestones");
     expect(await now()).toContain("None yet.");
-    let { to } = await send(at, { name: "First light", due: "2027-03-01" });
+    const next = new Date().getUTCFullYear() + 1; // of a day of this year, the year is not said
+    let { to } = await send(at, { name: "First light", due: `${next}-03-01` });
     expect(toast((await see(to)).html)).toBe("Milestone saved");
-    expect(await now()).toContain("First light Due Mar 1, 2027");
+    expect(await now()).toContain(`First light Due Mar 1, ${next}`);
 
     await issue("Slipway", "Mend the lamp", { milestone: "First light" });
-    expect(await now()).toContain("First light 0 of 1 done Due Mar 1, 2027");
+    expect(await now()).toContain(`First light 0 of 1 done Due Mar 1, ${next}`);
     await send(at, { name: "First light", rename: "Lamp on", due: "" });
     expect(await now()).toContain("Lamp on 0 of 1 done Change");
 
