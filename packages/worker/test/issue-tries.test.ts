@@ -138,6 +138,8 @@ describe("an agent names what there is to try", () => {
       expect(message).toContain(says);
     }
     expect(await results(key)).toEqual([]);
+    await change(key, { tries: [TURN, { ...TURN, device: "PC", url: null }] });
+    expect(await results(key), "the same on two devices is two things").toHaveLength(2);
   });
 
   it("all of it each time: what stays keeps what was said of it, and the rest is gone", async () => {
