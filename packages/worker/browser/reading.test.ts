@@ -92,10 +92,11 @@ describe("reading a page", () => {
   });
 
   it("lists the pages that have a label, and those that were changed last with the day", async () => {
-    mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
+    const next = new Date().getUTCFullYear() + 1; // of a day of this year, the year is not said
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(`${next}-03-01T12:00:00Z`) });
     const more = { project: "Shed" };
     const oars = await published("Oars", "Two.", { ...more, labels: ["gear"] });
-    mock.timers.setTime(Date.parse("2027-03-02T12:00:00Z"));
+    mock.timers.setTime(Date.parse(`${next}-03-02T12:00:00Z`));
     const words = "{{label gear}}\n\n---\n\n{{label  none }}\n\n---\n\n{{recent}}\n\n---\n\n{{children}}";
     const shed = await published("Shed", words, more);
     const page = await open(shed, await person("Ria", "root"), { ...DESK, locale: "en-US", timezoneId: "UTC" });
@@ -103,7 +104,7 @@ describe("reading a page", () => {
     await expect(text.getByRole("list").first()).toHaveText("Oars");
     await expect(text.getByRole("link", { name: "Oars" }).first()).toHaveAttribute("href", oars);
     const last = text.getByRole("list").last().getByRole("listitem");
-    await expect(last).toHaveText(["Shed Mar 2, 2027", "Oars Mar 1, 2027"]);
+    await expect(last).toHaveText([`Shed Mar 2, ${next}`, `Oars Mar 1, ${next}`]);
     await expect(text.getByText("No pages yet.")).toHaveCount(2);
   });
 
