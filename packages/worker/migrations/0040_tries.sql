@@ -12,7 +12,8 @@ create table issue_tries (
   result text,                   -- good | bad; null: nobody has tried it
   tried_at text,
   tried_by text references users (id) on delete set null,
-  comment_id text                -- what was not right: issue_comments.id
+  comment_id text,               -- what was not right: issue_comments.id
+  was text                       -- how the issue stood until it went back with that, as JSON; null: it did not
 );
 create index issue_tries_issue on issue_tries (issue_id, place);
 -- What is left to try is counted on every screen of a project.

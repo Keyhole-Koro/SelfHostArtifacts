@@ -50,13 +50,24 @@ const answer = async (key: string, { title }: { title: string }, form: Record<st
 const right = (key: string, one: { title: string }, who = owner) => answer(key, one, { good: "1" }, who);
 const wrong = (key: string, one: { title: string }, body: string, who = owner) => answer(key, one, { body }, who);
 const takeBack = (key: string, one: { title: string }, who = owner) => answer(key, one, { take_back: "1" }, who);
+const accept = async (key: string, who = owner) => {
+  const { html } = await see(`/p/Harbor/review?issue=${key}`, who);
+  await send(`/issues/${key}/accept`, { version: /name="version" value="(\d+)"/.exec(html)![1]! }, who);
+};
 /** They receive it, and it is done: nothing of it is left to merge. */
 const receive = async (key: string) => {
-  const { html } = await see(`/p/Harbor/review?issue=${key}`);
-  const version = /name="version" value="(\d+)"/.exec(html)![1]!;
-  await send(`/issues/${key}/accept`, { version });
+  await accept(key);
   expect((await read(key)).state).toBe("done");
 };
+let pulls = 100;
+/** What GitHub tells of a pull request. */
+async function pull(key: string, more: object = {}, n = ++pulls): Promise<number> {
+  const about = { title: `${key}: x`, branch: "work", state: "open", into_default: true, by: "kim" };
+  await json("POST", "/api/v1/issues/pulls", {
+    pulls: [{ url: `https://github.com/o/harbor/pull/${n}`, ...about, ...more }],
+  });
+  return n;
+}
 
 const history = async (key: string): Promise<string[]> =>
   (
@@ -84,6 +95,11 @@ describe("an agent names what there is to try", () => {
       { ...TURN, url: null, ...left },
       { ...PRINT, device: null, ...left },
     ] satisfies IssueTry[]);
+    // As an agent reads it, it can name it again, and the same on another device beside it.
+    const again = now.try_list!.map(({ title, expect, device, url }) => ({ title, expect, device, url }));
+    await change(key, { tries: [...again, { ...TURN, device: "Android" }] });
+    expect((await read(key)).tries).toEqual({ total: 3, tried: 0, bad: 0 });
+    await change(key, { tries: again });
     expect(now.comment_list).toMatchObject([
       { body: "It is drawn.", reports: true, checked: "Another agent found two holes. Both are mended." },
     ]);
@@ -111,7 +127,8 @@ describe("an agent names what there is to try", () => {
     for (const [update, says] of [
       [{ tries: [{ title: "Turn it" }] }, "expect"],
       [{ tries: [{ title: "Turn it", expect: " " }] }, "say what it is like when all is well"],
-      [{ tries: [TURN, { ...PRINT, title: TURN.title }] }, "is there twice"],
+      [{ tries: [TURN, { ...PRINT, title: TURN.title, device: TURN.device }] }, "is there twice"],
+      [{ tries: [{ ...TURN, devise: "iPhone" }] }, "devise"],
       [{ tries: [{ ...TURN, url: "javascript:alert(1)" }] }, "url"],
       [{ tries: Array.from({ length: 11 }, (_, n) => ({ ...TURN, title: `Turn ${n}` })) }, "at most 10 things to try"],
       [{ checked: "Sam has." }, "checked goes with a report"],
@@ -162,6 +179,15 @@ describe("whoever receives the issue says how it was", () => {
     expect(other.text).toContain("You have said already how that was. Take it back first.");
   });
 
+  it("once: what they write on another device is refused, and not lost without a word", async () => {
+    const key = await handed("Mend the block");
+    await wrong(key, TURN, "Black.");
+    expect((await wrong(key, TURN, "Black.")).status, "pressed twice").toBe(303);
+    expect((await wrong(key, TURN, "Only the left half.")).status).toBe(409);
+    expect((await right(key, TURN)).status).toBe(409);
+    expect(await read(key)).toMatchObject({ comments: 2, tries: { tried: 1, bad: 1 } });
+  });
+
   it("or what is not, which is a comment that says what was tried, and it stays in review until they give it back", async () => {
     const key = await handed("Mend the hook");
     await wrong(key, TURN, "The upper half is black.");
@@ -208,7 +234,7 @@ describe("whoever receives the issue says how it was", () => {
     await change(key, { state: "in_progress" });
     const refused = await right(key, TURN);
     expect(refused.status).toBe(409);
-    expect(refused.text).toContain(`${key} is “In progress”: what was made is being changed again.`);
+    expect(refused.text).toContain(`${key} is “In progress” now, so there is nothing to try.`);
     const id = await idOf(key, TURN.title);
     await change(key, { state: "in_review", tries: [PRINT] });
     const gone = await send(`/issues/${key}/tries/${id}`, { good: "1" }, owner, HTML);
@@ -225,7 +251,7 @@ describe("whoever receives the issue says how it was", () => {
     const key = await handed("Mend the boat");
     const path = `/issues/${key}/tries/${await idOf(key, TURN.title)}`;
     expect((await signedJson(agent, "POST", `/api/v1${path}`, { good: 1 })).status).toBe(404);
-    await change(key, { tries: [{ ...TURN, result: "good" }, PRINT] });
+    expect(await refusedChange(key, { tries: [{ ...TURN, result: "good" }, PRINT] })).toMatchObject({ status: 400 });
     for (const who of [guest, robin])
       for (const [says, how] of [
         ["good", "1"],
@@ -274,18 +300,49 @@ describe("it is to be tried again", () => {
     await change(reported, { report: "I saw it. It is mended." });
     expect(await results(reported)).toEqual([["Turn the phone", null]]);
     await change(pulled, { state: "in_progress" });
-    await json("POST", "/api/v1/issues/pulls", {
-      pulls: [{ url: "https://github.com/o/harbor/pull/7", title: `${pulled}: x`, branch: "work", state: "open" }],
-    });
+    await pull(pulled);
     expect((await read(pulled)).state).toBe("in_review");
     expect(await results(pulled)).toEqual([["Turn the phone", null]]);
   });
 
-  it("when the agent names it again in the same words", async () => {
-    const key = await handed("Paint the oars");
+  it("but not because the agent names more: what they said of it waits for what is made of it", async () => {
+    const key = await handed("Paint the oars", [TURN]);
     await wrong(key, TURN, "Black.");
-    await change(key, { tries: [TURN, PRINT] });
-    expect((await results(key))[0]).toEqual(["Turn the phone", null]);
+    await change(key, { tries: [PRINT, TURN] });
+    expect(await results(key)).toEqual([
+      ["Print the map", null],
+      ["Turn the phone", "bad"],
+    ]);
+    await change(key, { report: "Once more.", tries: [TURN, PRINT] });
+    expect(await results(key)).toEqual([
+      ["Turn the phone", null],
+      ["Print the map", null],
+    ]);
+  });
+});
+
+describe("a merge", () => {
+  it("does not end an issue of which something is not right, until it is handed over again", async () => {
+    const [returned, inReview] = [await handed("Tar the hull"), await handed("Tar the deck")];
+    const [first, second] = [await pull(returned), await pull(inReview)];
+    await accept(returned);
+    for (const key of [returned, inReview]) await wrong(key, TURN, "Black.");
+    await pull(returned, { state: "merged" }, first);
+    await pull(inReview, { state: "merged" }, second);
+    expect(await read(returned)).toMatchObject({ state: "todo", tries: { bad: 1 } });
+    expect(await read(inReview)).toMatchObject({ state: "in_review", tries: { bad: 1 } });
+    await change(returned, { report: "Once more." });
+    await receive(returned);
+    expect((await read(returned)).tries).toMatchObject({ bad: 0 });
+  });
+
+  it("ends one that they have received as it is", async () => {
+    const key = await handed("Tar the mast");
+    const n = await pull(key);
+    await wrong(key, TURN, "Black.");
+    await accept(key);
+    await pull(key, { state: "merged" }, n);
+    expect(await read(key)).toMatchObject({ state: "done", tries: { bad: 1 } });
   });
 });
 
@@ -302,6 +359,44 @@ describe("they take back what they said", () => {
       (await history(key)).filter((line) => line === "Owner untried"),
       "pressed twice",
     ).toHaveLength(2);
+  });
+
+  it("and the issue is as it was: received, done since then, and on nobody's list", async () => {
+    // What is received and waits for its merge, and what is done.
+    const [waits, isDone] = [await handed("Mend the gaff"), await handed("Mend the boom")];
+    await pull(waits, { title: `Part of ${waits}` });
+    await accept(waits);
+    await receive(isDone);
+    // Nobody but the owner has agents begin, so what Robin gives back is on the owner's list.
+    const theirs = await handed("Mend the yard");
+    await send(`/issues/${theirs}/receiver`, { receiver: robin.userId });
+    await accept(theirs, robin);
+    for (const [key, who] of [
+      [waits, owner],
+      [isDone, owner],
+      [theirs, robin],
+    ] as const) {
+      const { state, accepted_at, accepted_by, closed_at, decision_since } = await read(key);
+      expect(accepted_at).toMatch(/^2/);
+      await wrong(key, TURN, "Black.", who);
+      expect(await read(key)).toMatchObject({ state: "todo", accepted_at: null, closed_at: null });
+      await takeBack(key, TURN, who);
+      expect(await read(key), key).toMatchObject({ state, accepted_at, accepted_by, closed_at, decision_since });
+    }
+    const res = await signedFetch(agent, "GET", "/api/v1/issues?project=Harbor&accepted=1");
+    expect(((await res.json()) as IssueListResponse).issues.map(({ key }) => key)).toEqual([waits]);
+  });
+
+  it("and only that: what else was not right stays so, as nothing was made again", async () => {
+    const key = await handed("Mend the sheet");
+    await wrong(key, PRINT, "Two sheets.");
+    await accept(key);
+    await wrong(key, TURN, "Black.");
+    await takeBack(key, TURN);
+    expect(await results(key)).toEqual([
+      ["Turn the phone", null],
+      ["Print the map", "bad"],
+    ]);
   });
 
   it("and the issue is where it was, unless somebody has gone on with it", async () => {
@@ -321,15 +416,14 @@ describe("they take back what they said", () => {
     expect(await read(goneOn)).toMatchObject({ state: "in_progress", comments: 2, tries: { bad: 1 } });
   });
 
-  it("of which nothing is missed when they have deleted the comment themselves", async () => {
+  it("also by deleting the comment: what says nothing is nothing to give it back with", async () => {
     const key = await handed("Mend the flag");
     await wrong(key, TURN, "Black.");
     const { comment } = (await read(key)).try_list![0]!;
     await send(`/issues/${key}/comments/${comment}/delete`);
-    expect(await read(key)).toMatchObject({ comments: 1, tries: { bad: 1 } });
-    expect((await read(key)).try_list![0]).toMatchObject({ result: "bad", comment: null });
-    expect((await takeBack(key, TURN)).status).toBe(303);
+    expect(await read(key)).toMatchObject({ comments: 1, tries: { tried: 0, bad: 0 } });
     expect((await results(key))[0]).toEqual(["Turn the phone", null]);
+    expect((await send(`/issues/${key}/return`, {}, owner, HTML)).status).toBe(400);
   });
 });
 

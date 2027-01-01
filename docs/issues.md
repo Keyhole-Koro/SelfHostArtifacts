@@ -158,8 +158,12 @@ where you receive the issue, each with two buttons:
 **They stay until you have said how it was, also once everything is merged.** What is left in a project is under "To try"
 among its places, by device, one thing after the other for when you have the phone in your hand; home says in which projects
 there is something. It holds nothing up: you can receive an issue without having tried any of it, and the number at a project
-does not count it. "Undo" and "Take back" make it open again. What was not right is to be tried anew once the agent hands it
-over again.
+does not count it. "Undo" and "Take back" make it open again, with what you had written in its field, and the issue is as it
+was before.
+
+What was not right is to be tried anew once the agent hands it over again. Until then a merge does not end the issue. Only
+when you receive it as it is, with something that is not right, it is done with its merge, and what you wrote stays as a
+comment.
 
 Only whoever receives the issue can say how it was. No agent can.
 

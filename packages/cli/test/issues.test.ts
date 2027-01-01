@@ -392,7 +392,8 @@ describe("codesk issue", () => {
       );
     }
     writeFileSync(file, "[]");
-    await run("edit", "DEC-1", "--tries-file", file);
+    // The site in this test is as one before 1.2.0: it does not say what there is to try.
+    expect(await run("edit", "DEC-1", "--tries-file", file)).toContain("This site is older than CoDesk 1.2.0");
     expect(changes().at(-1)!.body).toEqual({ tries: [] });
   });
 

@@ -512,6 +512,7 @@ textarea.title {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
+  overflow-wrap: anywhere;
   margin-top: 4px;
   font-size: var(--t2);
   line-height: 20px;

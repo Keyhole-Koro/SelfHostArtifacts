@@ -24,6 +24,7 @@ import {
 import { followText } from "./refs.ts";
 import { type CommentRow, choicesOf, type IssueRow, keyOf } from "./rows.ts";
 import { indexComment, unindexComment } from "./search.ts";
+import { asUntried } from "./states.ts";
 import { findComment } from "./store.ts";
 import { changing, tell } from "./writing.ts";
 
@@ -246,7 +247,7 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast 
     tell(change, comment.answers ? "unanswered" : "comment_deleted", { author });
   });
 
-/** That a comment is gone, as a part of a larger change. */
+/** That a comment is gone, as a part of a larger change. What was not right by it, nobody has said any more (tries.ts). */
 export const withoutComment = (
   origins: readonly string[],
   stamp: Omit<Stamp, "by">,
@@ -254,6 +255,7 @@ export const withoutComment = (
 ): Sql[] => [
   unindexComment(id),
   sql`update issue_comments set reply_to = null where reply_to = ${id}`,
+  asUntried(sql`issue_id = ${stamp.issueId} and comment_id = ${id}`),
   sql`delete from issue_comments where id = ${id}`,
   ...followText(origins, stamp, body, ""),
 ];

@@ -19,7 +19,7 @@ import { remark, withoutComment } from "./comments.ts";
 import { waitAgain } from "./questions.ts";
 import { checkReceiver, handBack } from "./receiving.ts";
 import { type IssueRow, keyOf } from "./rows.ts";
-import { isMade, MADE, moveTo } from "./states.ts";
+import { asUntried, isMade, MADE, stateFields } from "./states.ts";
 import { findComment } from "./store.ts";
 import { isTheirs } from "./whose.ts";
 import { type Change, changing, tell } from "./writing.ts";
@@ -39,6 +39,8 @@ export interface TryRow {
   tried_by: string | null;
   /** The comment that says what is not right. */
   comment_id: string | null;
+  /** How the issue stood until it went back with that (Before), as JSON. Null: it did not. */
+  was: string | null;
 }
 
 /** What there is to try of an issue, in the order in which they do, and who has. */
@@ -53,8 +55,8 @@ const said = ({ title, expect, device, url }: { [K in "title" | "expect" | "devi
   JSON.stringify([title, expect, device ?? null, url ?? null]);
 
 /**
- * Names all that there is to try. What was there in the same words stays as it is, with what was said of it. What was not
- * right is to be tried anew, and what is not named any more is gone.
+ * Names all that there is to try. What was there in the same words stays as it is, with what was said of it, and what is not
+ * named any more is gone. That something was not right ends only when it was made again (tryAnew).
  */
 export async function changeTries(
   db: D1Database,
@@ -72,9 +74,7 @@ export async function changeTries(
     );
   const had = await all(db, triesQuery(issueId));
   const asked = new Set(tries.map(said));
-  const kept = new Map(
-    had.filter((one) => one.result !== "bad" && asked.has(said(one))).map((one) => [said(one), one]),
-  );
+  const kept = new Map(had.filter((one) => asked.has(said(one))).map((one) => [said(one), one]));
   const gone = had.filter((one) => kept.get(said(one)) !== one);
   const come = tries.filter((one) => !kept.has(said(one)));
   for (const { id } of gone) statements.push(sql`delete from issue_tries where id = ${id}`);
@@ -110,8 +110,14 @@ export const isReceived = ({ state, accepted_at }: Pick<IssueRow, "state" | "acc
 
 /** What was tried, as the first line of what was not right: whoever reads that has nothing else beside it. */
 const quoted = ({ device, title }: TryRow): string => `> ${device ? `${device}: ` : ""}${title}`;
-/** The beginning of what they wrote, without that line. */
-export const wordsOfWrong = (comment: string): string => firstLine(comment.replace(/^> .*\n+/, ""), 120);
+/** What they wrote, without that line, and the beginning of it. */
+export const wordsOfWrong = (comment: string): string => comment.replace(/^> .*\n+/, "");
+export const beginningOfWrong = (comment: string): string => firstLine(wordsOfWrong(comment), 120);
+
+/** What a press changes of an issue that goes back with it, as it was before: to take that back is to have it so again. */
+type Before = Pick<IssueRow, "state" | "accepted_at" | "accepted_by" | "closed_at" | "decision_at">;
+const before = ({ state, accepted_at, accepted_by, closed_at, decision_at }: IssueRow): string =>
+  JSON.stringify({ state, accepted_at, accepted_by, closed_at, decision_at } satisfies Before);
 
 /**
  * They have tried it. `wrong`: what is not right, which is a comment like any other and reaches who works on the issue as
@@ -123,7 +129,13 @@ export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): 
     const { issue: now, fields, statements, at, by } = change;
     const one = await needTry(work, now, id);
     const result = wrong === undefined ? "good" : "bad";
-    if (one.result === result) return;
+    const words = wrong === undefined ? undefined : `${quoted(one)}\n\n${wrong}`;
+    // Pressed twice it is the same. Other words from another device are not: those would be lost without a word.
+    const isSame =
+      one.result === result &&
+      (words === undefined ||
+        (one.comment_id !== null && (await findComment(work.db, now.id, one.comment_id))?.body === words));
+    if (isSame) return;
     if (one.result)
       throw new Refusal(409, "tried", "They have said already how that was. Take it back first.", {
         issue: keyOf(now),
@@ -138,47 +150,41 @@ export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): 
           state: now.state,
         },
       );
-    const comment = wrong === undefined ? null : randomId();
-    if (comment) statements.push(...remark(work.config.origins, change, `${quoted(one)}\n\n${wrong}`, comment));
+    const comment = words === undefined ? null : randomId();
+    const goesBack = result === "bad" && isReceived(now);
+    if (comment) statements.push(...remark(work.config.origins, change, words!, comment));
     statements.push(
-      sql`update issue_tries set result = ${result}, tried_at = ${at}, tried_by = ${by.userId}, comment_id = ${comment}
+      sql`update issue_tries set result = ${result}, tried_at = ${at}, tried_by = ${by.userId}, comment_id = ${comment},
+          was = ${goesBack ? before(now) : null}
         where id = ${id}`,
     );
     tell(change, "tried", { title: one.title, result });
-    if (result === "good" || !isReceived(now)) return;
+    if (!goesBack) return;
     await handBack(work, change);
     statements.push(waitAgain(now.id, fields.decision_at));
   });
 
-/** Where the issue stood until it went back with what was not right; undefined, if it did not. */
-const stateBefore = async (db: D1Database, { issue_id, tried_at }: TryRow): Promise<IssueState | undefined> =>
-  (
-    await first<{ state: IssueState }>(
-      db,
-      sql`select json_extract(detail, '$.from') as state from issue_events
-        where issue_id = ${issue_id} and at = ${tried_at} and kind = 'state'`,
-    )
-  )?.state;
-
-/** They take that back, and it is to be tried again. So is an issue that went back with it, if nobody has gone on by then. */
+/**
+ * They take that back, and it is to be tried again. An issue that went back with it is as it was before, if nobody has gone
+ * on by then. Nothing was made again by that, so what else was not right stays so.
+ */
 export const untried = (work: Work, issue: IssueRow, id: string): Promise<void> =>
   changing(work, issue, async (change) => {
-    const { issue: now, statements } = change;
+    const { issue: now, fields, statements, at } = change;
     const one = await needTry(work, now, id);
     if (!one.result) return;
     if (!isMade(now.state)) {
-      const back = now.updated_at === one.tried_at && (await stateBefore(work.db, one));
-      if (!back)
+      if (!one.was || now.updated_at !== one.tried_at)
         throw new Refusal(409, "gone_on", `Something has happened on ${keyOf(now)} since. Read it first.`, {
           issue: keyOf(now),
         });
-      moveTo(change, back);
+      const was = JSON.parse(one.was) as Before;
+      Object.assign(fields, stateFields(was.state, at, now), was);
+      tell(change, "state", { from: now.state, to: was.state });
     }
     const comment = one.comment_id && (await findComment(work.db, now.id, one.comment_id));
     if (comment) statements.push(...withoutComment(work.config.origins, change, comment));
-    statements.push(
-      sql`update issue_tries set result = null, tried_at = null, tried_by = null, comment_id = null where id = ${id}`,
-    );
+    statements.push(asUntried(sql`id = ${id}`));
     tell(change, "untried", { title: one.title });
   });
 

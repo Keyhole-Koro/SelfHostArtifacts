@@ -39,6 +39,11 @@ export async function changeIssue(key: string, { pictures: files, ...change }: I
     change.body = withPictures(change.body ?? now.body, pictures);
   }
   const changed = await signedJson<IssueChangeResponse>(session(), "PATCH", `/api/v1/issues/${k}`, change);
+  // A site before 1.2.0 drops what it does not know, and says nothing of it.
+  if ((change.tries || change.checked !== undefined) && changed.issue.tries === undefined)
+    changed.notes.push(
+      "This site is older than CoDesk 1.2.0: it has kept neither what there is to try nor who has checked it. Write that in the report, or have the site updated.",
+    );
   return { changed, pictures };
 }
 
@@ -270,14 +275,18 @@ const editTool = tool({
         z.strictObject({
           title: z.string().describe("What to do, in a few words"),
           expect: z.string().describe("What it is like when all is well, so that they can tell"),
-          device: z.string().optional().describe('On what, if it matters: "iPhone", "PC"'),
-          url: z.string().optional().describe("Where it begins. Not one that is a key by itself: it is shown"),
+          device: z.string().nullable().optional().describe('On what, if it matters: "iPhone", "PC"'),
+          url: z
+            .string()
+            .nullable()
+            .optional()
+            .describe("Where it begins. Not one that is a key by itself: it is shown"),
         }),
       )
       .optional()
       .describe(
         "What only a person can tell of what you made, such as how it is on a real phone; two or three at most, and nothing that you or another agent can check. " +
-          "It waits for them with a button for right and one for wrong, also once the issue is done. Names all there is to try: what you leave out is gone",
+          "It waits for them with a button for right and one for wrong, also once the issue is done. Names all there is to try: what you leave out is gone. What was not right is asked again with your next report",
       ),
   }),
   run: async ({ issue: named, edits, ...change }, agent) => {

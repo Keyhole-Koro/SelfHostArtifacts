@@ -130,7 +130,7 @@ export const isAChoice = ({ choices = [], recommended }: { choices?: string[]; r
 export const NO_CHOICE = "recommended has to be one of the choices, word for word";
 
 /** Something that only a person can tell of what was made: what to do, and what it is like when all is well. */
-const toTry = z.object({
+const toTry = z.strictObject({
   title: oneLine.pipe(
     z.string().min(1, "what is there to try?").max(200, "what there is to try is at most 200 characters"),
   ),
@@ -141,9 +141,9 @@ const toTry = z.object({
       .max(300, "what it is like when all is well is at most 300 characters"),
   ),
   /** On what: "iPhone", "PC". Without it, on any. */
-  device: oneLine.pipe(z.string().min(1).max(30, "a device is at most 30 characters")).optional(),
+  device: oneLine.pipe(z.string().min(1).max(30, "a device is at most 30 characters")).nullish(),
   /** Where it begins. */
-  url: webAddress.optional(),
+  url: webAddress.nullish(),
 });
 export type ToTryInput = z.infer<typeof toTry>;
 export const tries = z
@@ -152,7 +152,10 @@ export const tries = z
     MAX_ISSUE_TRIES,
     `at most ${MAX_ISSUE_TRIES} things to try: leave out what a program or another agent can tell as well`,
   )
-  .refine((all) => new Set(all.map(({ title }) => title)).size === all.length, "something to try is there twice");
+  .refine(
+    (all) => new Set(all.map(({ title, device }) => JSON.stringify([title, device ?? null]))).size === all.length,
+    "something to try is there twice, on the same device",
+  );
 
 /** Who else has looked at what was made, and what came of it. */
 export const checkedBy = oneLine.pipe(

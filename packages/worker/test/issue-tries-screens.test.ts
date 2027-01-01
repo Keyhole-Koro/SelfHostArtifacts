@@ -51,7 +51,7 @@ const answers = (html: string): string[] => [
 const tries = (html: string): string => {
   const [, part = ""] = html.split('<div class="tries">');
   const words = wordsOf(`>${part.split("</section>")[0]}`.replace(/<details.*?<\/details>/gs, "…"));
-  return words.split(/ (?:They stay until|Said since|Everything about)/)[0]!;
+  return words.split(/ (?:They stay here until|Said since|Everything about)/)[0]!;
 };
 const review = async (name: string, key: string, who = owner, headers = {}) =>
   (await see(`/p/${name}/review?issue=${key}`, who, headers)).html;
@@ -95,18 +95,15 @@ describe("where an issue is received", () => {
     expect(decide(html)).toMatch(/^Once you receive it, the issue is done\./);
     await send(answers(html)[0]!, { body: "It is black." });
     const after = await review("Pier", key);
-    expect(decide(after)).toBe(
-      "Given back, the one thing that is not right goes to whoever works on it. Receive Give back",
-    );
+    expect(decide(after)).toBe("Given back, work goes on with the one thing that is not right. Give back Receive");
+    // Each is where it always is; only which of them stands out is another one.
     expect(partOf(after, 'class="decide"')).toMatch(
-      /<button class="btn">(?:(?!button).)*Receive.*class="btn go">Give back/s,
+      /<button class="btn go">Give back.*<button class="btn">(?:(?!button).)*Receive/s,
     );
     expect(partOf(after, 'class="decide"')).not.toContain("<textarea");
     await send(answers(after)[1]!, { body: "It is two sheets." });
-    expect(decide(await review("Pier", key))).toContain("the 2 things that are not right go to");
-    expect(decide(await review("Pier", key, owner, JA))).toBe(
-      "戻すと、おかしい2件が、作った会話に届きます。 受け取る 戻す",
-    );
+    expect(decide(await review("Pier", key))).toContain("with the 2 things that are not right.");
+    expect(decide(await review("Pier", key, owner, JA))).toBe("戻すと、おかしい2件を直してもらえます。 戻す 受け取る");
     const form = hiddenIn(after, `/issues/${key}/return`);
     const { html: then } = await see((await send(`/issues/${key}/return`, form)).to);
     expect(toast(then)).toContain(`${key} is given back`);
@@ -120,7 +117,7 @@ describe("where an issue is received", () => {
       const { html } = await see(path, guest);
       expect(answers(html)).toEqual([]);
       expect(tries(html)).toBe("Turn the phone The map fills the screen iPhone Nobody has tried it yet");
-      expect(wordsOf(html)).not.toContain("They stay until you have said");
+      expect(wordsOf(html)).not.toContain("They stay here until");
     }
   });
 });
@@ -132,7 +129,7 @@ describe("the issue itself", () => {
     await change(key, { state: "done" });
     const { html } = await see(`/issues/${key}`);
     const [turn, print] = answers(html) as [string, string];
-    expect(read(html, "centre")).toContain("They stay until you have said how it was, also after the merge.");
+    expect(read(html, "centre")).toContain("They stay here until you have said how it was, also after the merge.");
     await send(turn, { good: "1" });
     await send(turn, { take_back: "1" });
     await change(key, { tries: [PRINT] });
@@ -144,6 +141,31 @@ describe("the issue itself", () => {
     expect(await told()).toContain("left out “Turn the phone” to try");
     expect(await told()).toContain("tried “Print the map”: it is not right");
     expect(await told(JA)).toContain("「Print the map」を試し、「おかしい」と回答");
+  });
+});
+
+describe("an issue that they have received", () => {
+  it("goes back with what is not right, and the line that says so takes it back, wherever they pressed", async () => {
+    await project("Mole", "MOL");
+    const keys = [await handed("Mole", "Mend the mole", [TURN]), await handed("Mole", "Mend the wall", [TURN])];
+    await json("POST", "/api/v1/issues/pulls", {
+      pulls: [{ url: "https://github.com/o/mole/pull/1", title: `Part of ${keys[1]}`, branch: "wall", state: "open" }],
+    });
+    for (const key of keys)
+      await send(`/issues/${key}/accept`, hiddenIn(await review("Mole", key), `/issues/${key}/accept`));
+    for (const [key, path] of [
+      [keys[0], `/issues/${keys[0]}`],
+      [keys[1], `/p/Mole/review?issue=${keys[1]}`],
+    ] as const) {
+      const { html } = await see(path);
+      const [turn] = answers(html) as [string];
+      const { to } = await send(turn, { body: "Black.", back: hiddenIn(html, turn)["back"]! });
+      const after = (await see(to)).html;
+      expect(toast(after), path).toBe(`${key} is given back Undo`);
+      const undo = hiddenIn(partOf(after, 'class="toast"'), turn);
+      await send(turn, undo);
+      expect(read((await see(path)).html, "centre"), path).toContain("Things to try 0/1");
+    }
   });
 });
 
@@ -160,7 +182,7 @@ describe("all that is left to try in a project", () => {
     expect(await places(guest), "who tries none of it").toBe("Top Issues 0");
     const home = async (who = owner) =>
       wordsOf(partOf((await see("/", who)).html, 'class="paper to-try"').split("</section>")[0]!);
-    expect(await home()).toMatch(/^For you to try \d Sh Shoal 2 things/);
+    expect(await home()).toMatch(/^For you to try \d .*Sh Shoal 2 things/);
     await send(`/issues/${key}/receiver`, { receiver: robin.userId });
     expect(await places()).toBe("Top Sprint Issues 0");
     expect(await places(robin)).toContain("To try 2");
@@ -188,7 +210,7 @@ describe("all that is left to try in a project", () => {
     expect(html.match(/<details class="q"[^>]* open>/g), "the first one is open").toHaveLength(1);
     expect(read(html, "centre")).toContain("For: Mend the reef");
     expect(dock(html)).toEqual([expect.stringMatching(/^Home \d$/), "Menu", "To try 4"]);
-    const { html: any } = await at("?on=", owner, JA);
+    const { html: any } = await at("?on=*", owner, JA);
     expect(chips(any)).toEqual(["iphone 3", "[どの端末でも 1]"]);
     expect(titles(any)).toEqual([`Print the map ${now}`]);
     expect(linkTo(partOf(any, 'data-region="centre"'), "開く")).toBe(PRINT.url);
@@ -201,7 +223,7 @@ describe("all that is left to try in a project", () => {
     const isDone = await handed("Dune", "Mend the dune", [TURN, { ...TURN, title: "Shake the phone" }]);
     await change(isDone, { state: "done" });
     const now = await handed("Dune", "Mend the fence", [PRINT]);
-    const on = "/p/Dune/try?on=iPhone";
+    const on = "/p/Dune/try?on=iphone";
     const { html } = await see(on);
     const [turn, shake] = answers(html) as [string, string];
     const press = async (path: string, form: Record<string, string>) => {
@@ -215,7 +237,7 @@ describe("all that is left to try in a project", () => {
       );
     const [bad, good] = ways(html, turn) as [string, string];
     const after = await press(turn, { good: "1", back: good });
-    expect(after.to).toBe(`${on}&${did(`right.${isDone}.${turn.split("/").at(-1)}`)}`);
+    expect(after.to).toBe(`/p/Dune/try?on=iPhone&${did(`right.${isDone}.${turn.split("/").at(-1)}`)}`);
     expect(toast(after.html)).toBe("You said that it is right Undo");
     expect(answers(partOf(after.html, 'data-region="centre"'))).toEqual([shake]);
     const undo = hiddenIn(partOf(after.html, 'class="toast"'), turn);
@@ -229,9 +251,43 @@ describe("all that is left to try in a project", () => {
     const inReview = (await see("/p/Dune/try")).html;
     const [print] = answers(inReview) as [string];
     const wrong = await press(print, { body: "Two sheets.", back: ways(inReview, print)[0]! });
-    expect(toast(wrong.html)).toBe(`What is not right stands in ${now} now Undo`);
+    expect(toast(wrong.html)).toBe(`Written in ${now}. To have it mended, give it back under Review Undo`);
     expect(read(wrong.html, "centre")).toContain("There is nothing for you to try.");
     expect(wrong.html).not.toMatch(/class="chips"/);
+  });
+
+  it("stays with the device that they have in their hand, also where there is more for another one by then", async () => {
+    await project("Bay", "BAY");
+    const more = (device: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...TURN, title: `${device} ${i}`, device }));
+    await handed("Bay", "Mend the bay", [...more("iPhone", 3), ...more("PC", 2), { ...PRINT, title: "Any 0" }]);
+    let path = "/p/Bay/try";
+    const [seen, orders]: [string[], string[]] = [[], []];
+    for (let n = 0; n < 6; n++) {
+      const { html } = await see(path);
+      orders.push(
+        chips(html)
+          .map((chip) => chip.replace(/^\[| \d+\]?$/g, ""))
+          .join(),
+      );
+      seen.push(
+        chips(html)
+          .find((chip) => chip.startsWith("["))
+          ?.replace(/^\[| \d+\]$/g, "") ?? "all",
+      );
+      const [one] = answers(html) as [string];
+      const back = [...html.matchAll(new RegExp(`action="${one}".*?name="back" value="([^"]*)"`, "gs"))][1]![1]!;
+      path = (await send(one, { good: "1", back: back.replaceAll("&amp;", "&") })).to;
+    }
+    expect(seen).toEqual(["iPhone", "iPhone", "iPhone", "PC", "PC", "all"]);
+    const all = "iPhone,PC,On any device";
+    expect(orders, "none changes places under the finger").toEqual([
+      all,
+      all,
+      all,
+      ...Array(2).fill("PC,On any device"),
+      "",
+    ]);
   });
 
   it("is there for whoever sees the project, and a browser that only looks has nothing to press", async () => {

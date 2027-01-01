@@ -3,7 +3,7 @@ import { beforeAll, describe, it } from "@codesk/testing";
 import type { Locator, Page } from "playwright";
 import { DESK, expect, mayLog, open, PHONE } from "./browser.ts";
 import { centre, dock, follow, left, place, places, press, said } from "./project.ts";
-import { changed, issue, type Person, person } from "./seed.ts";
+import { changed, elsewhere, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -70,7 +70,7 @@ describe("trying what was made", () => {
     await press(turn, "Send");
     await expect(turn).toContainText("Not right The upper half is black.");
     await expect(giveBack(page)).toBeVisible();
-    await expect(centre(page)).toContainText("the one thing that is not right goes to whoever works on it");
+    await expect(centre(page)).toContainText("work goes on with the one thing that is not right");
     await giveBack(page).click();
     await expect(said(page)).toHaveText(`${key} is given back`);
     await expect(centre(page).getByRole("heading", { level: 2 })).toHaveText("Fold the map");
@@ -89,6 +89,65 @@ describe("trying what was made", () => {
     await expect(field(one(page, TURN.title)), "also on the issue itself").toHaveValue("Half a sentence");
     await press(one(page, TURN.title), "Cancel");
     await expect(right(one(page, TURN.title))).toBeVisible();
+  });
+});
+
+describe("what one has written", () => {
+  it("is begun again when it is taken back, to be changed and sent", async () => {
+    const key = await handed("Spit", "SPI", [TURN, PRINT]);
+    const page = await open(`/p/Spit/review?issue=${key}`, mika, PHONE);
+    const turn = one(page, TURN.title);
+    await wrong(turn).click();
+    await field(turn).fill("The upper half\n\nis black.");
+    await press(turn, "Send");
+    await expect(turn).toContainText("Not right The upper half");
+    await right(one(page, PRINT.title)).click();
+    await expect(one(page, PRINT.title)).toContainText("Take back");
+    await press(turn, "Take back");
+    await expect(field(turn)).toHaveValue("The upper half\n\nis black.");
+    await press(turn, "Cancel");
+    await expect(right(turn)).toBeVisible();
+  });
+
+  it("is a comment that they have begun, when there are other things to try by then", async () => {
+    mayLog(/404|409/);
+    const [changedNow, goneOn] = [
+      await handed("Ness", "NES", [TURN], "Draw the ness"),
+      await handed("Ness", "NES", [SHAKE], "Draw the cape"),
+    ];
+    for (const [key, path, change, where] of [
+      [changedNow, "/p/Ness/try", { tries: [PRINT] }, inList],
+      [goneOn, `/p/Ness/review?issue=${goneOn}`, { state: "in_progress" }, one],
+    ] as const) {
+      const page = await open(path, mika, PHONE);
+      const it = where(page, key === goneOn ? SHAKE.title : TURN.title);
+      await wrong(it).click();
+      await field(it).fill("The upper half is black.");
+      await changed(key, change);
+      await press(it, "Send");
+      await expect(said(page)).toContainText(key);
+      await page.goto(`/issues/${key}`);
+      await expect(centre(page).getByRole("textbox", { name: /comment/i })).toHaveValue("The upper half is black.");
+      await page.evaluate(() => localStorage.clear());
+    }
+  });
+
+  it("on another device meanwhile is kept, too", async () => {
+    mayLog(/409/);
+    const key = await handed("Holm", "HOL", [TURN]);
+    const [phone, desk] = [
+      await open(`/issues/${key}`, mika, PHONE),
+      await open(`/issues/${key}`, await elsewhere(mika), DESK),
+    ];
+    for (const page of [phone, desk]) {
+      await wrong(one(page, TURN.title)).click();
+      await field(one(page, TURN.title)).fill(page === phone ? "Black." : "Only the left half.");
+    }
+    await press(one(phone, TURN.title), "Send");
+    await expect(one(phone, TURN.title)).toContainText("Not right Black.");
+    await press(one(desk, TURN.title), "Send");
+    await expect(said(desk)).toContainText("You have said already how that was.");
+    await expect(centre(desk).getByRole("textbox", { name: /comment/i })).toHaveValue("Only the left half.");
   });
 });
 

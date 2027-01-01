@@ -29,7 +29,7 @@ import { isOnItsWay } from "../pulls.ts";
 import { isAskedHere, isReceived, receives } from "../receive-part.ts";
 import { type ToReceive, toReceiveQuery } from "../receiving.ts";
 import type { IssueRow } from "../rows.ts";
-import { notRight, tryPart } from "../try-part.ts";
+import { notRight, saysTried, tryPart } from "../try-part.ts";
 import { facts } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { type Shown, type ShownRows, shownFrom, shownQueries } from "./shown.ts";
@@ -59,7 +59,7 @@ const WORDS = inLanguages({
     accept: "Receive",
     giveBack: "Give back",
     wrong: (n: number) =>
-      `Given back, ${n === 1 ? "the one thing that is not right goes" : `the ${n} things that are not right go`} to whoever works on it.`,
+      `Given back, work goes on with ${n === 1 ? "the one thing that is" : `the ${n} things that are`} not right.`,
     leftToTry: (n: number) => `${n} to try`,
     why: "What is to be different?",
     doMyself: "I receive it",
@@ -88,7 +88,7 @@ const WORDS = inLanguages({
     merge: "受け取ると、PRをマージできるようになります。マージされると、課題は完了です。",
     accept: "受け取る",
     giveBack: "戻す",
-    wrong: (n) => `戻すと、おかしい${n}件が、作った会話に届きます。`,
+    wrong: (n) => `戻すと、おかしい${n}件を直してもらえます。`,
     leftToTry: (n) => `試すこと ${n}`,
     why: "どこをどう直してほしいですか？",
     doMyself: "自分が受け取る",
@@ -119,7 +119,11 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
   const queue: Queue = { it, inReview, mine, at: key };
   if (!key || !issue) {
     const gone = issue?.project === it.project.name ? issue : undefined;
-    const draw = () => ({ left: list(queue), centre: nothing(queue, asked, gone), toast: done(screen) });
+    const draw = () => ({
+      left: list(queue),
+      centre: nothing(queue, asked, gone),
+      toast: saysTried(screen) ?? done(screen),
+    });
     return c.html(await inside(it, { at: "review", draw }));
   }
 
@@ -136,7 +140,7 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
         // Nothing is to begin here: what is given back goes on by itself.
         right: facts({ ...shown, decks: [] }, { but: ["pull", "page"] }),
         acts: steps(queue),
-        toast: done(screen),
+        toast: saysTried(screen) ?? done(screen),
       };
     },
     scripts: [ISSUE_SCRIPT],
@@ -327,7 +331,7 @@ function decide(shown: Shown, queue: Queue): Html {
   const wrong = notRight(shown);
   if (wrong)
     return drawn(
-      html`<p>${title(t.wrong(wrong))}</p>${accept(false)}${form(screen, `/issues/${key}/return`, { back: then("returned") }, html`<button class="btn go">${t.giveBack}</button>`)}`,
+      html`<p>${title(t.wrong(wrong))}</p>${form(screen, `/issues/${key}/return`, { back: then("returned") }, html`<button class="btn go">${t.giveBack}</button>`)}${accept(false)}`,
     );
   const field = writer(screen, {
     label: t.why,

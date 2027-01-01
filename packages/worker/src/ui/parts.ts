@@ -204,17 +204,22 @@ export function findField({
  * Our script sends it and changes the screen where the answer differs, without loading it anew (ui/frame/turn.browser.ts).
  * One that `loads` has a screen for its answer that no other address has, as when a link is shown only once. One that is
  * used `again` adds a thing to a list, and stands there for the next one: when one has arrived it is empty, and whoever
- * sent it is in its first field (ui/frame/writing.browser.ts).
+ * sent it is in its first field (ui/frame/writing.browser.ts). One that takes back what somebody `writes` has those words
+ * begun again in the field of that name, where they can be changed and sent.
  */
 export function form(
   { viewer }: Pick<Screen, "viewer">,
   action: string,
   values: Readonly<Record<string, string | number | null | undefined>>,
   inner: Piece,
-  { loads = false, again = false }: { loads?: boolean; again?: boolean } = {},
+  {
+    loads = false,
+    again = false,
+    writes,
+  }: { loads?: boolean; again?: boolean; writes?: { draft: string; words: string } } = {},
 ): Html {
   const hidden = Object.entries({ csrf: viewer.csrf, ...values }).map(([name, value]) =>
     value === null || value === undefined ? null : html`<input type="hidden" name="${name}" value="${value}">`,
   );
-  return html`<form method="post" action="${action}"${attributes({ "data-soft": !loads, "data-again": again })}>${hidden}${inner}</form>`;
+  return html`<form method="post" action="${action}"${attributes({ "data-soft": !loads, "data-again": again, "data-writes": writes?.draft, "data-words": writes?.words })}>${hidden}${inner}</form>`;
 }

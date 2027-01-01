@@ -265,7 +265,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The review of what is not in review", `/p/Harbor/review?issue=${oil}`, "is not in review any more"],
     ["An issue in review", `/issues/${buoys}`, "All buoys are lit now"],
     ["What there is to try", "/p/Harbor/try", "The map fills the screen"],
-    ["What there is to try on any device", "/p/Harbor/try?on=", "Nothing gives"],
+    ["What there is to try on any device", "/p/Harbor/try?on=*", "Nothing gives"],
     ["Nothing to try", "/p/Cove/try", "There is nothing for you to try"],
     ["A plan without anything", "/p/Cove/plan", "Nothing is planned yet"],
     ["The plan of the next sprint", "/p/Regatta/plan", "Proposed goals"],

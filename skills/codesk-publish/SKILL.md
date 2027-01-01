@@ -135,7 +135,8 @@ The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…`
     when all is well), and, where it matters, `device` and the `url` where it begins. Never a `url` that is a key by itself,
     such as a link that opens without a password. They stay open after the merge. Only the person answers them: what is
     "NOT RIGHT" comes back to you as a comment. Once you have mended it, hand it over with a new `report`, and it is asked
-    again by itself. `tries` names all of them each time, so leave it out when nothing is different.
+    again by itself; until you do, no merge ends the issue. `tries` names all of them each time, so leave it out when nothing
+    is different.
 - `issue_list` with `accepted` has what was received: merge its pull requests as they are when the user asks you to. What
   you push to one after that has to be received again. One that was given back says why in its last comment.
 - What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you

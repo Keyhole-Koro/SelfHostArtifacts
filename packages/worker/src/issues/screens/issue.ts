@@ -20,7 +20,7 @@ import { isAskedHere, receivePart } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { reviewPart } from "../review-part.ts";
 import { keyOf } from "../rows.ts";
-import { tryPart } from "../try-part.ts";
+import { saysTried, tryPart } from "../try-part.ts";
 import { facts, isLinkKind, OPTIONS } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { KEY, theIssue } from "./request.ts";
@@ -52,7 +52,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       right: facts(shown),
       tools: shown.mayChange && !isEditing && [newButton(shown), editButton(shown)],
       acts: isEditing ? [] : acts(shown),
-      toast: done(shown),
+      toast: saysTried(shown.screen) ?? done(shown),
     };
   };
   return c.html(

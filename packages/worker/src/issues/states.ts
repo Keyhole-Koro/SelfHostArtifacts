@@ -11,10 +11,11 @@ const isBegun = (state: IssueState): boolean => state === "in_progress" || state
 export const MADE = sql`('in_review', 'done')`;
 export const isMade = (state: IssueState): boolean => state === "in_review" || state === "done";
 
+/** Nobody has said how these were. */
+export const asUntried = (those: Sql): Sql =>
+  sql`update issue_tries set result = null, tried_at = null, tried_by = null, comment_id = null, was = null where ${those}`;
 /** What was not right is to be tried anew: it was made again since. */
-export const tryAnew = (issueId: string): Sql =>
-  sql`update issue_tries set result = null, tried_at = null, tried_by = null, comment_id = null
-    where issue_id = ${issueId} and result = 'bad'`;
+export const tryAnew = (issueId: string): Sql => asUntried(sql`issue_id = ${issueId} and result = 'bad'`);
 
 /** What being in a state from `at` on does to the fields of an issue. */
 export const stateFields = (

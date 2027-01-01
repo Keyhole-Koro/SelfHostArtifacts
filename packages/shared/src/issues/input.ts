@@ -103,7 +103,7 @@ export const issueUpdateSchema = z
     checked: checkedBy.optional(),
     /**
      * What only a person can tell of what was made, all of it, in the order in which they try it. What was there in the same
-     * words keeps what was said of it, unless that was not right: then it is to be tried anew.
+     * words keeps what was said of it. What was not right is to be tried anew with the next report.
      */
     tries: tries.optional(),
   })
