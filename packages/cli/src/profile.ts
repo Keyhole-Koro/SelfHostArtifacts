@@ -1,20 +1,44 @@
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ArtifactError } from "./error.ts";
+import { CommandError } from "./error.ts";
+import { alone } from "./lock.ts";
+import { setting } from "./setting.ts";
 
 /**
- * Everything the CLI keeps on disk, per profile:
- *   ~/.config/artifact/<profile>/config.json  host and device id
- *   ~/.config/artifact/<profile>/key.pem      the device's Ed25519 private key (0600)
- *   ~/.config/artifact/<profile>/state.json   which local file was published as which artifact
+ * What the command keeps on this computer is in a folder for each profile, ~/.config/codesk/<profile>/:
+ *   config.json                   the site's host and its other ones, this device's id, and its public key for the vault
+ *   config.lock                   there while a command changes that
+ *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
+ *   state.json                    which local file was published as which page
+ *   state.lock                    there while a command changes that
+ *   move-tried.json               when a host that the site has moved to did not take the key yet (moved.ts)
+ *   vault-key.json                the device's key for the vault, where there is no keyring (vault/keystore.ts)
+ *   vault-key.lock                there while a command looks for that key or makes it (vault/device-key.ts)
+ *   vault-known-keys.json         the public keys of others that a collection's key was wrapped for (vault/known-keys.ts)
+ *   vault-known-keys.lock         there while a command changes that
+ *   vault-plaintext-targets.json  the env files that a person lets the vault write (vault/plaintext.ts)
  */
 
 export interface ProfileConfig {
   host: string;
+  /** Where the site was before, or will be: it has named them itself (moved.ts). Their addresses are its own too. */
+  other_hosts?: string[];
   device_id?: string;
   device_name?: string;
-  /** The vault member id and encryption public key registered for this device (`artifact vault key`). */
+  /** The vault member id and encryption public key registered for this device (`codesk vault key`). */
   vault_member_id?: string;
   vault_public_key?: string;
 }
@@ -28,26 +52,32 @@ export interface PublishedFile {
   refused?: true;
 }
 
-export interface State {
+interface State {
   files: Record<string, PublishedFile>;
 }
 
-export function configRoot(): string {
+/**
+ * Up to 0.10 the folder was ~/.config/artifact. A computer that has it keeps it, where it is: an older version of the
+ * command, which an agent may still be running, looks for the same keys and notes there.
+ */
+function configRoot(): string {
   const base = process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
-  return join(base, "artifact");
+  const [now, before] = [join(base, "codesk"), join(base, "artifact")];
+  return !existsSync(now) && existsSync(before) ? before : now;
 }
 
 export function profileName(): string {
-  return process.env["ARTIFACT_PROFILE"] || "default";
+  return setting("PROFILE") || "default";
 }
 
 export function profileDir(profile = profileName()): string {
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile))
+    throw new CommandError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
   return join(configRoot(), profile);
 }
 
 /** What a file here holds; undefined when it is not there. One that is not as this wrote it is an error, which says what `otherwise` can be done. */
-function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
+export function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
   if (!existsSync(path)) return undefined;
   const text = readFileSync(path, "utf8");
   try {
@@ -56,11 +86,11 @@ function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwi
   } catch {
     // not JSON, or null
   }
-  throw new ArtifactError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
+  throw new CommandError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
 }
 
 /** Writes through a temporary file so a crash never leaves half a JSON file behind. */
-function writeJson(path: string, value: unknown, mode = 0o600): void {
+export function writeJson(path: string, value: unknown, mode = 0o600): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode });
@@ -76,8 +106,8 @@ export const paths = {
 export function loadConfig(): ProfileConfig | undefined {
   return readJson<ProfileConfig>(
     paths.config(),
-    (c) => typeof c.host === "string" && URL.canParse(originFor(c.host)),
-    "delete it and run `artifact setup --host <host>`, which pairs this computer again, as a new device.",
+    ({ host, other_hosts: others = [] }) => Array.isArray(others) && [host, ...others].every(hasAddress),
+    "delete it and run `codesk setup --host <host>`, which pairs this computer again, as a new device.",
   );
 }
 
@@ -85,52 +115,68 @@ export function saveConfig(config: ProfileConfig): void {
   writeJson(paths.config(), config);
 }
 
+/** One command at a time changes the settings. `change` gives them as they are to be, or undefined when they are right. */
+export const changeConfig = (change: (config: ProfileConfig) => ProfileConfig | undefined): Promise<void> =>
+  alone(join(profileDir(), "config.lock"), () => {
+    const config = loadConfig();
+    const changed = config && change(config);
+    if (changed) saveConfig(changed);
+  });
+
 export function loadState(): State {
   return (
     readJson<State>(
       paths.state(),
       (s) => typeof s.files === "object" && s.files !== null,
-      "delete it: it only notes which file was published as which page, and `artifact publish <file> --url <page>` notes that again.",
+      "delete it: it only notes which file was published as which page, and `codesk publish <file> --url <page>` notes that again.",
     ) ?? { files: {} }
   );
 }
 
-export function rememberPublish(localPath: string, published: PublishedFile): void {
-  const state = loadState();
-  state.files[localPath] = published;
-  writeJson(paths.state(), state);
-}
+/** One command at a time changes the notes: each reads all of them, and writes all of them back. */
+const changeState = (change: (files: State["files"]) => void): Promise<void> =>
+  alone(join(profileDir(), "state.lock"), () => {
+    const state = loadState();
+    change(state.files);
+    writeJson(paths.state(), state);
+  });
+
+export const rememberPublish = (localPath: string, published: PublishedFile): Promise<void> =>
+  changeState((files) => {
+    files[localPath] = published;
+  });
 
 /** Notes that a file's publish was refused, as someone else had saved the page since. */
-export function rememberRefused(localPath: string): void {
-  const state = loadState();
-  const file = state.files[localPath];
-  if (!file) return;
-  file.refused = true;
-  writeJson(paths.state(), state);
-}
+export const rememberRefused = (localPath: string): Promise<void> =>
+  changeState((files) => {
+    const file = files[localPath];
+    if (file) file.refused = true;
+  });
 
 /**
  * Notes that a page's latest version was read here. The files whose publish was refused go on top of it now. The
  * others do not: another agent on this computer may have read the page, and whoever holds the file has to hear once
  * that the page holds something that the file does not.
  */
-export function rememberSeen(id: string, version: number): void {
-  const state = loadState();
-  const files = Object.values(state.files).filter((f) => f.id === id && f.refused);
-  if (!files.length) return;
-  for (const file of files) {
-    file.version = version;
-    delete file.refused;
-  }
-  writeJson(paths.state(), state);
+export async function rememberSeen(id: string, version: number): Promise<void> {
+  const refused = (files: State["files"]) => Object.values(files).filter((f) => f.id === id && f.refused);
+  if (!refused(loadState().files).length) return;
+  await changeState((files) => {
+    for (const file of refused(files)) {
+      file.version = version;
+      delete file.refused;
+    }
+  });
 }
 
-export function forgetArtifact(id: string): void {
-  const state = loadState();
-  for (const [path, entry] of Object.entries(state.files)) if (entry.id === id) delete state.files[path];
-  writeJson(paths.state(), state);
-}
+/**
+ * Forgets which files were published as a page that is gone now. It does no harm when that cannot be noted: the next
+ * publish of such a file finds the page gone, and makes a new one.
+ */
+export const forgetPage = (id: string): Promise<void> =>
+  changeState((files) => {
+    for (const [path, file] of Object.entries(files)) if (file.id === id) delete files[path];
+  }).catch(() => undefined);
 
 /**
  * Writes `contents` to a 0600 file. An existing file is made 0600 before anything goes in: the mode
@@ -160,3 +206,8 @@ export function originFor(host: string): string {
   const local = name === "localhost" || name === "127.0.0.1" || name === "[::1]";
   return `${local ? "http" : "https"}://${host}`;
 }
+
+const hasAddress = (host: unknown): boolean => typeof host === "string" && URL.canParse(originFor(host));
+
+/** Whether this is the name of a host, maybe with a port, and nothing else. */
+export const isHost = (host: string): boolean => hasAddress(host) && new URL(originFor(host)).host === host;

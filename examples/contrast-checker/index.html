@@ -55,6 +55,7 @@ p { margin: 0 0 1em; max-width: 70ch; }
 small, .small { font-size: var(--text-sm); }
 a { color: var(--accent); }
 code { font: var(--text-sm)/1.5 var(--font-mono); background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.lead code { white-space: nowrap; }
 pre { font: var(--text-sm)/1.6 var(--font-mono); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); overflow-x: auto; }
 pre code { background: none; padding: 0; }
 img, svg, canvas, video { max-width: 100%; height: auto; }
@@ -84,7 +85,7 @@ table.data tr:last-child td { border-bottom: 0; }
 <body>
 <main>
   <h1>Every text colour passes 4.5:1</h1>
-  <p class="lead">Contrast of the selfhost-artifact-design colours against the three backgrounds. <code>--text-3</code> is only for placeholders, so it is exempt.</p>
+  <p class="lead">Contrast of the codesk-design colours against the three backgrounds. <code>--text-3</code> is only for placeholders, so it is exempt.</p>
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-mode="light">Light</button>
@@ -102,7 +103,7 @@ table.data tr:last-child td { border-bottom: 0; }
   <h2>How to read it</h2>
   <p>Each “Aa” is drawn in that exact pair of colours. The page follows your browser’s theme; the table shows the theme picked in the tabs.</p>
 
-  <footer>Source: skills/selfhost-artifact-design/references/theming.md in SelfHostArtifacts.</footer>
+  <footer>Source: skills/codesk-design/references/theming.md in CoDesk.</footer>
 </main>
 <script>
 const PALETTES = {

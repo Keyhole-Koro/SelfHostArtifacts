@@ -1,0 +1,6 @@
+{
+  // What these tests run inside a page needs the DOM, whose types clash with Cloudflare's in the other tests.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"] },
+  "include": [".", "../src/script.d.ts"]
+}

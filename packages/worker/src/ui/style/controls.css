@@ -1,0 +1,270 @@
+/* What can be pressed, and the field for the words that one looks for: the same on our screens and in our frames. */
+.btn,
+.tool,
+.chip,
+.seg,
+.tab,
+.more {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* The finger has 44 px. */
+.btn::after,
+.tool::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.btn small {
+  font-size: var(--t1);
+  font-weight: 600;
+  opacity: 0.72;
+}
+.btn.go {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+}
+.btn.flat {
+  background: none;
+  box-shadow: none;
+  padding: 0 12px;
+}
+.btn:active {
+  background: var(--fill-2);
+}
+.btn.go:active {
+  background: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+
+/* A button that is an icon, with or without a word */
+.tool {
+  position: relative;
+  min-width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.tool.text {
+  padding: 0 12px 0 10px;
+  font-size: var(--t2);
+  font-weight: 600;
+  color: var(--ink);
+}
+.tool.text[aria-expanded="true"] {
+  background: var(--fill-2);
+}
+.tool[data-pane] {
+  color: var(--ink);
+}
+.tool[data-pane][aria-expanded="false"] {
+  color: var(--ink-3);
+}
+.tool:active {
+  background: var(--fill-2);
+}
+.tool:disabled,
+.tool[aria-disabled="true"] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* One of a few */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill-2);
+}
+.seg > * {
+  position: relative;
+  flex: 1;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: var(--t2);
+  line-height: 32px;
+  text-align: center;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.seg > *::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.seg .n {
+  margin-left: 5px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.seg > :is([aria-current="true"], [aria-pressed="true"]) {
+  background: var(--chosen);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+}
+.seg > [aria-current="true"] > .n {
+  color: inherit;
+}
+
+/* A line of filters, which goes on beyond the edge */
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -24px -12px;
+  padding: 4px 24px;
+  flex-shrink: 0;
+  position: relative;
+}
+.chip {
+  position: relative;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t2);
+  line-height: 36px;
+  white-space: nowrap;
+}
+.chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* One that takes off what is picked */
+.chip:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 10px;
+}
+.chip .m {
+  margin-left: 6px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-current="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+  font-weight: 600;
+}
+.chip[aria-current="true"] .m {
+  color: inherit;
+  font-weight: 400;
+  opacity: 0.75;
+}
+/* A line that is longer than its place fades out at the side where it goes on (frame.browser.ts). */
+.goes-on {
+  --fade: 36px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade)), transparent);
+}
+.came-from {
+  --fade: 36px;
+  mask-image: linear-gradient(270deg, #000 calc(100% - var(--fade)), transparent);
+}
+.came-from.goes-on {
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade) calc(100% - var(--fade)), transparent);
+}
+
+/* ---- A field for the words that one looks for ---- */
+.find {
+  position: relative;
+}
+.find > svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.find input[type="search"] {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px 0 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+.find input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.find input:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* The cross that empties it, which each browser would draw in a way of its own. */
+.find input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  background: var(--ink-2);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m7 7 10 10M17 7 7 17'/%3E%3C/svg%3E")
+    center / 20px no-repeat;
+  cursor: pointer;
+}
+/* On the screen that is there for it */
+.find.large > svg {
+  left: 14px;
+  top: 14px;
+}
+.find.large input[type="search"] {
+  height: 48px;
+  padding: 0 14px 0 44px;
+  border-radius: 12px;
+  font-size: var(--t4);
+}
+
+@media (hover: hover) {
+  .btn:not(.go, [aria-busy="true"]):hover,
+  .tool:not([aria-busy="true"]):hover,
+  .chip:not([aria-current], [aria-busy="true"]):hover {
+    background-color: var(--fill);
+  }
+  .btn.go:hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+  }
+}
+/* It is on its way (frame.css): the veil that says so elsewhere does not show on ink. */
+.btn.go[aria-busy="true"] {
+  background: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+@media (max-width: 700px) {
+  .chips {
+    padding: 4px 16px;
+    margin-inline: -16px;
+  }
+}

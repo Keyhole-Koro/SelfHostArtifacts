@@ -1,0 +1,301 @@
+/*
+ * Papers (desk.browser.ts): what a link in a page has opened beside it. Each is a card in a colour of its own, and that
+ * is the floor of the papers in it, as the floor of the screen is that of the papers in the page. Their places, their
+ * sizes and what is above what come from the script.
+ */
+
+/* ---- The desk ---- */
+.desk {
+  isolation: isolate;
+}
+.desk > iframe {
+  background: var(--paper);
+}
+.desk:has(> .pp) {
+  background: var(--ground);
+}
+/* The pages in the frames do not hear of a pointer that holds something here. */
+.pp-still iframe {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk:has(> .pp):not(.pp-still) > iframe,
+  .desk:not(.pp-still) > .pp:not(.pp-new),
+  .desk:not(.pp-still) > .pp:not(.pp-new) > .pp-frame {
+    transition: 180ms var(--ease);
+    transition-property: left, top, width, height;
+  }
+}
+
+/* ---- A paper ---- */
+.pp {
+  position: absolute;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 10px;
+  outline: 0;
+  background: color-mix(in oklab, oklch(var(--tile-lc) var(--h)) 55%, var(--paper));
+}
+.pp-away {
+  visibility: hidden;
+}
+/* Its edge lies above what it shows. */
+.pp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p) 32%, transparent);
+  pointer-events: none;
+}
+.pp.focused::after {
+  box-shadow: inset 0 0 0 1.5px var(--p);
+}
+.pp.floating {
+  box-shadow: var(--float);
+}
+.pp-frame,
+.pp-note {
+  position: absolute;
+  background: var(--paper);
+}
+.pp-frame {
+  border: 0;
+  outline: 0;
+}
+.pp-note {
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+/* ---- Its bar ---- */
+.pp-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-left: 9px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: grab;
+}
+.pp-still .pp-bar {
+  cursor: grabbing;
+}
+.pp-nobar > .pp-bar {
+  display: none;
+}
+.pp-bar > .tile {
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 7px;
+  background: var(--paper);
+}
+/* The name of a paper goes on for as long as it can, that of the one around it gives way. */
+.pp-way {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  margin-right: 4px;
+  font-size: var(--t2);
+  white-space: nowrap;
+}
+.pp-parent,
+.pp-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pp-title {
+  font-weight: 600;
+}
+.pp-parent {
+  flex-shrink: 12;
+}
+.pp-parent,
+.pp-sep {
+  color: var(--ink-2);
+}
+.pp-sep {
+  margin: 0 6px;
+}
+.pp-bar > .tool {
+  min-width: 36px;
+  gap: 5px;
+  padding: 0 7px;
+  color: var(--ink-2);
+}
+.pp-bar > .pp-close {
+  margin-right: 2px;
+}
+.pp:not(.floating) .pp-back,
+.pp.floating .pp-float:not(.pp-back) {
+  display: none;
+}
+/* A paper without much room gives up words: first where it is, then those on its buttons, which keep them for the ear. */
+@container (max-width: 520px) {
+  .pp-parent,
+  .pp-sep {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .pp-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ---- What moves, folds and sizes papers ---- */
+.pp-line {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: col-resize;
+}
+.pp-line[data-axis="y"] {
+  cursor: row-resize;
+}
+.pp-line::before {
+  content: "";
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.pp-line[data-axis="y"]::before {
+  width: 36px;
+  height: 4px;
+}
+.pp-line.on::before {
+  background: var(--ink);
+}
+/* What scrolls beside it keeps its bar. A finger has more room, but only at the middle. */
+.pp-line::after {
+  content: "";
+  position: absolute;
+  inset: 0 -2px;
+}
+.pp-line[data-axis="y"]::after {
+  inset: -2px 0;
+}
+@media (pointer: coarse) {
+  .pp-line::after {
+    inset: calc(50% - 40px) -17px;
+  }
+  .pp-line[data-axis="y"]::after {
+    inset: -17px calc(50% - 40px);
+  }
+}
+.pp-tab {
+  position: absolute;
+  padding: 1px 0;
+}
+.pp-tab > span {
+  display: block;
+  width: 26px;
+  height: 100%;
+  padding: 10px 0;
+  overflow: hidden;
+  border-radius: 0 9px 9px 0;
+  background: oklch(var(--tile-lc) var(--h));
+  color: oklch(var(--sign-lc) var(--h));
+  font-size: var(--t1);
+  font-weight: 600;
+  line-height: 26px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.pp-corner {
+  position: absolute;
+  touch-action: none;
+  cursor: nwse-resize;
+}
+.pp-corner::before {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--p);
+  border-width: 0 2px 2px 0;
+  border-radius: 0 0 5px;
+}
+@media (hover: hover) {
+  .pp-line:hover::before {
+    background: var(--ink-2);
+  }
+  .pp-tab:hover > span {
+    background: color-mix(in oklab, oklch(var(--tile-lc) var(--h)), var(--p) 12%);
+  }
+}
+
+/* ---- What is held, and where it goes ---- */
+.pp-zone,
+.pp-marker,
+.pp-ghost {
+  position: fixed;
+  pointer-events: none;
+}
+.pp-zone {
+  z-index: 37;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.pp-marker {
+  z-index: 38;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.pp-marker > span,
+.pp-ghost {
+  padding: 0 11px;
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--t2);
+  font-weight: 600;
+  line-height: 26px;
+  white-space: nowrap;
+}
+.pp-marker > span {
+  position: absolute;
+  translate: -50% -50%;
+}
+.pp-ghost {
+  z-index: 41;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--float);
+}
+
+/* ---- Where there is room for one thing ---- */
+.narrow > .pp {
+  border-radius: 0;
+}
+.narrow > .pp::after,
+.narrow > .pp .pp-float {
+  display: none;
+}
+.narrow > .pp > .pp-bar {
+  cursor: default;
+}

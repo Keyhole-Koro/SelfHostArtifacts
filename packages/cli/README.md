@@ -1,42 +1,28 @@
-# @keyhole-koro/artifacts
+# CoDesk
 
-Publish private HTML pages from Codex CLI, Gemini CLI and Claude Code to your own
-[SelfHostArtifacts](https://github.com/Keyhole-Koro/SelfHostArtifacts) deployment on Cloudflare.
-
-```bash
-npm i -g @keyhole-koro/artifacts
-artifact setup --host artifacts.example.com
-```
-
-`setup` pairs this computer with the deployment (you approve it in the browser), registers the
-`artifact` MCP server with every agent it finds, and installs the `selfhost-artifact-design` and
-`selfhost-artifact-publish` skills. Restart your agents, then ask one for a page.
-
-## MCP tools
-
-| Tool | What it does |
-|---|---|
-| `publish` | Publish a local `.html` file, or a folder with `index.html`; the same file again updates the same URL |
-| `design` | Your own design instructions (Markdown pages labeled `design-instructions`): what an agent reads before it writes a page |
-| `read` | Read a published page or one of its files |
-| `list` | Recent pages |
-| `delete` | Move a page to the trash (restorable for 30 days) |
-| `issue_list`, `issue_read`, `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | The issues of your projects (`HAR-12`): find, make, start and finish them, and ask you for decisions |
-
-## CLI
+The command for [CoDesk](https://github.com/Keyhole-Koro/codesk), a place of your own for what you and your
+coding agents make together: private pages, issues and secrets, on your Cloudflare account. It also is the MCP server for
+Claude Code, Codex CLI and Gemini CLI.
 
 ```bash
-artifact publish ./report.html     # or a folder; prints the URL
-artifact design                    # your own design instructions, as agents get them
-artifact list
-artifact read <url> [path]
-artifact delete <url>
-artifact status
-artifact open [url]                # open a view-only browser session with this computer's key
-artifact issue list                # the open issues of this repository's project; artifact issue --help
-artifact uninstall                 # remove the MCP registrations and skills
+npm i -g @keyhole-koro/codesk
+codesk setup --host codesk.example.com
 ```
 
-You need a deployment first; see the [repository](https://github.com/Keyhole-Koro/SelfHostArtifacts#deploy).
+`setup` pairs this computer with your site (you approve it in the browser), registers the MCP server with every agent it
+finds, and installs the skills `codesk-design` and `codesk-publish`. Start your agents again, then ask one for a page.
+
+```bash
+codesk publish ./report.html    # or a folder; prints the address
+codesk issue list               # what there is to do in this repository's project
+codesk vault push harbor-prod   # bring new values to where they belong
+codesk help                     # all commands
+```
+
+You need a site first: [how to deploy one](https://github.com/Keyhole-Koro/codesk/blob/main/docs/deploy.md).
+More on [the command and the tools](https://github.com/Keyhole-Koro/codesk/blob/main/docs/command.md).
+
+This was `@keyhole-koro/artifacts` up to 0.10. Take that away first (`npm rm -g @keyhole-koro/artifacts`), then run
+`codesk setup --skip-login`: the pairing stays, and so does the command `artifact`.
 
 MIT

@@ -1,0 +1,214 @@
+/*
+ * The settings: at the left the list of all parts, in the centre one of them. A phone shows one of both at a time, each
+ * as a screen of its own.
+ */
+.settings {
+  display: grid;
+  gap: 34px;
+}
+.centre > .settings {
+  max-width: 640px;
+}
+.settings > header {
+  margin-bottom: -10px;
+}
+.settings > header h2 {
+  font-size: var(--t5);
+  line-height: 1.4;
+}
+.settings :is(header, section) > p {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--t2);
+  line-height: 1.7;
+}
+.settings > header > p {
+  margin-top: 4px;
+}
+.settings section {
+  min-width: 0;
+}
+.settings section > h3 {
+  font-size: var(--t4);
+  line-height: 26px;
+}
+.settings section > .items {
+  margin-top: 4px;
+}
+/* What can be done stands under what is said about it, the button of a form under its fields. */
+.settings form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.settings form > :is(.field, .inline, .radios) {
+  justify-self: stretch;
+}
+.settings section > :is(form, .copy, div) {
+  margin-top: 12px;
+}
+.settings section > .items + form {
+  margin-top: 16px;
+}
+/* A link on in the same line, and links that have one for themselves */
+.settings p > .more {
+  margin: -11px 0 -11px 2px;
+}
+.settings .ways > .more {
+  margin-left: -12px;
+}
+.settings .ways > .more + .more {
+  margin-left: 0;
+}
+/* The way back from a screen that shows one thing stands apart from that, and a finger hits either. */
+.settings section > :is(form, .copy, .fold) + .ways {
+  margin-top: 14px;
+}
+.settings .bar {
+  margin-right: 6px;
+  vertical-align: 3px;
+}
+.settings [data-index] {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.settings [data-index] .bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+}
+.settings .qr {
+  width: min(100%, 300px);
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: var(--edge);
+}
+.settings .qr svg {
+  width: 100%;
+  height: auto;
+}
+
+/* ---- The list ---- */
+.listed > .left .row > .m {
+  display: none;
+}
+.listed > .left .row > svg {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.listed > .left .tile {
+  width: 22px;
+  height: 22px;
+  margin: 0 -2px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.listed > .left h2 {
+  padding: 0 12px 4px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+/* The way back to it, for a phone */
+.listed > .head h1 a {
+  display: flex;
+  align-items: center;
+  min-width: 40px; /* for a finger, also where the name is two letters (設定) */
+  min-height: 44px;
+}
+.listed > .head h1 svg {
+  display: none;
+}
+
+@media (min-width: 701px) and (max-width: 999px) {
+  .listed {
+    --l: 240px;
+  }
+  .proj.listed > .left {
+    display: flex;
+  }
+}
+
+@media (max-width: 700px) {
+  .listed:not(.at-list) > .head h1 {
+    font-size: var(--t3);
+    font-weight: 400;
+  }
+  .listed:not(.at-list) > .head h1 svg {
+    display: block;
+    margin: 0 -1px 0 -9px;
+  }
+  .listed > .left {
+    display: none;
+  }
+  .listed.at-list > .centre {
+    display: none;
+  }
+  .listed.at-list > .left {
+    display: flex;
+    grid-area: centre;
+    padding: 8px 4px 24px;
+    gap: 18px;
+    background: var(--paper);
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--edge);
+  }
+  .listed.at-list > .left .row {
+    align-items: center;
+    min-height: 52px;
+    background: none;
+    box-shadow: none;
+    font-weight: 400;
+  }
+  .listed.at-list > .left .row > .m {
+    display: block;
+    color: var(--ink-3);
+  }
+  .listed.at-list > .left .row > svg {
+    margin-top: 0;
+  }
+  .settings {
+    gap: 30px;
+  }
+}
+
+/* ---- The Deck of a computer: where it is, and the way to take that off ---- */
+.items .deck-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 1px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+/* The button stays beside the address, however long that is. */
+.items .deck-of > .its {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.items .deck-of code {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.items .deck-of summary.btn {
+  height: 32px;
+  margin: -6px 0;
+  padding: 0 8px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+/* For a finger, over the lines above and below it. */
+@media (pointer: coarse) {
+  .items .deck-of summary.btn {
+    position: relative;
+    height: 40px;
+    margin: -10px 0;
+  }
+}

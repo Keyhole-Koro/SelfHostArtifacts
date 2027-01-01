@@ -1,0 +1,382 @@
+/* What a project is known by */
+.tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: oklch(var(--tile-lc) var(--h));
+  color: oklch(var(--sign-lc) var(--h));
+  font-weight: 600;
+  font-size: var(--t3);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* It stands for nothing. */
+.tile.none {
+  background: var(--fill-2);
+  color: var(--ink-2);
+}
+
+/* A sheet on the floor of a screen that has no panes */
+.paper {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 18px 24px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+}
+.paper > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--t4);
+  line-height: 26px;
+}
+
+/* How many things wait for the reader */
+.count {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--shu);
+  color: var(--on-shu);
+  font: 600 var(--t1) / 18px var(--font);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* …and how many are only news */
+.count.quiet {
+  background: var(--ink-2);
+  color: var(--ground);
+}
+/* An agent has an idea for it, which can wait */
+.idea {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+/* A number beside a title */
+.n {
+  font-weight: 400;
+  font-size: var(--t2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What somebody says about a thing, in a word */
+.tag {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--fill-2);
+  font: 600 var(--t1) / 20px var(--font);
+  white-space: nowrap;
+}
+
+/* A command, within a sentence */
+.cmd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill);
+  white-space: nowrap;
+}
+
+/* ---- Rows: the ground of a row reaches 12 px beyond the text, which keeps the edge. Signs have a column of 16 px. ---- */
+.rows {
+  margin: 0 -12px;
+}
+.row {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 12px 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.row:active {
+  background: var(--fill-2);
+}
+/* Under the heading of a part the rows stand one upon the other, with the heading right above the first: the ring of the
+   keys is drawn inside the row there, where it touches neither. */
+.part > .rows > .row:focus-visible {
+  outline-offset: -2px;
+}
+/* What is open or shown, by a ground that is darker than that of the row under the pointer: one reads down a list with
+   the pointer on one row and another one open. */
+.row[aria-current] {
+  background: var(--fill-2);
+}
+.row .t {
+  flex: 1;
+  min-width: 0;
+}
+.row .t > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.row .m {
+  font-size: var(--t2);
+  line-height: 22px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.row > svg {
+  margin-top: 3px;
+}
+/* The tile of a project before a row that is about something in it */
+.row > .tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: var(--t2);
+  margin-top: 5px;
+}
+.row:has(> .tile):not(:has(small)) {
+  align-items: center;
+}
+.row:not(:has(small)) > .tile {
+  margin-top: 0;
+}
+/* What somebody said, or the words that were found */
+.row .quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-width: 48em;
+  margin-top: 2px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  color: inherit;
+  font-weight: 600;
+}
+/* The reader has not seen it yet. */
+.row.news {
+  position: relative;
+}
+.row.news::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 18px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.row.news .t > .w {
+  font-weight: 600;
+}
+/* A row with a second way: its title is the link, and reaches over all of it but that one. */
+.row.both {
+  position: relative;
+}
+.row.both > .t::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.row .also {
+  position: relative;
+  color: var(--ink-2);
+  font-size: var(--t2);
+  line-height: 22px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.row .also::after {
+  content: "";
+  position: absolute;
+  inset: -11px -8px;
+}
+@container sheet (max-width: 580px) {
+  .row.both {
+    display: grid;
+    grid-template: "sign text end" auto "sign text also" 1fr / auto minmax(0, 1fr) auto;
+    gap: 0 10px;
+  }
+  .row.both > .t {
+    grid-area: text;
+  }
+  .row.both > .m {
+    grid-area: end;
+    justify-self: end;
+  }
+  .row.both > .also {
+    grid-area: also;
+    justify-self: end;
+    align-self: start;
+  }
+}
+.row .ic {
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+/* The way on from the end of a list */
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 12px;
+  margin: 0 -12px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: var(--t2);
+}
+.more > svg:first-child {
+  margin-right: 4px;
+}
+.more:active {
+  background: var(--fill-2);
+}
+.empty {
+  color: var(--ink-2);
+  padding: 6px 0;
+}
+
+/* ---- Small data in a line ---- */
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.fact b {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+a.fact {
+  padding: 12px 8px;
+  margin: -12px -8px;
+  border-radius: 10px;
+}
+a.fact[target] {
+  gap: 2px;
+}
+.bar {
+  display: inline-block;
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--p);
+}
+
+@media (hover: hover) {
+  .row:not([aria-current], [aria-busy="true"]):hover,
+  .rail a:not([aria-current], [aria-busy="true"]):hover,
+  .more:not([aria-busy="true"]):hover {
+    background-color: var(--fill);
+  }
+  a.fact:hover {
+    color: var(--ink);
+  }
+}
+
+/* ---- What was just done, with the way to undo it ---- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 50;
+  background: var(--bar);
+  color: var(--on-bar);
+  border-radius: 14px;
+  box-shadow: var(--float);
+  /* What it says begins and ends 18 px from its edges, with a button and without one. */
+  padding: 0 4px 0 18px;
+  min-height: 48px;
+  width: max-content; /* else it is at most half as wide as the window, as it begins in the middle */
+  max-width: min(720px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  animation: rise 0.22s var(--ease);
+}
+/* Its few lines are of one length, in Japanese too (ui/style/base.css): it says one or two sentences. */
+.toast p,
+.toast p:has(> .w:lang(ja)) {
+  padding: 10px 14px 10px 0;
+  text-wrap: balance;
+}
+.toast :is(a, button, .btn):not(.pop *) {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--bar-fill);
+  white-space: nowrap;
+}
+/* A card opens above it, and is as wide. */
+.toast > .menu {
+  position: static;
+}
+.toast .pop {
+  inset: auto 0 calc(100% + 8px);
+  width: auto;
+  padding: 8px;
+  color: var(--ink);
+}
+@keyframes rise {
+  from {
+    transform: translate(-50%, 16px);
+    opacity: 0;
+  }
+}
+@media (max-width: 700px) {
+  .paper {
+    padding: 16px 16px 12px;
+  }
+  .toast {
+    /* Above what stands at the lower edge there: the bar with the ways, or a field. */
+    bottom: calc(71px + env(safe-area-inset-bottom));
+    width: 100%;
+    /* Words that have no room in one line beside their button have all the width, and the button stands under them,
+       at the right. Beside it they were lines of a few words each, cut where there was room and not where they part. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+  }
+  .toast p {
+    flex: 1 1 auto;
+  }
+  .toast > :not(p) {
+    margin-block: 4px;
+  }
+}

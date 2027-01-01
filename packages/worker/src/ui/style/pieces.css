@@ -1,0 +1,328 @@
+/* What is known of an issue or a page (ui/pieces.ts), and is changed where it stands. */
+
+/* ---- Names with their values, and rows under a small heading ---- */
+.props {
+  display: grid;
+  gap: 6px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.props > div {
+  display: grid;
+  grid-template-columns: 7.4em minmax(0, 1fr);
+  gap: 12px;
+}
+.props dt {
+  color: var(--ink-2);
+}
+.props code {
+  overflow-wrap: anywhere;
+}
+.props dd > small {
+  display: block;
+}
+.props a {
+  position: relative;
+}
+.props a::after {
+  content: "";
+  position: absolute;
+  inset: -13px -16px;
+}
+.left .props {
+  padding: 0 12px;
+}
+.part {
+  margin-top: 18px;
+}
+.part h3 {
+  display: flex;
+  gap: 8px;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ---- A value that can be changed: a button that looks like what it says ---- */
+.stands > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin: -7px 0 -7px -8px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.stands > summary > svg:last-child {
+  margin-left: -3px;
+  color: var(--ink-3);
+}
+.stands[open] > summary {
+  background: var(--fill);
+}
+.stands > .pop {
+  left: -12px;
+  right: auto;
+  width: 180px;
+  padding: 4px;
+  color: var(--ink);
+  font-size: var(--t3);
+}
+.stands .row {
+  padding-inline: 8px;
+}
+/* A sheet with little in it is so low that the menu would hang out of the window. */
+@media (max-width: 700px) {
+  .sheet:has(.stands[open]) {
+    min-height: 350px;
+  }
+}
+
+/* …among names with their values */
+.props > div:has(.stands, .btn) {
+  align-items: center;
+  min-height: 36px;
+}
+.props:has(.stands) {
+  gap: 0;
+}
+.props:has(.stands) > div:not(:has(.stands, .btn)) {
+  padding-block: 8px;
+}
+.props .stands > summary {
+  width: fit-content;
+  max-width: calc(100% + 8px);
+  margin-block: 0;
+}
+/* For a finger each is 40 px high: the rows among names, and around a value that stands in a line. */
+@media (pointer: coarse) {
+  .props > div:has(.stands, .btn) {
+    min-height: 40px;
+  }
+  .stands > summary::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
+  .props dd > .btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+.props .stands > summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.props dd > .btn {
+  position: relative;
+  height: 32px;
+  padding: 0 8px;
+  margin: 0 -8px 0 0;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+/* The button takes along what is too long for its line. */
+.props dd:has(> .btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.props dd:has(> .btn) > code {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Labels are ticked, and new ones written. */
+.pop label.row {
+  cursor: pointer;
+}
+.pop label.row > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+.stands > .pop:has([type="checkbox"]) {
+  left: auto;
+  right: -10px;
+  width: 230px;
+}
+.stands > .pop > form:has(> .field) {
+  gap: 0;
+  margin: 0;
+}
+.stands > .pop .field {
+  margin: 8px;
+}
+.stands > .pop .field + .btn {
+  margin: 0 8px 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pop label.row {
+    min-height: 34px;
+    padding-block: 6px;
+  }
+}
+
+/* ---- Lines of what can be done, of which some open under themselves (opens in ui/pieces.ts) ---- */
+.lines {
+  margin: 0 -12px;
+}
+.lines .row {
+  align-items: center;
+  text-align: start;
+}
+.lines .row .ic {
+  margin: 0;
+  color: var(--ink-2);
+}
+.opens > summary > svg {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--ink-3);
+}
+/* The name of a line stays whole, and what it says now is what gets shorter. */
+.opens > summary .t {
+  flex: 1 0 auto;
+}
+.opens > summary .m {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.opens[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.opens > .in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 4px 12px 20px 40px;
+  line-height: 1.6;
+}
+.opens > .in > form,
+.opens .fold > form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.opens > .in > .part {
+  margin-top: 4px;
+}
+.opens .hint {
+  margin: 0;
+}
+/* An address is copied whole, however much of it is seen. */
+.opens .copy > code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opens .field,
+.opens .select {
+  width: 100%;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* What one of them asks first opens under them all, as there is little room at its sides. */
+.opens .buttons {
+  position: relative;
+}
+.opens .buttons > .menu {
+  position: static;
+}
+.opens .buttons > .menu > .pop {
+  left: 0;
+  right: auto;
+}
+/* A button without a ground has its words where the text begins. */
+.opens .buttons:has(> .menu:first-child) {
+  margin: -8px 0 0 -12px;
+}
+.opens .buttons > .menu:first-child > .pop {
+  left: 12px;
+}
+/* On or off */
+.switch {
+  flex-shrink: 0;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--line-2);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+[aria-checked="true"] > .switch {
+  background: var(--ink);
+}
+[aria-checked="true"] > .switch::after {
+  left: 19px;
+}
+
+/* ---- What became of a text, line by line (changes.ts) ---- */
+.diff {
+  margin: 14px 0 18px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff :is(p, del, ins) {
+  display: block;
+  position: relative;
+  min-height: 1.7em;
+  padding: 0 10px 0 26px;
+  text-decoration: none;
+}
+.diff > :is(del, ins)::before {
+  position: absolute;
+  left: 8px;
+}
+.diff > del {
+  color: var(--ink-2);
+  background: var(--fill);
+}
+.diff > del::before {
+  content: "−";
+}
+.diff > ins {
+  background: color-mix(in oklab, var(--p) 16%, transparent);
+}
+.diff > ins::before {
+  content: "+";
+}
+/* In a line that is mostly the same: what is not. */
+.diff b {
+  font-weight: inherit;
+  border-radius: 3px;
+}
+.diff > del > b {
+  color: var(--ink);
+  background: var(--fill-2);
+}
+.diff > ins > b {
+  background: color-mix(in oklab, var(--p) 30%, transparent);
+}
+.diff > .fold > summary {
+  padding-left: 26px;
+}

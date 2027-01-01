@@ -1,0 +1,6 @@
+{
+  // What runs in the browser (*.browser.ts). It knows the DOM and nothing of Cloudflare.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"], "types": [] },
+  "include": ["**/*.browser.ts", "script.d.ts"]
+}

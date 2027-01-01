@@ -3,8 +3,6 @@ dist/
 .wrangler/
 .dev.vars
 wrangler.local.toml
-coverage/
 test-results/
-playwright-report/
 packages/cli/skills/
 packages/cli/LICENSE

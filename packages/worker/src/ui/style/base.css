@@ -1,0 +1,199 @@
+/* Where every screen of ours begins. */
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: what is hidden stays so, whatever else the element is */
+  display: none !important;
+}
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--t3) / 1.5 var(--font);
+  line-break: strict;
+  text-autospace: no-autospace;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+blockquote {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2,
+h3,
+h4,
+b {
+  font-weight: 600;
+}
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+h1,
+h2 {
+  font-feature-settings: "palt";
+}
+p,
+small,
+.t {
+  text-wrap: pretty;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+summary {
+  text-align: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+button,
+summary,
+a {
+  touch-action: manipulation;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+small {
+  font-size: inherit;
+  font-weight: 400;
+}
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+pre {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  line-height: 1.6;
+  overflow-x: auto;
+}
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  scroll-margin: 6px;
+}
+
+/* Japanese lines break between phrases: by themselves where the browser can, else at the <wbr> of our script. */
+.w {
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+/* To balance the lines the browser tries smaller widths, in which phrases have no room, and then breaks them. */
+:has(> .w:lang(ja)) {
+  text-wrap: pretty;
+}
+.w:has(> wbr) {
+  word-break: keep-all;
+}
+.soft {
+  color: var(--ink-2);
+  font-size: var(--t2);
+}
+/* For screen readers only */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* What comes in its place comes at once, as a rule. This is for whoever waits for it. */
+.late {
+  animation: late 0.2s 1s backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore-start lint/complexity/noImportantStyles: no part of a page moves for whoever asked for that */
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: until here */
+  }
+}
+
+/* Panes that glide to their new size while a screen is turned (frame/glide.browser.ts) */
+.glide .left {
+  view-transition-name: left;
+}
+.glide .centre {
+  view-transition-name: centre;
+}
+.glide :is(.right, .panel) {
+  view-transition-name: right;
+}
+.glide .foot {
+  view-transition-name: foot;
+}
+.glide .mode {
+  view-transition-name: mode;
+}
+::view-transition-group(*) {
+  animation-duration: 0.28s;
+  animation-timing-function: var(--ease);
+}

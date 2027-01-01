@@ -1,0 +1,1087 @@
+/*
+ * The floor: the rail of projects, and beside it a header, up to three panes and a footer. Each pane scrolls by itself.
+ *
+ *   from 1000 px   the panes stand side by side; a folded one leaves its room to the centre, and moves nothing down
+ *   to 999 px      one pane beside the centre at a time, the left one once it is asked for, until it is sent away
+ *   to 700 px      the centre alone, a bar at the lower edge for the rail, and all else as sheets from below
+ */
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  /* The camera of a phone on its side */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.rail,
+.dock,
+.head,
+.foot,
+.mode {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* A part of the screen has the focus only so that the keys scroll it: it is nothing to press. */
+:is([tabindex="-1"], .sheet):focus {
+  outline: none;
+}
+
+/* ---- The rail ---- */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  min-height: 0;
+}
+.rail a {
+  position: relative;
+  width: 74px;
+  padding: 8px 0 5px;
+  border-radius: 14px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: var(--t1);
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.rail a:active {
+  background: var(--fill-2);
+}
+.rail a[aria-current="page"] {
+  background: var(--here);
+  box-shadow: var(--edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+.rail .label {
+  padding-bottom: 2px; /* for the tail of a g, which would be cut off */
+  max-width: 70px;
+  text-align: center;
+  text-wrap: wrap; /* WebKit makes three "pretty" lines of two. */
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rail .count {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 8px);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rail .idea {
+  position: absolute;
+  top: 38px;
+  left: calc(50% + 11px);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rail a[aria-current="page"] :is(.count, .idea) {
+  box-shadow: 0 0 0 2px var(--here);
+}
+.rail hr {
+  width: 30px;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  margin: 6px 0 0;
+  flex-shrink: 0;
+}
+.rail .all {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0 16px;
+  scroll-padding: 8px 0 16px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(transparent, #000 8px calc(100% - 16px), transparent);
+}
+
+/* ---- The panes ---- */
+.proj {
+  --l: 0px;
+  --r: 0px;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 10px 10px 0;
+  display: grid;
+  grid-template:
+    "head head head" 56px
+    "left centre right" minmax(0, 1fr)
+    "foot foot foot" auto
+    "mode mode mode" auto / var(--l) minmax(0, 1fr) var(--r);
+}
+.pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.left {
+  --here-edge: var(--edge);
+  grid-area: left;
+  padding: 13px 12px 20px;
+  gap: 24px;
+  scrollbar-width: none;
+}
+:is(.left, .right) {
+  container-type: inline-size;
+}
+.centre {
+  container: sheet / inline-size;
+  grid-area: centre;
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow: var(--edge);
+  padding: 22px 24px 44px;
+  gap: 34px;
+}
+/* Beside a pane. Without one the text begins under that of the header. */
+.listed > .centre {
+  align-items: center;
+}
+@media (min-width: 1000px) {
+  .has-left:not(.folded-left) > .centre {
+    align-items: center;
+  }
+}
+.centre > * {
+  width: 100%;
+  max-width: 1060px;
+  flex-shrink: 0;
+}
+.centre > .chips {
+  width: calc(100% + 48px);
+  max-width: 1108px;
+}
+.right {
+  grid-area: right;
+  margin: -1px 0 -1px 10px;
+  gap: 10px;
+  border-radius: 14px;
+  scrollbar-width: none;
+  padding: 1px;
+}
+.below {
+  display: none;
+}
+a.grab,
+.shade {
+  display: none;
+}
+.panel {
+  grid-area: right;
+}
+
+/* ---- Header and footer ---- */
+.head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-left: 24px;
+}
+.head .line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 26px;
+}
+.head h1 {
+  font-size: var(--t4);
+  line-height: 28px;
+  white-space: nowrap;
+}
+.head h1 small {
+  line-height: 1;
+  font-size: var(--t3);
+  color: var(--ink-2);
+  margin-left: 8px;
+}
+.head .name {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.head .name::after {
+  content: "";
+  position: absolute;
+  inset: -9px -6px; /* 40 px for a finger, with the line of the name */
+}
+.head .name > .tile,
+.head .name > svg {
+  display: none;
+}
+/* The way from the project to what stands in the centre. The names above it give way before its own does. */
+.head .line:has(.trail) {
+  gap: 8px;
+}
+.trail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.trail > :is(a, h1) {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trail > a {
+  flex-shrink: 4;
+  /* A finger finds the shortest name as well (課題), and the signs on both sides stand equally far from each. */
+  min-width: calc(2em + 14px);
+  padding: 9px 7px;
+  margin: -9px -7px;
+}
+.trail > h1 {
+  font-size: var(--t3);
+  color: var(--ink);
+}
+.trail > svg {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+.facts {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 26px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: -12px 0 -12px -10px;
+  padding: 12px 10px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.facts > *,
+.foot > * {
+  position: relative;
+  flex-shrink: 0;
+}
+.facts .seg {
+  margin-block: -9px;
+}
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.acts:empty {
+  display: none;
+}
+/* What a tool has around it for a finger ends in the middle of the gap: no tool takes the edge of the next one. */
+.acts .tool::after {
+  inset-inline: -1px;
+}
+.foot {
+  grid-area: foot;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 42px;
+  margin: 4px 0 -6px;
+  padding: 0 14px 0 24px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* ---- The places inside: rows at the top of the left pane. While that pane is not up they are a line: in the header from
+   1000 px, where there is room beside the name, and under it in a narrower window. So a pane that comes or goes moves
+   nothing up or down. ---- */
+.places {
+  display: grid;
+  flex-shrink: 0;
+}
+.places .ic {
+  color: var(--ink-2);
+}
+.places .row[aria-current] .ic {
+  color: var(--ink);
+}
+.left .rows {
+  margin: 0;
+}
+/* What is picked or open, by its ground and by its letters. */
+.left .row[aria-current] {
+  background: var(--picked);
+  font-weight: 600;
+}
+/* The place where one is; without places, the page that is shown. */
+.left .row[aria-current="page"],
+.left:not(:has(.places)) :is(.is-list, .branch) .row[aria-current] {
+  background: var(--here);
+  box-shadow: var(--here-edge);
+  font-weight: 600;
+}
+.left .row[aria-current] :is(.m, small, .quote) {
+  font-weight: 400;
+}
+/* One reads down these rows with the pointer on one and another one open: it does not look like that one. */
+@media (hover: hover) {
+  .left :is(.row, .more):not([aria-current], [aria-busy="true"]):hover {
+    background-color: var(--pointed);
+  }
+}
+.left .more {
+  margin: 0;
+}
+.left .empty {
+  padding-inline: 12px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Room for the edge of the place where one is, which what scrolls would cut off. */
+  margin: -4px -2px;
+  padding: 4px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.head .line:has(.trail) > .tabs {
+  margin-left: 10px;
+}
+.tab {
+  position: relative;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  line-height: 36px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tab::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.tab .m {
+  font-size: var(--t2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+:is(.tab, .places) .count {
+  align-self: center;
+}
+.tab[aria-current] {
+  background: var(--here);
+  box-shadow: var(--edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tab[aria-current] .m {
+  color: var(--ink-2);
+}
+.tab:active {
+  background: var(--fill-2);
+}
+
+/* These stand at the edge of something that scrolls, which would cut off a ring around them. */
+:is(.facts, .tabs) a:focus-visible,
+.grab:focus-visible {
+  outline-offset: -4px;
+}
+
+/* ---- The bar that says that a screen is not shown as it is: a proposal, or how it was ---- */
+.mode {
+  grid-area: mode;
+  justify-self: center;
+  width: 100%;
+  max-width: 1110px;
+  min-height: 64px;
+  margin-top: 10px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 16px;
+  background: var(--bar);
+  color: var(--on-bar);
+  --fill: var(--bar-fill);
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+}
+.mode p {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.mode p small {
+  display: block;
+  font-size: var(--t2);
+  color: var(--on-bar-2);
+}
+.mode .c {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mode .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: var(--bar-fill);
+  margin-right: 4px;
+}
+.mode .seg > * {
+  color: var(--on-bar-2);
+  min-height: 36px;
+  line-height: 36px;
+  min-width: 62px;
+  padding-inline: 12px;
+}
+.mode .seg > :is([aria-current="true"], [aria-pressed="true"]),
+.mode .btn.go {
+  background: #ffffff;
+  color: #1c1b18;
+}
+.mode .btn {
+  background: var(--bar-fill);
+  box-shadow: none;
+}
+.mode .btn.flat {
+  background: none;
+  color: var(--on-bar-2);
+}
+.mode .tool {
+  color: var(--on-bar);
+}
+.mode :focus-visible {
+  outline-color: var(--on-bar);
+}
+
+.dock {
+  display: none;
+}
+
+/* ---- What was pressed is on its way. At the thing itself that shows at once: it stays as it looks under the press, a
+   veil over whatever ground it has, until its screen is there (frame/taken.browser.ts). ---- */
+.app :is(a, summary, button)[aria-busy="true"] {
+  background-image: linear-gradient(var(--fill-2), var(--fill-2));
+}
+:is(.rail, .dock) a[aria-busy="true"],
+:is(.tab, .chip)[aria-busy="true"],
+.seg > [aria-busy="true"] {
+  color: var(--ink);
+}
+.app .seg > [aria-busy="true"] {
+  background-image: linear-gradient(var(--sunk), var(--sunk));
+}
+/* The ring that cuts a number out of the floor has the veil too. */
+.rail a[aria-busy="true"] :is(.count, .idea) {
+  box-shadow:
+    0 0 0 2px var(--fill-2),
+    0 0 0 2px var(--ground);
+}
+.app .mode :is(a, button)[aria-busy="true"] {
+  background-image: linear-gradient(var(--bar-fill), var(--bar-fill));
+  color: var(--on-bar);
+}
+/* And at the upper edge, as soon as it takes longer than a moment. */
+.turning::before {
+  content: "";
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  border-top: 2px solid var(--ink);
+  transform-origin: left;
+  animation: on-its-way 10s cubic-bezier(0, 0.7, 0.3, 1) 0.15s both;
+}
+@keyframes on-its-way {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
+}
+form[aria-busy="true"] {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.15s;
+}
+
+/* ---- From 1000 px ---- */
+@media (min-width: 1000px) {
+  .mode {
+    width: calc(100% - 12px);
+    margin-left: 12px;
+  }
+  .has-left:not(.folded-left) {
+    --l: 240px;
+  }
+  .has-right:not(.folded-right) {
+    --r: 314px;
+  }
+  .has-panel {
+    --r: 370px;
+  }
+  .folded-left > .left,
+  .folded-right > .right,
+  .has-panel > .right,
+  .proj:not(.has-left) > .left,
+  .has-left:not(.folded-left) .tabs {
+    display: none;
+  }
+  /* In the pane they stay at its top, and a long list goes by under them: the ways out of a page far down are there.
+     What comes into sight by itself, or with the keys, comes to rest below them. */
+  .left > .places {
+    position: sticky;
+    z-index: 1;
+    /* From the edge of the pane: what sticks keeps the distance of the pane's padding otherwise, and rows would show there. */
+    top: -13px;
+    margin-top: -13px;
+    padding-top: 13px;
+    background: var(--ground);
+  }
+  /* What has gone under them fades out there. At the top of the list nothing has, and the first row is whole. */
+  .left.went-under > .places::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 8px;
+    background: linear-gradient(var(--ground), transparent);
+    pointer-events: none;
+  }
+  .left:has(> .places) {
+    scroll-padding-top: calc(13px + 2 * 44px + 8px);
+  }
+  .left:has(> .places > :nth-child(3)) {
+    scroll-padding-top: calc(13px + 3 * 44px + 8px);
+  }
+  .left:has(> .places > :nth-child(4)) {
+    scroll-padding-top: calc(13px + 4 * 44px + 8px);
+  }
+  /* The way goes on from the place that is marked in the line, and does not name it again. */
+  .proj:is(:not(.has-left), .folded-left)
+    .tabs:has([aria-current])
+    + .trail
+    > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
+  }
+}
+/* Without room for both, a panel takes that of the left pane, which gets it back when it is asked for (frame.browser.ts).
+   What fills the centre needs more than a list does: a page has the room for a paper beside it (papers/desk.browser.ts). */
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .proj.has-panel {
+    --l: 0px;
+  }
+  .proj.has-panel > .left {
+    display: none;
+  }
+  .proj.has-panel .tabs {
+    display: flex;
+  }
+  .proj.has-panel .tabs:has([aria-current]) + .trail > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .proj.has-panel:has(> .filled) {
+    --l: 0px;
+  }
+  .proj.has-panel:has(> .filled) > .left {
+    display: none;
+  }
+  /* The places went with the pane, and there was no way to another place of the project: they are a line, as above. */
+  .proj.has-panel:has(> .filled) .tabs {
+    display: flex;
+  }
+  .proj.has-panel:has(> .filled) .tabs:has([aria-current]) + .trail > :is(a:first-of-type, a:first-of-type + svg) {
+    display: none;
+  }
+}
+
+/* ---- To 999 px ---- */
+@media (max-width: 999px) {
+  .below {
+    display: grid;
+    gap: 34px;
+  }
+  .acts [data-pane="right"] {
+    display: none;
+  }
+}
+/* What is said only while there is one column */
+@media (min-width: 1000px) {
+  :is(.mode, .region) .narrow {
+    display: none;
+  }
+}
+@media (min-width: 701px) and (max-width: 999px) {
+  .proj:where(:not(.stays-left)) > .left:not(:target, .open),
+  .right:not(.chosen),
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))) > .right,
+  .has-panel > :is(.left, .right),
+  .left > .places {
+    display: none;
+  }
+  /* The header has no room for them here: they are a line under it, which stays when the left pane comes. */
+  .proj:has(.tabs) {
+    grid-template-rows: 102px minmax(0, 1fr) auto auto;
+  }
+  .proj:has(.tabs) > .head {
+    height: 56px;
+  }
+  .tabs {
+    position: absolute;
+    inset: 56px 10px auto 0;
+    margin: 0;
+    padding: 1px 1px 9px 12px;
+  }
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))) {
+    --l: 240px;
+  }
+  /* The server says of the left pane what holds in a wide window (aria-expanded), until the script of the screen says
+     what is (frame/sheets.browser.ts). Here its button goes by what shows the pane, from the first moment. */
+  .proj .acts .tool[data-pane="left"] {
+    color: var(--ink-3);
+  }
+  .proj:is(.stays-left, :has(> .left:is(:target, .open))):not(.has-panel) .acts .tool[data-pane="left"] {
+    color: var(--ink);
+  }
+  .proj:has(> .chosen):not(.stays-left, :has(> .left:is(:target, .open))) {
+    --r: 314px;
+  }
+  .proj.has-panel {
+    --l: 0px;
+    --r: 370px;
+  }
+}
+
+/* ---- To 700 px ---- */
+@media (max-width: 700px) {
+  .app {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .tabs {
+    display: none;
+  }
+  .dock {
+    display: flex;
+    container: dock / inline-size;
+    background: var(--ground);
+    border-top: 1px solid var(--line);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+  }
+  .dock a {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 50px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    border-radius: 10px;
+    font-size: var(--t1);
+    line-height: 1.2;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  /* Where the names have no room, the signs have it: in half of a phone, which is one at twice the size, and for
+     whoever reads with larger letters. A name is five letters and a half wide at most, and the bar is measured in
+     letters, so it is one rule for both. A name that is put away is no wider than its place: the last one would make
+     the screen wider than the window. */
+  @container dock (max-width: 18.75rem) {
+    .dock:has(> :nth-child(5)) a > span:not([class]) {
+      position: absolute;
+      max-width: 100%;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container dock (max-width: 15.25rem) {
+    .dock:has(> :nth-child(4)) a > span:not([class]) {
+      position: absolute;
+      max-width: 100%;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container dock (max-width: 11.5rem) {
+    .dock a > span:not([class]) {
+      position: absolute;
+      max-width: 100%;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  .dock a:active {
+    background: var(--fill-2);
+  }
+  .dock a[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .dock a[aria-disabled] {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .dock :is(.count, .idea) {
+    position: absolute;
+    top: 1px;
+    left: calc(50% + 5px);
+    box-shadow: 0 0 0 2px var(--ground);
+  }
+  .dock .idea {
+    top: 5px;
+    left: calc(50% + 7px);
+  }
+
+  .proj {
+    padding: 0;
+    grid-template: "head" auto "centre" minmax(0, 1fr) "foot" auto "mode" auto / minmax(0, 1fr);
+  }
+  .head {
+    padding: 6px 8px 10px 16px;
+    align-items: flex-start;
+  }
+  .head .line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .head .name {
+    align-items: center;
+    min-height: 44px;
+    width: 100%;
+  }
+  .head .name > .tile {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: var(--t2);
+  }
+  .head .name > svg {
+    display: block;
+    color: var(--ink-3);
+    margin-left: -4px;
+  }
+  .head .acts:not(.kept) {
+    display: none;
+  }
+  .head:has(> .kept) {
+    align-items: center;
+  }
+  .head > .kept {
+    margin-block: -8px;
+  }
+  /* The tile leads to the project, and the name of what is open has the rest of the line. */
+  .head .line:has(.trail) {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .head .name:has(~ .trail) {
+    width: auto;
+  }
+  /* For a finger, the tile and the step beside it share the gap between them, five px each. */
+  .head .name:has(~ .trail)::after {
+    inset-inline: -5px;
+  }
+  .trail > a {
+    padding-inline: 5px 9px;
+    margin-inline: -5px -9px;
+  }
+  /* Of what stands above it there is room for one step, and none for the list, to which the bar leads. */
+  .head .name:has(~ .trail) > svg,
+  .trail > :is(a:first-of-type, a:not(:last-of-type), svg:not(:last-of-type)),
+  .trail:not(:has(a ~ a)) > svg {
+    display: none;
+  }
+  .head .name:has(~ .trail) > :not(.tile) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  /* The first line is as high everywhere, with a tile and without one: no title jumps from screen to screen. */
+  .head h1 {
+    line-height: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* What is pressed in it reaches up to the name, which has 40 px above that for a finger, as each of these has. */
+  .facts {
+    flex: none;
+    margin: -2px -8px -8px -16px;
+    padding: 10px 16px 12px;
+    gap: 20px;
+  }
+  .facts .seg {
+    margin-block: -4px 0;
+  }
+  .centre {
+    border-radius: 16px 16px 0 0;
+    padding: 20px 16px 32px;
+    gap: 30px;
+  }
+  .centre > .chips {
+    margin: 0 -16px -10px;
+    width: calc(100% + 32px);
+  }
+  .below {
+    gap: 30px;
+  }
+  .foot {
+    margin: 0;
+    padding: 0 16px;
+    min-height: 46px;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    gap: 22px;
+  }
+
+  /* Sheets from below: the left pane and the projects while they are asked for, and what was chosen */
+  .sheet {
+    position: fixed;
+    z-index: 21;
+    inset: auto env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    width: auto;
+    max-height: 88%;
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+    padding: 26px 16px calc(24px + env(safe-area-inset-bottom));
+    overflow: auto;
+    background: var(--paper);
+    box-shadow: var(--float);
+    animation: from-below 0.28s var(--ease);
+    transition: translate 0.2s var(--ease);
+  }
+  .sheet.pulled {
+    transition: none;
+  }
+  .sheet.left {
+    --here: var(--fill-2);
+    --here-edge: none;
+    --picked: var(--fill);
+    --pointed: color-mix(in srgb, var(--fill) 55%, transparent);
+    padding-inline: 4px;
+  }
+  .sheet:is(.left, .rail):not(:target, .open),
+  .right:not(.chosen) {
+    display: none;
+  }
+  .shade {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    background: rgb(20 19 16 / 0.36);
+    animation: dim 0.2s;
+    touch-action: pinch-zoom; /* a finger just above a sheet pulls it (frame/sheets.browser.ts) */
+  }
+  .app:has(.sheet:is(:target, .open, .chosen, .panel)) .shade {
+    display: block;
+  }
+  .sheet > .grab {
+    display: block;
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 50%;
+    width: 140px;
+    height: 32px;
+    margin-left: -70px;
+    touch-action: none;
+  }
+  /* These two come up with what is marked in sight. So their upper edge stays, whatever goes on below it. */
+  .sheet:is(.left, .rail) {
+    scroll-padding-top: 26px;
+  }
+  .sheet:is(.left, .rail) > .grab {
+    position: sticky;
+    top: -26px; /* counted from below the padding */
+    left: auto;
+    flex: none;
+    width: auto;
+    height: 26px; /* no more than the room above the first row, which a finger has as a whole */
+    margin: -26px -4px -24px;
+    background: linear-gradient(var(--paper) 26px, transparent 0);
+  }
+  .grab::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line-2);
+  }
+
+  /* The rail as a sheet: projects as rows, then the other places */
+  .rail.sheet {
+    align-items: stretch;
+    gap: 0;
+    padding-inline: 8px;
+  }
+  .rail.sheet > .grab {
+    margin: -26px -8px 0;
+  }
+  .rail.sheet .all {
+    order: 1;
+    flex: none;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    overflow: visible;
+    mask-image: none;
+  }
+  .rail.sheet hr {
+    order: 2;
+    width: auto;
+    margin: 8px 12px;
+    border-color: var(--line);
+  }
+  .rail.sheet > a:not(.grab) {
+    order: 3;
+  }
+  .rail.sheet a:not(.grab) {
+    width: auto;
+    min-height: 54px;
+    padding: 0 12px;
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    font-size: var(--t3);
+    border-radius: 10px;
+    color: var(--ink);
+  }
+  .rail.sheet > a > svg {
+    justify-self: center;
+    color: var(--ink-2);
+  }
+  .rail.sheet .label {
+    max-width: none;
+    text-align: left;
+    -webkit-line-clamp: 1;
+  }
+  .rail.sheet a[aria-current="page"] {
+    background: var(--fill-2);
+    box-shadow: none;
+  }
+  .rail.sheet .tile {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .rail.sheet a :is(.count, .idea) {
+    position: static;
+    box-shadow: none;
+  }
+  .rail.sheet .idea {
+    margin-inline: 5px; /* as wide as a number */
+  }
+
+  .mode {
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    flex-wrap: wrap;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  /* The cross stands beside the words, so that the buttons under them have the whole width. */
+  .mode p {
+    flex: 1 0 calc(100% - 52px);
+  }
+  .mode > .tool {
+    align-self: flex-start;
+    margin: -8px -8px 0 0;
+  }
+  .mode .c {
+    flex: 1;
+  }
+  .mode > .c {
+    order: 1;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+  .mode .seg {
+    flex: 1;
+    grid-auto-columns: auto;
+    margin: 0;
+  }
+  .mode .seg > * {
+    min-width: auto;
+    min-height: 40px;
+    line-height: 40px;
+  }
+  .mode .btn {
+    height: 44px;
+  }
+  .mode .c > .btn.flat:first-child,
+  .mode .c > form:first-child:has(> .flat) {
+    margin-left: -12px;
+  }
+  .mode .c > :is(.go, :has(> .go)) {
+    margin-left: auto;
+  }
+}
+@keyframes from-below {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Where the system has all colours: no ground and no shadow tells things apart there, so lines do ---- */
+@media (forced-colors: active) {
+  :is(.btn, .write, .find, .pop, .toast, .mode, .sheet, .paper, .centre, .hold, [tabindex="-1"]:focus) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  .app :is([aria-current], [aria-pressed="true"]) {
+    outline: 3px solid;
+    outline-offset: -3px;
+  }
+  .app :is(a, summary, button, tr)[aria-busy="true"] {
+    outline: 3px dashed;
+    outline-offset: -3px;
+  }
+  :is(.write, .find):focus-within,
+  :focus-visible:not([tabindex="-1"], textarea, input) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}

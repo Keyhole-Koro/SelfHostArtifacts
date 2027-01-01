@@ -1,0 +1,99 @@
+/** Pictures in issues and comments: kept among the pages' files (by content), and shown at /issues/files/<sha256>.<kind>. */
+import { MAX_ISSUE_FILE_BYTES } from "@codesk/shared";
+import { projectVisibleTo } from "../access/access.ts";
+import { daysBefore } from "../core/days.ts";
+import { HEAD, kindOf, PICTURE_TYPES } from "../core/pictures.ts";
+import { Refusal } from "../core/refusal.ts";
+import { batchIf, first, type Sql, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { blobKey, blobsKept, keepBytes, stillKept } from "../pages/blobs.ts";
+
+/** The kind of a file that begins like this, if issues take it. */
+function acceptedKind(head: Uint8Array, size: number): string {
+  const kind = kindOf(head);
+  if (!kind)
+    throw new Refusal(
+      400,
+      "bad_picture",
+      "A picture in an issue is a PNG, JPEG, WebP or GIF file. Publish anything else as a page and link it.",
+    );
+  if (size > MAX_ISSUE_FILE_BYTES)
+    throw new Refusal(
+      400,
+      "too_large",
+      `A picture in an issue is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB; this one is ${Math.ceil(size / 1048576)}MB.`,
+    );
+  return kind;
+}
+
+/** Lets the issues of a project show a file that an agent has uploaded, as it does those of a page. Returns its path. */
+export async function addUploaded(
+  work: Work,
+  project: string,
+  { sha256, name }: { sha256: string; name: string },
+): Promise<string> {
+  const size = (await blobsKept(work.db, [sha256])).get(sha256);
+  if (size === undefined) throw new Refusal(400, "missing_blobs", "The picture was not uploaded.");
+  // R2 refuses to read a part of an empty file.
+  const head = size ? await work.blobs.get(blobKey(sha256), { range: { offset: 0, length: HEAD } }) : null;
+  const kind = acceptedKind(new Uint8Array(head ? await head.arrayBuffer() : []), size);
+  return addToProject(work, project, { sha256, name, kind, size });
+}
+
+/** The same for one that somebody puts into a text in their browser. */
+export async function addPicture(
+  work: Work,
+  project: string,
+  name: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const kind = acceptedKind(bytes.subarray(0, HEAD), bytes.length);
+  return addToProject(work, project, { sha256: await keepBytes(work, bytes), name, kind, size: bytes.length });
+}
+
+async function addToProject(
+  { db, actor }: Work,
+  project: string,
+  { sha256, name, kind, size }: { sha256: string; name: string; kind: string; size: number },
+): Promise<string> {
+  const stored = await batchIf(db, stillKept([sha256]), [
+    sql`insert or ignore into issue_files (sha256, project, type, size, name, uploaded_by, created_at)
+      values (${sha256}, ${project}, ${PICTURE_TYPES[kind]!}, ${size}, ${name},
+        ${actor.type === "user" ? actor.id : null}, ${new Date().toISOString()})`,
+  ]);
+  if (!stored) throw new Refusal(409, "overtaken", "The picture has just gone. Upload it again.");
+  return `/issues/files/${sha256}.${kind}`;
+}
+
+/** How many pictures one person may put into issues through the browser in a day. */
+const MAX_PICTURES_A_DAY = 200;
+
+/** Refuses the next picture of somebody who has put in enough for a day. */
+export async function checkDailyPictures(db: D1Database, userId: string): Promise<void> {
+  const since = daysBefore(new Date(), 1);
+  const today = await first<{ n: number }>(
+    db,
+    sql`select count(*) as n from issue_files where uploaded_by = ${userId} and created_at > ${since}`,
+  );
+  if (today!.n >= MAX_PICTURES_A_DAY)
+    throw new Refusal(
+      429,
+      "too_many",
+      `That is ${MAX_PICTURES_A_DAY} pictures in a day. Go on tomorrow, or publish them as a page.`,
+    );
+}
+
+/** The file of a picture, for whoever may see a project whose issues show it. */
+export async function findPicture({ db, blobs, actor }: Work, sha256: string): Promise<R2ObjectBody | null> {
+  const shown = await first(
+    db,
+    sql`select 1 from issue_files f where f.sha256 = ${sha256} and ${projectVisibleTo(actor, sql`f.project`)}`,
+  );
+  return shown ? blobs.get(blobKey(sha256)) : null;
+}
+
+/** Forgets pictures that no issue uses, some time after they came; their files go with the next cleanup of unused ones. */
+export const purgePictures = (cutoff: string): Sql[] => [
+  sql`delete from issue_files where created_at <= ${cutoff}
+    and not exists (select 1 from issue_file_uses u where u.sha256 = issue_files.sha256)`,
+];

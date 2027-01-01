@@ -1,0 +1,283 @@
+/*
+ * The files of a page in HTML, to write in them (pages/screens/edit-code.ts): the code, and beside it the page as it becomes.
+ * The code has its edge near that of the sheet, as it needs the room.
+ */
+.editor:has(> [data-writes="code"]) {
+  --side: 20px;
+}
+.editor:has(> [data-writes="code"]) > textarea {
+  padding-block: 18px 64px;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.written[data-writes="code"]:has(> :not([hidden])) {
+  display: flex;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.written > :is(.source, .sight, .sides) {
+  flex: 1;
+  min-width: 0;
+}
+.source {
+  /* The colours of the words in the code. They are for the eye only: the words say the same. */
+  --names: oklch(0.47 0.13 262);
+  --texts: oklch(0.46 0.1 155);
+  --values: oklch(0.5 0.13 45);
+}
+@media (prefers-color-scheme: dark) {
+  .source {
+    --names: oklch(0.78 0.09 262);
+    --texts: oklch(0.79 0.09 155);
+    --values: oklch(0.8 0.09 60);
+  }
+}
+.source + .sight:not([hidden]) {
+  border-inline-start: 1px solid var(--line);
+}
+.sight > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--paper);
+}
+
+/* ---- The tools ---- */
+/* Where there is no room for all of them, the name of the file gives way. */
+.tools > [data-card="files"] {
+  flex: 0 1 auto;
+  min-width: 72px;
+}
+.tools > [data-card="files"] > summary {
+  max-width: 240px;
+}
+.tools > [data-card="files"] > summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tools > [data-card="files"] > .pop {
+  width: 320px;
+}
+.tools [data-file] > .t {
+  overflow-wrap: anywhere;
+}
+.tools [data-file] small {
+  display: inline;
+  margin-inline-start: 6px;
+  color: var(--ink-2);
+}
+/* What is not saved yet has a dot. */
+.tools [data-changed]::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline: auto 3px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.tools > .seg {
+  flex: none;
+  margin-inline-start: auto;
+}
+.tools > .seg svg {
+  display: none;
+}
+/* Both at once need some room (halves.browser.ts), and so do words beside all other tools. */
+@container sheet (max-width: 699px) {
+  .tools [data-view="both"] {
+    display: none;
+  }
+}
+@container sheet (max-width: 480px) {
+  .tools > .seg > button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+  }
+  .tools > .seg > [data-view="both"] {
+    display: none;
+  }
+  .tools > .seg span {
+    display: none;
+  }
+  .tools > .seg svg {
+    display: block;
+  }
+}
+@container sheet (max-width: 380px) {
+  .tools:has(> .seg) {
+    padding-inline: 10px 8px;
+  }
+  .tools:has(> .seg) > hr {
+    display: none;
+  }
+}
+/* Other files can be opened without a script, too. */
+@media (scripting: none) {
+  .tools:has(> [data-card="files"]) {
+    display: flex;
+  }
+  .tools > :not([data-card="files"]) {
+    display: none;
+  }
+  .editor > .tools > [data-card="files"] {
+    visibility: visible;
+  }
+}
+
+/* ---- The code ---- */
+.editor .source .cm-editor {
+  height: 100%;
+  outline: none;
+}
+.editor .source .cm-scroller {
+  font: 0.8125rem / 1.6 var(--mono);
+  overscroll-behavior: contain;
+}
+.editor .source .cm-content {
+  padding: 18px 0 64px;
+  caret-color: var(--ink);
+}
+.editor .source .cm-line {
+  padding: 0 20px;
+}
+.editor .source .cm-gutters {
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+}
+.editor .source .cm-gutterElement {
+  min-width: 44px;
+  padding: 0 0 0 12px;
+}
+.editor .source .cm-gutters + .cm-content > .cm-line {
+  padding-inline-start: 16px;
+}
+.editor .source .cm-cursor {
+  border-left: 1.5px solid var(--ink);
+}
+.editor .source .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+.editor .source .cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.code-name {
+  color: var(--names);
+}
+.code-text {
+  color: var(--texts);
+}
+.code-value {
+  color: var(--values);
+}
+.code-aside {
+  color: var(--ink-2);
+}
+@container sheet (max-width: 699px) {
+  .editor .source .cm-gutters {
+    display: none;
+  }
+  .editor .source .cm-gutters + .cm-content > .cm-line {
+    padding-inline-start: 20px;
+  }
+}
+@media (pointer: coarse) {
+  .editor .source .cm-scroller,
+  .editor:has(> [data-writes="code"]) > textarea {
+    font-size: 0.875rem;
+  }
+}
+/* Where letters are smaller than this, iPhones come nearer as soon as one writes. */
+@media (pointer: coarse) and (max-width: 700px) {
+  .editor .source .cm-scroller,
+  .editor:has(> [data-writes="code"]) > textarea {
+    font-size: 1rem;
+  }
+}
+
+/* ---- What one looks for, and what comes in its place ---- */
+.editor .source .cm-panels {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 6px 2px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.finding > .sought {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin-inline-end: 6px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.finding > .sought:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.finding input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: 0.8125rem var(--mono);
+}
+.finding input::placeholder {
+  font-family: var(--font);
+}
+.finding output {
+  padding-inline-end: 12px;
+  font-size: var(--t1);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+/* The words of the second line stand under the signs of the first one. */
+.finding > .text {
+  padding-inline: 10px;
+}
+.finding > [data-find="replace"] {
+  grid-column: 2 / span 2;
+}
+.editor .source .cm-searchMatch {
+  background: var(--marker);
+}
+.editor .source .cm-searchMatch-selected {
+  background: var(--marker);
+  outline: 1.5px solid var(--ink);
+}
+@media (pointer: coarse) {
+  .finding > .sought {
+    height: 40px;
+  }
+  .finding input {
+    font-size: 1rem;
+  }
+}
+
+/* ---- Both have changed the same lines ---- */
+.written[data-writes="code"] > .sides {
+  overflow: auto;
+  overscroll-behavior: contain;
+  --side: max(var(--least), calc((100% - var(--width)) / 2 + 24px));
+}
+.sides > h3 {
+  margin-bottom: -12px;
+  font: 600 var(--t3) / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.written[data-writes="code"] :is(.near, .side > span) {
+  font: 0.8125rem / 1.6 var(--mono);
+}

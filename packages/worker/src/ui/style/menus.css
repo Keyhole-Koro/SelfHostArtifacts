@@ -1,0 +1,52 @@
+/* A card that opens under a button, above the screen (details[data-menu]). */
+
+.menu {
+  position: relative;
+}
+.pop {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 270px;
+  scroll-margin: 12px;
+  padding: 14px 18px 8px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.pop > section + section {
+  margin-top: 14px;
+}
+.pop h3 {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.pop > .more {
+  margin-top: 6px;
+}
+
+/* ---- What can be done with a thing: each a form with its button ---- */
+.pop > p {
+  line-height: 1.6;
+}
+.pop > form:has(> .btn) {
+  display: grid;
+  gap: 12px;
+  justify-items: stretch;
+  margin: 12px 0;
+}
+.pop > form:has(> .btn):first-child {
+  margin-top: 4px;
+}
+.pop > form:has(> .btn) + form:has(> .btn) {
+  margin-top: 0;
+}
+.pop > form > small {
+  margin-top: -6px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  text-align: center;
+}

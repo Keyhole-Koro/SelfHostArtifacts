@@ -1,13 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
+import { git } from "./git.ts";
+import { setting } from "./setting.ts";
 
 /**
  * The project a new page goes into: the name of the git repository the agent works in, so pages
- * sort themselves without the agent thinking about it. ARTIFACT_PROJECT overrides it (empty:
+ * sort themselves without the agent thinking about it. CODESK_PROJECT overrides it (empty:
  * none). Outside a git repository there is no project.
  */
 export function detectProject(cwd = process.cwd(), env = process.env): string | undefined {
-  const override = env["ARTIFACT_PROJECT"];
+  const override = setting("PROJECT", env);
   if (override !== undefined) return override.trim() || undefined;
   const fromRemote = repoNameFromRemote(git(cwd, ["remote", "get-url", "origin"]));
   if (fromRemote) return fromRemote;
@@ -23,12 +24,4 @@ export function repoNameFromRemote(url: string | undefined): string | undefined 
   const last = url.trim().replace(/\/+$/, "").split(/[/:]/).pop() ?? "";
   const name = last.replace(/\.git$/, "");
   return name || undefined;
-}
-
-function git(cwd: string, args: string[]): string | undefined {
-  try {
-    return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim() || undefined;
-  } catch {
-    return undefined;
-  }
 }

@@ -1,0 +1,633 @@
+/* A page (pages/screens/page.ts): its own files in a frame that fills the sheet, and a panel beside it. */
+
+/*
+ * ---- One thing fills the sheet from edge to edge, and scrolls by itself ----
+ * The round corners of the sheet are painted over it, and not cut out of it: when something in a page scrolls and has
+ * round corners as well, Chromium on a phone fills with black what is cut off here.
+ */
+.centre.filled {
+  gap: 0;
+  padding: 0;
+}
+.centre.filled > * {
+  max-width: none;
+}
+.centre.filled,
+.shared > main {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: visible;
+}
+.centre.filled::after,
+.shared > main::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  clip-path: inset(0);
+  border-radius: inherit;
+  box-shadow:
+    var(--edge),
+    0 0 0 16px var(--ground);
+  pointer-events: none;
+}
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* What lies on it is cut at its edge, and nothing scrolls it: not the keys in a card that has left it with its passage. */
+.desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+}
+.desk > iframe,
+.stage + noscript > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+}
+/*
+ * What is selected in the page can be commented on: the button stands at the selection, where the page says that this
+ * is, and at the lower edge of the page where it does not. The papers beside it are no part of it (papers/desk.browser.ts).
+ */
+.on-this {
+  position: absolute;
+  z-index: 10000;
+  bottom: calc(var(--under, 0px) + 16px);
+  left: var(--middle, 50%);
+  translate: -50%;
+  box-shadow: var(--float);
+}
+.on-this.placed {
+  bottom: auto;
+  translate: none;
+}
+.narrow > .on-this {
+  z-index: 10;
+}
+
+/*
+ * ---- What is said about a passage, at the passage (script/card.browser.ts) ----
+ * The script takes the card onto the desk and gives it its place: under the passage, or above it. It lies on the page and
+ * under the papers beside that (papers/arrange.ts). Without a script it stands in a corner of the page.
+ */
+.remark {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100% - 24px);
+  max-height: min(480px, 70%);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.centre > .remark {
+  display: none;
+  right: 12px;
+  bottom: 12px;
+}
+@media (scripting: none) {
+  .centre > .remark {
+    display: flex;
+  }
+}
+/* Until the page has said where the passage is, and that it rests there. It can have the focus by then. */
+.desk > .remark:not(.placed) {
+  opacity: 0;
+  pointer-events: none;
+}
+/*
+ * One that was just pressed has its top line, and the height of a short thread before it has the thread: of one comment
+ * with the field under it, or of two.
+ */
+.remark[data-coming] {
+  min-height: 185px;
+}
+.remark[data-coming="more"] {
+  min-height: 253px;
+}
+/* The button that closes it stands above those of the comments under it. */
+.remark > header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  padding: 0 6px 0 16px;
+}
+.remark > header > h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.remark > header .tool.text {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+/* A long thread scrolls between the top line and the field. Where the card has no more room, it gives way first. */
+.remark > .said {
+  flex: 1 1000 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 16px 16px;
+  --shade: rgb(28 27 24 / 0.16);
+}
+.remark > .said:last-child {
+  border-radius: 0 0 14px 14px;
+}
+/* Where more of it is above or below, that edge is shaded: it goes by how far the thread is scrolled, and not by time. */
+@supports (animation-timeline: scroll()) {
+  .remark > .said {
+    animation: more-of-thread linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes more-of-thread {
+  from {
+    box-shadow:
+      inset 0 12px 10px -12px transparent,
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  3%,
+  97% {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  to {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px transparent;
+  }
+}
+/* In the dark no shade shows: that edge has a line. */
+@media (prefers-color-scheme: dark) {
+  @keyframes more-of-thread {
+    from {
+      box-shadow:
+        inset 0 1px transparent,
+        inset 0 -1px var(--line-2);
+    }
+    3%,
+    97% {
+      box-shadow:
+        inset 0 1px var(--line-2),
+        inset 0 -1px var(--line-2);
+    }
+    to {
+      box-shadow:
+        inset 0 1px var(--line-2),
+        inset 0 -1px transparent;
+    }
+  }
+}
+/* Several threads on the same words: a line between them, which is not in the way of what stands at a comment's top. */
+.remark > .said > .comment + .comment {
+  margin-top: 41px;
+}
+.remark > .said > .comment + .comment::before {
+  content: "";
+  position: absolute;
+  inset: -21px 0 auto;
+  border-top: 1px solid var(--line);
+}
+.remark > footer {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 10px 10px;
+}
+.remark > footer > * {
+  flex: none;
+}
+.remark > footer > .soft {
+  padding: 0 6px 6px;
+  font-size: var(--t2);
+}
+.remark > footer > .soft > a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The menu of a comment opens over the card: in the thread it would be cut where that ends. The script places it. */
+.remark > .said .menu > .pop {
+  position: fixed;
+  inset: auto;
+}
+/* In a card the field is as high as one line until somebody writes more. A finger has all of that line. */
+.remark .write.tall textarea {
+  min-height: 40px;
+}
+@media (pointer: coarse) {
+  .remark .write.tall {
+    padding-block: 4px;
+  }
+  .remark .write.tall textarea {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+}
+/*
+ * The names that an "@" offers stand above the field, as a part of the card (script/mentions.browser.ts): the thread
+ * above them gives way, and what is said and the passage stay in sight. Of many, three are in sight at once, or as many
+ * as a low card has room for.
+ */
+.remark > footer > .names {
+  position: static;
+  flex: 0 1 auto;
+  min-height: 56px;
+  max-height: 144px;
+  margin-bottom: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--fill);
+  box-shadow: none;
+}
+.remark > footer > .names [aria-selected="true"] {
+  background: var(--fill-2);
+}
+@media (max-width: 700px) {
+  /* A sheet at the lower edge of the page, above the bar: the page stays in reach above it. */
+  .remark.sheet {
+    position: absolute;
+    z-index: 10;
+    inset: auto 0 0;
+    width: auto;
+    max-width: none;
+    max-height: 60%;
+    padding: 18px 0 0;
+    border-radius: 18px 18px 0 0;
+    overflow: visible;
+  }
+  /* Pulled up at its upper edge or its top line, it shows more of a long thread (ui/frame/pulled.browser.ts). */
+  .remark.sheet.pulled {
+    max-height: clamp(60%, 60% + var(--lift, 0px), 88%);
+  }
+  .remark.sheet.high {
+    max-height: 88%;
+  }
+  .remark.sheet > header {
+    touch-action: none;
+  }
+  /* Nothing is shaded above this sheet: its grip itself reaches a little over the page, 40 px for a finger. */
+  .remark.sheet > .grab::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 0;
+  }
+  .remark[data-coming] {
+    min-height: 199px;
+  }
+  .remark[data-coming="more"] {
+    min-height: 267px;
+  }
+  /* One that takes the place of another stands there at once: only the first comes up from the lower edge. */
+  .desk.swapped > .remark.sheet {
+    animation: none;
+  }
+  .remark > .said:last-child {
+    border-radius: 0;
+  }
+  /* While the keyboard is up, the card has the room of the bar and of the line under the page as well. */
+  .app.typing:has(.desk > .remark) :is(.dock, .foot) {
+    display: none;
+  }
+  /* And more of what the keys leave, so that the names for an "@" stand above the field, and that above the keys. */
+  .app.typing .remark.sheet {
+    max-height: 70%;
+  }
+  .remark > .said {
+    padding-bottom: 12px;
+  }
+  .remark > footer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}
+
+/* In the place of a page that is not there yet, as soon as that takes longer than a moment (script/stage.browser.ts) */
+.desk > .waits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--ink-2);
+  pointer-events: none;
+  animation: late 0.2s 0.3s backwards;
+}
+
+/* A page that kept the screen busy the last time is not run: its place says so (script/busy.browser.ts). */
+.stage > .unrun {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  color: var(--ink-2);
+  text-align: center;
+}
+.unrun > p {
+  max-width: 32em;
+  text-wrap: balance;
+}
+
+/* ---- What there is to say of it, below it ---- */
+.strip:empty {
+  display: none;
+}
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 8px 6px 20px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.strip .btn {
+  flex: none;
+  min-height: 32px;
+  margin-inline-start: auto;
+}
+/* A question has two answers, side by side. Where the words would get narrow beside them, they stand under the words. */
+.strip .btn + .btn {
+  margin-inline-start: 0;
+}
+.strip:has(.btn + .btn) {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.strip:has(.btn + .btn) p {
+  flex: 1 1 20em;
+}
+/* On a phone there is never room for both beside the words: one alone would stay there, and the other one go below. A
+   single long one goes below as well. */
+@media (max-width: 700px) {
+  .strip {
+    flex-wrap: wrap;
+  }
+  .strip p {
+    flex: 1 1 14em;
+  }
+  .strip:has(.btn + .btn) p {
+    flex-basis: 100%;
+  }
+}
+
+/* ---- Around it ---- */
+.branch .ic {
+  margin-left: calc(var(--d, 0) * 14px);
+}
+/* The pages near it hang under the place with all of them, where the pane has the places (ui/style/frame.css): 2 px
+   under it, as the places of the header are apart, so that the ground of the first one does not run into the place. */
+@media (min-width: 1000px), (max-width: 700px) {
+  .places + .branch {
+    margin-top: -22px;
+  }
+  /* The places stay above what scrolls, and would cover the upper edge of a ring around the first page. */
+  .places + .branch .row:focus-visible {
+    outline-offset: -2px;
+  }
+  .places + .branch .ic {
+    margin-left: calc(26px + var(--d, 0) * 14px);
+  }
+}
+.tool[data-panel] {
+  color: var(--ink);
+}
+.tool[data-panel][aria-expanded="false"] {
+  color: var(--ink-3);
+}
+.head .sign {
+  padding: 0 10px;
+  font-size: var(--t2);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.panel h2 > small {
+  display: none;
+}
+.proj:has(.pp) > .panel h2 > small {
+  display: block;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ---- Two of its versions against each other ---- */
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 20px minmax(0, 260px);
+  gap: 12px 8px;
+  margin-bottom: 20px;
+}
+.compare > svg {
+  margin-top: 12px;
+  color: var(--ink-2);
+}
+
+/* ---- By its public link: a line with its title, and the page ---- */
+.shared {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.shared > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(48px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 6px 0 20px;
+}
+.shared h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t3);
+}
+.shared small {
+  flex: 1;
+  font-size: var(--t2);
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.shared > main {
+  flex: 1;
+  min-height: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--paper);
+  box-shadow: var(--edge);
+}
+@media (max-width: 700px) {
+  .shared > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding-left: 16px;
+  }
+  .shared h1 {
+    align-self: end;
+    line-height: 20px;
+  }
+  .shared small {
+    grid-row: 2;
+    align-self: start;
+    font-size: var(--t1);
+    line-height: 16px;
+  }
+  .shared .tool {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    padding: 0;
+  }
+  .shared .tool > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ---- What is known of it, in groups ---- */
+.group + .group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.group > .part:first-child {
+  margin-top: 0;
+}
+
+/* ---- What is said about it ---- */
+/* The names that an "@" offers, under the field. */
+.write:has(> .names) {
+  position: relative;
+}
+.names {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.names li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.names [aria-selected="true"] {
+  background: var(--fill);
+}
+/* The words in the page that a comment is about look as they are marked there. */
+.passage,
+.quoting {
+  font-size: var(--t2);
+  line-height: 22px;
+}
+.passage q,
+.quoting q {
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--marker);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  quotes: none;
+}
+.passage {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 11px -3px 6px;
+  text-align: start;
+}
+/* Beside the page it is three lines at most, and shows where it goes on: all of it is marked in the page. A button
+   itself is no such box in Safari. */
+.passage > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.passage::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0 -6px;
+}
+/* A finger has 40 px of it, also where it is one short word. It stands a little lower for that: what the line above it
+   has around its time ends where this begins. */
+@media (pointer: coarse) {
+  .passage {
+    margin-top: 17px;
+  }
+  .passage::after {
+    inset: -9px 0;
+    min-width: 40px;
+  }
+}
+.quoting:not(:empty) {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.quoting q {
+  max-height: 88px;
+  overflow: hidden;
+}
+.quoting .tool {
+  margin: -9px -10px -9px auto;
+}
+/* A thread that was settled while it was read stands where it stood (script/settled.browser.ts), under a line that says
+   so. When all that are settled stand so, nothing is folded away. */
+.talk > .settled-line + .comment {
+  margin-top: 2px;
+}
+.talk > .fold:not(:has(> .comment)) {
+  display: none;
+}
+/* Those that are settled are as far from each other as the open ones (issues/issue.css), which that rule does not
+   reach: they are in the fold. The first one stands a little under the line that unfolds them. */
+.talk > .fold > .comment + .comment {
+  margin-top: 24px;
+}
+.talk > .fold > summary + .comment {
+  margin-top: 8px;
+}
+.thread-end {
+  margin: 8px 0 -8px -10px;
+}
+.thread-end .tool {
+  font-weight: 400;
+  color: var(--ink-2);
+}
