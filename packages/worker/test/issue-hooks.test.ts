@@ -536,14 +536,14 @@ describe("a push to the default branch", () => {
     expect(await state(d)).toBe("todo");
   });
 
-  it("ends one of which something was not right: that is mended, and to be tried anew", async () => {
+  it("ends none of which something is not right: a merge brings along commits from before they said so", async () => {
     const key = await make();
     await patch(key, { report: "It is done.", tries: [{ title: "Turn it", expect: "It turns" }] });
     await env.DB.prepare("update issue_tries set result = 'bad', tried_at = ? where title = 'Turn it'")
       .bind(new Date().toISOString())
       .run();
     await push([{ message: `Fixes ${key}` }]);
-    expect(await read(key)).toMatchObject({ state: "done", try_list: [{ result: null }] });
+    expect(await read(key)).toMatchObject({ state: "in_review", try_list: [{ result: "bad" }] });
   });
 
   it("does not list a squashed pull request twice", async () => {

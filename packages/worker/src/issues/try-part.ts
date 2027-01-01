@@ -63,7 +63,7 @@ export const afterTry = (screen: Screen, is: Tried, key: string, id: string, cha
 /** The line that says so, and can take it back: what it was about may not be on the screen any more. */
 export function saysTried(screen: Screen): Piece {
   const { what, about = "" } = justDone(screen) ?? {};
-  const [key = "", id = ""] = about.split(".");
+  const [key = "", id = "", comment] = about.split(".");
   if (!issueRef(key) || !/^\w+$/.test(id)) return undefined;
   const t = TRY_WORDS[screen.lang];
   const says = what === "right" ? t.right : (what === "wrong" || what === "returned") && t[what](key);
@@ -71,7 +71,7 @@ export function saysTried(screen: Screen): Piece {
   const undo = form(
     screen,
     `/issues/${key}/tries/${id}`,
-    { take_back: 1, back: addressAfter(screen, "undone") },
+    { take_back: 1, comment, back: addressAfter(screen, "undone") },
     html`<button>${FRAME_WORDS[screen.lang].undo}</button>`,
   );
   return toast(says, undo);

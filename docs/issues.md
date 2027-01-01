@@ -161,9 +161,9 @@ there is something. It holds nothing up: you can receive an issue without having
 does not count it. "Undo" and "Take back" make it open again, with what you had written in its field, and the issue is as it
 was before.
 
-What was not right is to be tried anew once it was made again: when the agent hands it over, or when something is pushed for
-it after you have tried it. Merging what you have tried does not end the issue. Only when you receive it as it is, with
-something that is not right, it is done with its merge, and what you wrote stays as a comment.
+What was not right is to be tried anew once the agent hands it over again. A merge does not end the issue by then, as nobody
+but you can tell whether that is mended: it stays in review, or comes back there, until you receive it. When you receive it
+as it is, with something that is not right, it is done with its merge, and what you wrote stays as a comment.
 
 Only whoever receives the issue can say how it was. No agent can.
 

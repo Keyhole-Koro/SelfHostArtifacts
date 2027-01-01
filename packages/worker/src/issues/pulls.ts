@@ -75,8 +75,8 @@ interface Case extends Omit<Change, "by"> {
   setAt: string | undefined;
   /** It is an alarm that only the check closes that has found it (alarms/alarms.ts): a merge mends nothing yet. */
   watched: boolean;
-  /** When whoever receives it has last said that something is not right, if nothing was made since (tries.ts). */
-  wrongSince: string | undefined;
+  /** Whoever receives it has said what is not right of it, and it was not handed over again since (tries.ts). */
+  wrong: boolean;
   /** The newest of the news that say something new. */
   news?: News;
   /** Of the news: the branch of a pull request that is open, and those of the ones that were merged. */
@@ -110,8 +110,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
         or (kind = 'state' and json_extract(detail, '$.by') is null))
       group by issue_id`,
     sql<{ issue_id: string }>`select issue_id from alarms where watched = 1 and issue_id in ${about}`,
-    sql<{ issue_id: string; at: string }>`select issue_id, max(tried_at) as at from issue_tries
-      where result = 'bad' and issue_id in ${about} group by issue_id`,
+    sql<{ issue_id: string }>`select issue_id from issue_tries where result = 'bad' and issue_id in ${about}`,
   ]);
   const at = new Date().toISOString();
   return issues.map((issue) => {
@@ -126,7 +125,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
       was: standing(own),
       setAt: set.find((one) => one.issue_id === issue.id)?.at,
       watched: watched.some((one) => one.issue_id === issue.id),
-      wrongSince: wrong.find((one) => one.issue_id === issue.id)?.at,
+      wrong: wrong.some((one) => one.issue_id === issue.id),
       landed: [],
     };
   });
@@ -150,8 +149,8 @@ const worked = (db: D1Database, about: About, take: (c: Case) => void): Promise<
 
 const older = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && Date.parse(a) < Date.parse(b);
 
-/** Whether news is from before somebody said something here. GitHub tells whole seconds: in the same one, it is not. */
-const isPast = ({ at }: News, saidAt: string | undefined): boolean => older(at, saidAt && `${saidAt.slice(0, 19)}Z`);
+/** Whether news is from before somebody said where the issue stands. GitHub tells whole seconds: in the same one, it is not. */
+const isPast = ({ at }: News, setAt: string | undefined): boolean => older(at, setAt && `${setAt.slice(0, 19)}Z`);
 
 /** Something new was said about an issue. */
 function hear(c: Case, news: News): void {
@@ -168,18 +167,26 @@ function move(c: Case): void {
   // Once somebody has received it, it only waits for all of them to be merged, also where they do not say that they end it.
   const isMerged = moves === "done" || !refs.some(isOnItsWay);
   const next = news && isReceived(c) && is !== "dropped" ? (isMerged ? "done" : undefined) : moves;
-  // What they have found wrong is not mended by merging what they have tried, unless they have received it as it is.
-  const staysOpen = c.watched || (c.wrongSince && !isReceived(c));
-  const to = next && isClosed(next) && staysOpen ? undefined : next;
+  const ends = next !== undefined && isClosed(next);
+  const to = ends && c.watched ? undefined : ends && c.wrong && !isReceived(c) ? afterWrong(issue.state) : next;
   if (news && to) {
     moveTo({ ...c, by: news.by }, to, news.url);
-    if (isClosed(issue.state) && !isClosed(to)) c.statements.push(waitAgain(issue.id));
+    if (isClosed(issue.state) && !isClosed(to)) {
+      c.statements.push(waitAgain(issue.id));
+      if (c.wrong) c.statements.push(tryAnew(issue.id)); // It is being mended after all.
+    }
   }
   // Whoever wants to start the issue is told where the work is. Once a part is merged, its branch is done with it.
   if (!issue.branch && c.running) c.fields.branch = c.running;
   else if (issue.branch && c.landed.includes(issue.branch) && !isClosed(to ?? issue.state))
     c.fields.branch = c.running ?? null;
 }
+
+/**
+ * Where a merge leaves an issue of which something is not right. Whether that is mended by it GitHub cannot tell, so they
+ * look at it again: it is in review. Where nobody has begun to mend it, it still waits for that.
+ */
+const afterWrong = (state: IssueState): IssueState | undefined => (state === "in_progress" ? "in_review" : undefined);
 
 /** Somebody has received it, and still has with this news (receiving.ts). */
 const isReceived = ({ issue, fields }: Case): boolean =>
@@ -191,14 +198,6 @@ function lookAgain(c: Case, news: News): void {
   c.fields.accepted_at = null;
   c.fields.accepted_by = null;
   tell({ ...c, by: news.by }, "unaccepted", { url: news.url });
-  hear(c, news);
-}
-
-/** Something was made since they said what is not right of it: that is to be tried anew, and its merge ends the issue. */
-function madeAgain(c: Case, news: News): void {
-  if (!c.wrongSince || isPast(news, c.wrongSince)) return;
-  c.wrongSince = undefined;
-  c.statements.push(tryAnew(c.issue.id));
   hear(c, news);
 }
 
@@ -297,10 +296,7 @@ function takePull(c: Case, pull: Pull, relation: PullRelation | undefined, by: A
     hear(c, { url, at, by });
   }
   if (ref.relation === "relates") return;
-  const isPushed = before?.head && before.head !== ref.head;
-  if (isPushed) lookAgain(c, { url, at: pull.at, by });
-  const isOpened = !before?.state || (isRunning(ref) && !isRunning(before));
-  if (isPushed || isOpened) madeAgain(c, { url, at: isPushed ? pull.at : (pull.since ?? pull.at), by });
+  if (before?.head && before.head !== ref.head) lookAgain(c, { url, at: pull.at, by });
   if (isRunning(pull)) c.running = pull.branch.slice(0, 250);
   else if (ref.state === "merged" && stateIsNew) c.landed.push(pull.branch);
 }
@@ -364,5 +360,4 @@ function takeCommit(c: Case, { url, title, relations, pull: address }: CommitNew
   save(c, { ...newRef(c, url, "commit"), title, relation });
   tell({ ...c, by }, "commit", { url, title });
   hear(c, { url, by });
-  madeAgain(c, { url, by });
 }

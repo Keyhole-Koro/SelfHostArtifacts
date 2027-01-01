@@ -340,28 +340,27 @@ describe("a merge", () => {
     expect((await read(returned)).tries).toMatchObject({ bad: 0 });
   });
 
-  it("ends it once something was made since, also where the agent reports nothing", async () => {
-    const before = new Date(Date.now() - 60_000).toISOString();
-    const [pushed, opened] = [await handed("Tar the bow"), await handed("Tar the stern")];
-    const [first, second] = [await pull(pushed, { head: "aaaaaaa1" }), await pull(opened)];
-    for (const key of [pushed, opened]) await wrong(key, TURN, "Black.");
-    await send(`/issues/${pushed}/return`, {}, owner, HTML);
-    await change(pushed, { state: "in_progress" });
-    // News from before they tried it is nothing that was made since.
-    await pull(pushed, { head: "aaaaaaa2", at: before }, first);
-    await pull(opened, { state: "merged" }, second);
-    for (const key of [pushed, opened]) expect((await read(key)).tries, key).toMatchObject({ bad: 1 });
+  it("of what is being mended has them look at it again, also where the agent reports nothing", async () => {
+    const key = await handed("Tar the bow");
+    const n = await pull(key, { head: "aaaaaaa1" });
+    await wrong(key, TURN, "Black.");
+    await send(`/issues/${key}/return`, {}, owner, HTML);
+    await change(key, { state: "in_progress" });
+    await pull(key, { head: "aaaaaaa2", state: "merged" }, n);
+    expect(await read(key)).toMatchObject({ state: "in_review", tries: { bad: 0 } });
+    expect((await results(key))[0]).toEqual(["Turn the phone", null]);
+    await receive(key);
+  });
 
-    await pull(pushed, { head: "aaaaaaa3" }, first);
-    const mended = await pull(opened);
-    for (const key of [pushed, opened]) expect((await read(key)).tries, key).toMatchObject({ bad: 0 });
-    await pull(pushed, { head: "aaaaaaa3", state: "merged" }, first);
-    await pull(opened, { state: "merged" }, mended);
-    // It is done, and they are asked once more how it is.
-    for (const key of [pushed, opened]) {
-      expect(await read(key), key).toMatchObject({ state: "done", tries: { bad: 0 } });
-      expect((await results(key))[0]).toEqual(["Turn the phone", null]);
-    }
+  it("is no sign that it was mended: not by what it brings along, nor as the first that is heard of it", async () => {
+    const [known, unknown] = [await handed("Tar the stern"), await handed("Tar the keel")];
+    const n = await pull(known, { head: "aaaaaaa1" });
+    for (const key of [known, unknown]) await wrong(key, TURN, "Black.");
+    await pull(known, { head: "aaaaaaa2" }, n);
+    await pull(known, { head: "aaaaaaa2", state: "merged" }, n);
+    await pull(unknown, { state: "merged" });
+    for (const key of [known, unknown])
+      expect(await read(key), key).toMatchObject({ state: "in_review", tries: { bad: 1 } });
   });
 
   it("ends one that they have received as it is, and so does what mends it later", async () => {

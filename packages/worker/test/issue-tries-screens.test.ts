@@ -192,6 +192,19 @@ describe("an issue that they have received", () => {
       expect(toast((await see(to)).html)).toBe(says);
     }
   });
+
+  it("is not taken back by the line of what they said before, when they have said something else since", async () => {
+    await project("Groyne", "GRO");
+    const key = await handed("Groyne", "Mend it", [TURN]);
+    const { html } = await see("/p/Groyne/try");
+    const [turn] = answers(html) as [string];
+    const { to } = await send(turn, { ...hiddenIn(html, turn), body: "First." });
+    const undo = hiddenIn(partOf((await see(to)).html, 'class="toast"'), turn);
+    await send(turn, { take_back: "1" });
+    await send(turn, { body: "Second, and better." });
+    expect((await send(turn, undo)).status).toBe(409);
+    expect(read((await see(`/issues/${key}`)).html, "centre")).toContain("Second, and better.");
+  });
 });
 
 describe("all that is left to try in a project", () => {

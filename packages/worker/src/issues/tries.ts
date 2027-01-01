@@ -125,13 +125,18 @@ export const beginningOfWrong = (comment: string): string => firstLine(wordsOfWr
 
 /** What has come of it: it is right; it is not, and the issue is still in review; or the issue went back with that. */
 export type Tried = "right" | "wrong" | "returned";
+interface Answer {
+  is: Tried;
+  /** What they have written. */
+  comment: string | null;
+}
 
 /**
  * They have tried it. `wrong`: what is not right, which is a comment like any other and reaches who works on the issue as
  * one. An issue that they have received goes back with that, as there is nothing else left to press. Before that it stays in
  * review: they go on with what else there is to try, and then give it back.
  */
-export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): Promise<Tried> =>
+export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): Promise<Answer> =>
   changing(work, issue, async (change) => {
     const { issue: now, fields, statements, at, by } = change;
     const one = await needTry(work, now, id);
@@ -142,7 +147,7 @@ export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): 
       one.result === result &&
       (words === undefined ||
         (one.comment_id !== null && (await findComment(work.db, now.id, one.comment_id))?.body === words));
-    if (isSame) return result === "good" ? "right" : one.was ? "returned" : "wrong";
+    if (isSame) return { is: result === "good" ? "right" : one.was ? "returned" : "wrong", comment: one.comment_id };
     if (one.result)
       throw new Refusal(409, "tried", "They have said already how that was. Take it back first.", {
         issue: keyOf(now),
@@ -166,10 +171,10 @@ export const tried = (work: Work, issue: IssueRow, id: string, wrong?: string): 
         where id = ${id}`,
     );
     tell(change, "tried", { title: one.title, result });
-    if (!goesBack) return result === "good" ? "right" : "wrong";
+    if (!goesBack) return { is: result === "good" ? "right" : "wrong", comment };
     await handBack(work, change);
     statements.push(waitAgain(now.id, fields.decision_at));
-    return "returned";
+    return { is: "returned", comment };
   });
 
 /**
