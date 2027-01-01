@@ -24,7 +24,7 @@ import {
 import { followText } from "./refs.ts";
 import { type CommentRow, choicesOf, type IssueRow, keyOf } from "./rows.ts";
 import { indexComment, unindexComment } from "./search.ts";
-import { asUntried } from "./states.ts";
+import { asUntried, putBack } from "./states.ts";
 import { findComment } from "./store.ts";
 import { changing, tell } from "./writing.ts";
 
@@ -227,7 +227,8 @@ export const editComment = (
 
 /**
  * Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody, and one
- * whose answer is gone waits again. `ifLast`: only as long as nothing has happened on the issue since.
+ * whose answer is gone waits again. An issue that went back with this alone is where it was, if nothing has happened on it
+ * since (tries.ts). `ifLast`: only as long as nothing has.
  */
 export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast = false } = {}): Promise<void> =>
   changing(work, issue, async (change) => {
@@ -237,6 +238,11 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast 
       throw new Refusal(409, "gone_on", `Something has happened on ${keyOf(issue)} since. Read it first.`, {
         issue: keyOf(issue),
       });
+    const sent = await first<{ was: string; tried_at: string }>(
+      work.db,
+      sql`select was, tried_at from issue_tries where issue_id = ${issue.id} and comment_id = ${id} and was is not null`,
+    );
+    if (sent?.tried_at === change.issue.updated_at) putBack(change, sent.was);
     change.statements.push(
       ...withoutComment(work.config.origins, change, comment),
       ...(comment.asks && !comment.settled_at ? [waitWithout(comment)] : []),

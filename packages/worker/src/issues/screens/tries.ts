@@ -14,9 +14,9 @@ import { onlyLooks } from "../../ui/comment.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { inLanguages } from "../../ui/lang.ts";
 import { count, time, title } from "../../ui/parts.ts";
-import { addressAfter, type Screen } from "../../ui/screen.ts";
-import { type ToTry, toTryQuery } from "../tries.ts";
-import { aboutTry, afterWrong, saysTried, TRY_WORDS, type Tried, tryActs, tryFacts } from "../try-part.ts";
+import type { Screen } from "../../ui/screen.ts";
+import { type ToTry, type Tried, toTryQuery } from "../tries.ts";
+import { afterTry, saysTried, TRY_WORDS, tryActs, tryFacts } from "../try-part.ts";
 import { ISSUE_SCRIPT } from "./writer.ts";
 
 const WORDS = inLanguages({
@@ -113,14 +113,14 @@ interface Shown {
 
 function opened(one: ToTry, screen: Screen, { project, mayWrite, on }: Shown): Html {
   const t = WORDS[screen.lang];
-  const back = (did: Tried) => addressAfter(screen, did, aboutTry(one.key, one.id), { on });
+  const back = (is: Tried) => afterTry(screen, is, one.key, one.id, { on });
   const [, host] = tryFacts(one);
   return html`<p class="try-when">${title(one.expect)}</p><small class="try-of">${[title(t.of(one.of)), host, time(one.created_at, screen.clock)].map((fact) => fact && html`<span>${fact}</span>`)}</small>${
     mayWrite &&
     tryActs(screen, one, {
       key: one.key,
       project,
-      back: { good: back("right"), bad: back(afterWrong(one)) },
+      back: { right: back("right"), wrong: back("wrong"), returned: back("returned") },
       first: true,
     })
   }`;

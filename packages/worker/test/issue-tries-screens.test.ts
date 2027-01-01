@@ -159,12 +159,37 @@ describe("an issue that they have received", () => {
     ] as const) {
       const { html } = await see(path);
       const [turn] = answers(html) as [string];
-      const { to } = await send(turn, { body: "Black.", back: hiddenIn(html, turn)["back"]! });
+      const { to } = await send(turn, { ...hiddenIn(html, turn), body: "Black." });
       const after = (await see(to)).html;
       expect(toast(after), path).toBe(`${key} is given back Undo`);
       const undo = hiddenIn(partOf(after, 'class="toast"'), turn);
       await send(turn, undo);
       expect(read((await see(path)).html, "centre"), path).toContain("Things to try 0/1");
+    }
+  });
+
+  it("is said to go back when it does, whatever it was when the screen was drawn", async () => {
+    await project("Jetty", "JET");
+    const [merged, pushed] = [await handed("Jetty", "Mend it", [TURN]), await handed("Jetty", "Paint it", [PRINT])];
+    const tell = (key: string, more: object) => {
+      const url = `https://github.com/o/jetty/pull/${key.replace("JET-", "")}`;
+      return json("POST", "/api/v1/issues/pulls", {
+        pulls: [{ url, title: `${key}: x`, branch: "jetty", state: "open", ...more }],
+      });
+    };
+    for (const key of [merged, pushed]) await tell(key, { head: "aaaaaaa1" });
+    await send(`/issues/${pushed}/accept`, hiddenIn(await review("Jetty", pushed), `/issues/${pushed}/accept`));
+    const [list, still] = [(await see("/p/Jetty/try?on=iPhone")).html, (await see("/p/Jetty/try?on=*")).html];
+    // One is done by the time they write, and the other is not received any more.
+    await tell(merged, { head: "aaaaaaa1", state: "merged" });
+    await tell(pushed, { head: "aaaaaaa2" });
+    for (const [html, says] of [
+      [list, `${merged} is given back Undo`],
+      [still, `Written in ${pushed}. To have it mended, give it back under Review Undo`],
+    ] as const) {
+      const [one] = answers(html) as [string];
+      const { to } = await send(one, { ...hiddenIn(html, one), body: "Black." });
+      expect(toast((await see(to)).html)).toBe(says);
     }
   });
 });
@@ -235,7 +260,7 @@ describe("all that is left to try in a project", () => {
       [...html.matchAll(new RegExp(`action="${path}".*?name="back" value="([^"]*)"`, "gs"))].map(([, back]) =>
         back!.replaceAll("&amp;", "&"),
       );
-    const [bad, good] = ways(html, turn) as [string, string];
+    const [, good] = ways(html, turn) as [string, string];
     const after = await press(turn, { good: "1", back: good });
     expect(after.to).toBe(`/p/Dune/try?on=iPhone&${did(`right.${isDone}.${turn.split("/").at(-1)}`)}`);
     expect(toast(after.html)).toBe("You said that it is right Undo");
@@ -243,7 +268,7 @@ describe("all that is left to try in a project", () => {
     const undo = hiddenIn(partOf(after.html, 'class="toast"'), turn);
     expect(answers(partOf((await press(turn, undo)).html, 'data-region="centre"'))).toEqual([turn, shake]);
 
-    const returned = await press(turn, { body: "Black.", back: bad });
+    const returned = await press(turn, { ...hiddenIn(html, turn), body: "Black." });
     expect(toast(returned.html)).toBe(`${isDone} is given back Undo`);
     expect(read(returned.html, "centre"), "nothing of it is there while it is made again").not.toContain("phone");
     expect(answers(partOf(returned.html, 'data-region="centre"')), "what else there is").toHaveLength(1);

@@ -131,14 +131,22 @@ issueForms.post(`${KEY}/return`, passkeyed, fromForm, once, async (c) => {
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 
-/** They have tried something of it: it is right (`good`), or they write what is not; or they take that back. */
+/**
+ * They have tried something of it: it is right (`good`), or they write what is not; or they take that back. Whether the
+ * issue goes back with what is not right shows only now: it may have been merged since the screen was drawn. That one then
+ * goes on at `returned`.
+ */
 issueForms.post(`${KEY}/tries/:id`, passkeyed, fromForm, once, async (c) => {
   const { work } = c.var;
   const [issue, id] = [await itsIssue(c), c.req.param("id")];
   const f = await formFields(c);
-  if (f.one("take_back")) await untried(work, issue, id);
-  else await tried(work, issue, id, f.one("good") ? undefined : written(f.one("body")));
-  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+  const back = f.one("back");
+  if (f.one("take_back")) {
+    await untried(work, issue, id, f.one("comment"));
+    return c.redirect(backTo(c, back, keyOf(issue)), 303);
+  }
+  const is = await tried(work, issue, id, f.one("good") ? undefined : written(f.one("body")));
+  return c.redirect(backTo(c, (is === "returned" && f.one("returned")) || back, keyOf(issue)), 303);
 });
 
 /** The owner says who that is; nobody: they do so themselves. */

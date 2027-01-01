@@ -32,6 +32,18 @@ export const stateFields = (
   ...(to !== "done" && { accepted_at: null, accepted_by: null }),
 });
 
+/** How an issue stands, to put it there again when what moved it is taken back. */
+type Standing = Pick<IssueRow, "state" | "accepted_at" | "accepted_by" | "closed_at" | "decision_at">;
+export const standingOf = ({ state, accepted_at, accepted_by, closed_at, decision_at }: IssueRow): string =>
+  JSON.stringify({ state, accepted_at, accepted_by, closed_at, decision_at } satisfies Standing);
+/** `was`: what `standingOf` has told. */
+export function putBack(change: Change, was: string): void {
+  const { issue, fields, at } = change;
+  const before = JSON.parse(was) as Standing;
+  Object.assign(fields, stateFields(before.state, at, issue), before);
+  tell(change, "state", { from: issue.state, to: before.state });
+}
+
 /** `pull`: the address of the pull request or commit that moves it; without one, somebody says so. */
 export function moveTo(change: Change, to: IssueState, pull?: string): void {
   const { issue, at } = change;

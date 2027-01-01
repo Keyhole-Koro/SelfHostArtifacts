@@ -10,14 +10,14 @@ import { icon } from "../ui/icons.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { form, title, toast } from "../ui/parts.ts";
 import { part } from "../ui/pieces.ts";
-import { addressAfter, addressWith, justDone, type Screen } from "../ui/screen.ts";
+import { addressAfter, addressWith, type Changes, justDone, type Screen } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
 import { receives } from "./receive-part.ts";
 import type { CommentRow, IssueRow } from "./rows.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
 import { writer } from "./screens/writer.ts";
 import { isMade } from "./states.ts";
-import { beginningOfWrong, isReceived, type TryRow, wordsOfWrong } from "./tries.ts";
+import { beginningOfWrong, type Tried, type TryRow, wordsOfWrong } from "./tries.ts";
 
 export const TRY_WORDS = inLanguages({
   en: {
@@ -56,11 +56,9 @@ export const tryFacts = ({ device, url }: Pick<TryRow, "device" | "url">): Piece
   url && (URL.parse(url)?.host ?? url),
 ];
 
-/** What they have just said: it is right; it is not, and the issue is still in review; or it went back with that. */
-export type Tried = "right" | "wrong" | "returned";
-export const afterWrong = (issue: Parameters<typeof isReceived>[0]): Tried =>
-  isReceived(issue) ? "returned" : "wrong"; // (tried() in tries.ts)
-export const aboutTry = (key: string, id: string): string => `${key}.${id}`;
+/** Where the screen says what they have just said of it, and what has come of that. */
+export const afterTry = (screen: Screen, is: Tried, key: string, id: string, changes: Changes = {}): string =>
+  addressAfter(screen, is, `${key}.${id}`, changes);
 
 /** The line that says so, and can take it back: what it was about may not be on the screen any more. */
 export function saysTried(screen: Screen): Piece {
@@ -83,7 +81,7 @@ interface Ways {
   key: string;
   project: string;
   /** Where the screen goes on once they have said that it is right, or what is not. */
-  back: Record<"good" | "bad", string>;
+  back: Record<Tried, string>;
   /** What is most likely pressed here is that it is right. */
   first?: boolean;
 }
@@ -107,10 +105,10 @@ export function tryActs(screen: Screen, { id, title: what, url }: TryRow, { key,
   return html`<div class="try-acts">${
     url &&
     html`<a class="btn flat" href="${url}" target="_blank" rel="noopener noreferrer">${t.open}${icon("out", 16)}</a>`
-  }<details class="edit back"><summary class="btn">${t.bad}</summary>${form(screen, action, { back: back.bad }, field)}</details>${form(
+  }<details class="edit back"><summary class="btn">${t.bad}</summary>${form(screen, action, { back: back.wrong, returned: back.returned }, field)}</details>${form(
     screen,
     action,
-    { good: 1, back: back.good },
+    { good: 1, back: back.right },
     html`<button class="btn${first ? " go" : ""}">${t.good}</button>`,
   )}</div>`;
 }
@@ -135,7 +133,7 @@ export function tryPart(screen: Screen, { row, key, tries, comments, mayWrite }:
   const isTheirs = receives(screen, row);
   const here = addressWith(screen.url, {});
   // With what is not right an issue that was received goes back, and all this is gone from the screen: the line says so.
-  const bad = (id: string) => (isReceived(row) ? addressAfter(screen, afterWrong(row), aboutTry(key, id)) : here);
+  const back = (id: string) => ({ right: here, wrong: here, returned: afterTry(screen, "returned", key, id) });
   const done = tries.filter(({ result }) => result).length;
   const drawn = (one: TryRow): Html => {
     const facts = tryFacts(one).filter(Boolean);
@@ -143,7 +141,7 @@ export function tryPart(screen: Screen, { row, key, tries, comments, mayWrite }:
       one.result && icon(one.result === "good" ? "check" : "close", 16)
     }</span><p class="t">${title(one.title)}</p><p class="try-when">${title(one.expect)}</p>${
       facts.length > 0 && html`<small>${facts.map((fact) => html`<span>${fact}</span>`)}</small>`
-    }${one.result ? said(one) : may ? tryActs(screen, one, { key, project: row.project, back: { good: here, bad: bad(one.id) } }) : html`<p class="soft">${t.notYet}</p>`}</div>`;
+    }${one.result ? said(one) : may ? tryActs(screen, one, { key, project: row.project, back: back(one.id) }) : html`<p class="soft">${t.notYet}</p>`}</div>`;
   };
   const may = isTheirs && mayWrite;
   /** What they have said of it, in the place of the buttons and as high as those: nothing below it moves at the press. */
@@ -156,7 +154,7 @@ export function tryPart(screen: Screen, { row, key, tries, comments, mayWrite }:
       form(
         screen,
         `/issues/${key}/tries/${id}`,
-        { take_back: 1, back: here },
+        { take_back: 1, comment: comment_id, back: here },
         html`<button class="btn flat">${t.takeBack}</button>`,
         wrong ? { writes: { draft: draftOf(id), words: wordsOfWrong(wrong.body) } } : {},
       )
