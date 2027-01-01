@@ -17,6 +17,7 @@ import { review, unreview } from "../reviewed.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
 import { trashIssue } from "../trash.ts";
+import { tried, untried } from "../tries.ts";
 import { isLinkKind } from "./facts.ts";
 import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
 
@@ -121,11 +122,22 @@ issueForms.post(`${KEY}/accept`, passkeyed, fromForm, async (c) => {
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 
-/** Or something is to be different, which they write. */
+/** Or something is to be different, which they write, if they have not when they tried it. */
 issueForms.post(`${KEY}/return`, passkeyed, fromForm, once, async (c) => {
   const issue = await itsIssue(c);
   const f = await formFields(c);
-  await giveBack(c.var.work, issue, written(f.one("body")));
+  const body = f.one("body");
+  await giveBack(c.var.work, issue, body === undefined ? undefined : written(body));
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+});
+
+/** They have tried something of it: it is right (`good`), or they write what is not; or they take that back. */
+issueForms.post(`${KEY}/tries/:id`, passkeyed, fromForm, once, async (c) => {
+  const { work } = c.var;
+  const [issue, id] = [await itsIssue(c), c.req.param("id")];
+  const f = await formFields(c);
+  if (f.one("take_back")) await untried(work, issue, id);
+  else await tried(work, issue, id, f.one("good") ? undefined : written(f.one("body")));
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 

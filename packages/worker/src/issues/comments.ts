@@ -35,6 +35,7 @@ interface NewComment {
   asks?: Choosing;
   answers?: boolean;
   reports?: boolean;
+  checked?: string | undefined;
 }
 
 /** What one can pick from, which of it whoever asks would take, and whether only the owner can decide it. */
@@ -52,13 +53,13 @@ const picks = ({
 });
 
 const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
-  const { id, body, thread, asks, answers, reports } = comment;
+  const { id, body, thread, asks, answers, reports, checked } = comment;
   const { choices, recommended, for_owner } = picks(asks);
   return [
     sql`insert into issue_comments (id, issue_id, reply_to, author_user, author_device, author_name, body, asks, choices,
-        recommended, for_owner, answers, reports, created_at)
+        recommended, for_owner, answers, reports, checked, created_at)
       values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
-        ${choices}, ${recommended}, ${for_owner}, ${answers ? 1 : 0}, ${reports ? 1 : 0}, ${at})`,
+        ${choices}, ${recommended}, ${for_owner}, ${answers ? 1 : 0}, ${reports ? 1 : 0}, ${checked ?? null}, ${at})`,
     ...indexComment(id),
     ...followText(origins, { issueId, at }, "", body),
   ];
@@ -69,12 +70,15 @@ export const question = (origins: readonly string[], stamp: Stamp, body: string,
   newComment(origins, stamp, { id: randomId(), body, asks });
 
 /** Something said, as a part of a larger change. */
-export const remark = (origins: readonly string[], stamp: Stamp, body: string): Sql[] =>
-  newComment(origins, stamp, { id: randomId(), body });
+export const remark = (origins: readonly string[], stamp: Stamp, body: string, id = randomId()): Sql[] =>
+  newComment(origins, stamp, { id, body });
 
-/** What an agent says that it has made, for whoever receives the issue (receiving.ts), as a part of a larger change. */
-export const handOver = (origins: readonly string[], stamp: Stamp, body: string): Sql[] =>
-  newComment(origins, stamp, { id: randomId(), body, reports: true });
+/**
+ * What an agent says that it has made, for whoever receives the issue (receiving.ts), as a part of a larger change.
+ * `checked`: who else has looked at it, and what came of that.
+ */
+export const handOver = (origins: readonly string[], stamp: Stamp, body: string, checked?: string): Sql[] =>
+  newComment(origins, stamp, { id: randomId(), body, reports: true, checked });
 
 /** A reply to a reply stands with it under the comment that both are about. */
 const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;
@@ -233,14 +237,23 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast 
         issue: keyOf(issue),
       });
     change.statements.push(
-      unindexComment(id),
-      sql`update issue_comments set reply_to = null where reply_to = ${id}`,
-      sql`delete from issue_comments where id = ${id}`,
+      ...withoutComment(work.config.origins, change, comment),
       ...(comment.asks && !comment.settled_at ? [waitWithout(comment)] : []),
       ...(comment.answers ? askAgain(comment) : []),
     );
     // Who does it is told anyway.
     const author = wrote(work, comment) ? undefined : comment.author_name;
     tell(change, comment.answers ? "unanswered" : "comment_deleted", { author });
-    change.statements.push(...followText(work.config.origins, change, comment.body, ""));
   });
+
+/** That a comment is gone, as a part of a larger change. */
+export const withoutComment = (
+  origins: readonly string[],
+  stamp: Omit<Stamp, "by">,
+  { id, body }: CommentRow,
+): Sql[] => [
+  unindexComment(id),
+  sql`update issue_comments set reply_to = null where reply_to = ${id}`,
+  sql`delete from issue_comments where id = ${id}`,
+  ...followText(origins, stamp, body, ""),
+];

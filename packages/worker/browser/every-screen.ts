@@ -27,6 +27,7 @@ import {
   shared,
   started,
   takesUp,
+  tried,
 } from "./seed.ts";
 
 let mika: Person;
@@ -134,7 +135,23 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 
 - Look at [the map](${page}) after dark: the red ones are at the left.
 - The lamp at \`${long}\` is weaker than the others. It is the last one of the old kind.`;
-  await changed(buoys, { report });
+  // What only a person can tell of it, and what they said of that.
+  const turn = { title: "Turn the phone while the map is open", expect: "The map fills the screen", device: "iPhone" };
+  const dark = {
+    title: `Look at the map as far as ${long}`,
+    expect: `Each lamp says ${long}`,
+    url: `${ORIGIN}${page}`,
+  };
+  await changed(buoys, {
+    report,
+    checked: `Another agent looked at all 12 lamps and found 2 that were out: ${long}. Both are mended.`,
+    tries: [turn, { ...dark, device: "iPhone" }, { title: "Print the map", expect: "It is one sheet", device: "PC" }],
+  });
+  await changed(rails, { tries: [turn, dark, { title: "Lean on the rails", expect: "Nothing gives" }] });
+  await tried(rails, mika);
+  await tried(rails, mika, `The second lamp says ${long}.`);
+  const posts = await issue("Paint the posts", { state: "done" });
+  await changed(posts, { tries: [{ ...turn, title: "Read the numbers on the posts from the boat" }] });
   await send("POST", `/issues/${buoys}/comments`, { body: "The lamp by the pier is changed too." });
   await send("POST", `/issues/${rails}/comments`, { body: `The rails hold ${long} now.` });
   await received(flags, "Harbor", mika);
@@ -242,10 +259,14 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["A description from before", `/issues/${empty}${was}`, "Put this back"],
     ["The review", "/p/Harbor/review", "All buoys are lit now"],
     ["The review without a report", `/p/Harbor/review?issue=${rails}`, "The last comment of an agent"],
+    ["The review with something that is not right", `/p/Harbor/review?issue=${rails}`, "The second lamp says"],
     ["The review of what is received", `/p/Harbor/review?issue=${flags}`, "Received"],
     ["The review of what somebody else receives", `/p/Harbor/review?issue=${nets}`, "has not said what there is"],
     ["The review of what is not in review", `/p/Harbor/review?issue=${oil}`, "is not in review any more"],
     ["An issue in review", `/issues/${buoys}`, "All buoys are lit now"],
+    ["What there is to try", "/p/Harbor/try", "The map fills the screen"],
+    ["What there is to try on any device", "/p/Harbor/try?on=", "Nothing gives"],
+    ["Nothing to try", "/p/Cove/try", "There is nothing for you to try"],
     ["A plan without anything", "/p/Cove/plan", "Nothing is planned yet"],
     ["The plan of the next sprint", "/p/Regatta/plan", "Proposed goals"],
     ["An issue of the plan, beside it", "/p/Regatta/plan?open=REG-7", "Received by"],

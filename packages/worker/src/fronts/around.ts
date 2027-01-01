@@ -5,6 +5,7 @@ import type { AppEnv } from "../core/app.ts";
 import { allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { type InReview, inReviewQuery } from "../issues/receiving.ts";
+import { howManyToTry } from "../issues/tries.ts";
 import { isSameName } from "../projects/projects.ts";
 import { railProjects, railQuery } from "../projects/rail.ts";
 import { hasSprintsQuery } from "../sprints/rows.ts";
@@ -49,6 +50,8 @@ export interface Around {
   keepsIssues: boolean;
   /** How many of its issues are in review, and how many of those whoever looks has to receive. */
   inReview: InReview;
+  /** How much of what was made there they have to try, as only a person can tell of it. */
+  toTry: number;
   /** They can plan a sprint in it, or look at one. */
   hasSprints: boolean;
   /** For the full list of a kind: how many rows it has. */
@@ -92,6 +95,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     rail,
     [stored],
     [inReview],
+    [toTry],
     [sprints],
     [seen],
     counted,
@@ -108,6 +112,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     railQuery(work),
     frontQuery(name),
     inReviewQuery(work, name),
+    howManyToTry(work, name),
     owner ? NOTHING : hasSprintsQuery(work, name),
     // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
     owner
@@ -142,6 +147,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     there,
     keepsIssues: row.keepsIssues,
     inReview: inReview!,
+    toTry: toTry!.n,
     hasSprints: row.keepsIssues && (owner || !!sprints?.there),
     counted,
     front,

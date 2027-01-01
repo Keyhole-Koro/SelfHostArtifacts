@@ -379,6 +379,23 @@ describe("codesk issue", () => {
     expect(sent.at(-1)!.path).toBe("/issues?project=Deck&accepted=1");
   });
 
+  it("says with it who has checked it, and names what only a person can tell", async () => {
+    const file = join(mkdtempSync(join(f.work, "tries-")), "tries.json");
+    const tries = [{ title: "Ring it", expect: "It is loud", device: "iPhone" }];
+    writeFileSync(file, JSON.stringify(tries));
+    await run("edit", "DEC-1", "--report", "It rings.", "--checked", "Sam heard it.", "--tries-file", file);
+    expect(changes().at(-1)!.body).toEqual({ report: "It rings.", checked: "Sam heard it.", tries });
+    for (const wrong of ["Ring it", '{"title": "Ring it"}']) {
+      writeFileSync(file, wrong);
+      await expect(run("edit", "DEC-1", "--tries-file", file)).rejects.toThrow(
+        '--tries-file takes a file with JSON: [{"title"',
+      );
+    }
+    writeFileSync(file, "[]");
+    await run("edit", "DEC-1", "--tries-file", file);
+    expect(changes().at(-1)!.body).toEqual({ tries: [] });
+  });
+
   it("refuses what it would not do, and says what does it", async () => {
     const refused = async (...args: string[]) =>
       run(...args).then(
@@ -794,6 +811,9 @@ describe("issues for agents", () => {
     expect(changes().at(-1)!.body).toEqual({ report: "It rings once." });
     await call("issue_list", { accepted: true });
     expect(sent.map(({ path }) => path)).toContain("/issues?project=Deck&accepted=1");
+    const more = { checked: "Sam heard it.", tries: [{ title: "Ring it", expect: "It is loud" }] };
+    await call("issue_update", { issue: "DEC-1", report: "It rings.", ...more });
+    expect(changes().at(-1)!.body).toEqual({ report: "It rings.", ...more });
   });
 
   it("are known to the agent as it left them: with addresses of pictures, and with boxes ticked", async () => {
@@ -892,6 +912,31 @@ describe("in words", () => {
     );
     expect(text).toMatch(/\[r\] .* — the report\n {2}Once\./);
     expect(formatIssue(whole({ state: "done", ...received }))).toMatch(/\nReceived by Robin 2026-12-0\d \d\d:\d\d\n/);
+  });
+
+  it("say what there is to try, and how it was", () => {
+    const tries = { total: 3, tried: 2, bad: 1 };
+    expect(issueLine(summary({ state: "in_review", tries }))).toContain("(2/3 tried, 1 not right)");
+    expect(issueLine(summary({ state: "in_review", tries: { ...tries, bad: 0 } }))).toContain("(2/3 tried)");
+    const one = { device: null, url: null, result: null, tried_at: null, tried_by: null, comment: null };
+    const how = { tried_at: "2026-12-03T12:00:00.000Z", tried_by: "Robin" };
+    const text = formatIssue(
+      whole({
+        state: "in_review",
+        try_list: [
+          { ...one, title: "Ring it", expect: "It is loud", device: "iPhone", url: "https://a.example/bell" },
+          { ...one, ...how, title: "Ring it twice", expect: "So is the second", result: "good" },
+          { ...one, ...how, title: "Hang it up", expect: "It is straight", result: "bad", comment: "c9" },
+        ],
+        comment_list: [said("r", "Once.", { by_agent: true, reports: true, checked: "Sam heard it." })],
+      }),
+    );
+    expect(text).toContain("iPhone: Ring it — It is loud  https://a.example/bell  [not tried yet]");
+    expect(text).toMatch(/Ring it twice — So is the second {2}\[right, says Robin 2026-12-0\d \d\d:\d\d\]/);
+    expect(text).toMatch(
+      /Hang it up — It is straight {2}\[NOT RIGHT, says Robin 2026-12-0\d \d\d:\d\d, in comment c9\]/,
+    );
+    expect(text).toMatch(/— the report, checked: Sam heard it\.\n {2}Once\./);
   });
 
   it("a very long talk keeps its latest part", () => {

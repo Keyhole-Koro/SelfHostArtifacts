@@ -1,10 +1,20 @@
 /** Where an issue stands, and who works on it. */
 import { type IssueState, isClosed } from "@codesk/shared";
 import { Refusal } from "../core/refusal.ts";
+import { type Sql, sql } from "../core/sql.ts";
 import { type IssueRow, keyOf } from "./rows.ts";
 import { type Change, type Fields, tell } from "./writing.ts";
 
 const isBegun = (state: IssueState): boolean => state === "in_progress" || state === "in_review";
+
+/** An issue is in one of these while what was made for it is there to be tried (tries.ts). While it is worked on, that changes. */
+export const MADE = sql`('in_review', 'done')`;
+export const isMade = (state: IssueState): boolean => state === "in_review" || state === "done";
+
+/** What was not right is to be tried anew: it was made again since. */
+export const tryAnew = (issueId: string): Sql =>
+  sql`update issue_tries set result = null, tried_at = null, tried_by = null, comment_id = null
+    where issue_id = ${issueId} and result = 'bad'`;
 
 /** What being in a state from `at` on does to the fields of an issue. */
 export const stateFields = (
@@ -27,6 +37,7 @@ export function moveTo(change: Change, to: IssueState, pull?: string): void {
   Object.assign(change.fields, stateFields(to, at, issue));
   // A closed issue waits for nobody. Its open questions stay, and wait again when it is opened again (waitAgain).
   if (isClosed(to)) change.fields.decision_at = null;
+  if (isMade(to) && !isMade(issue.state)) change.statements.push(tryAnew(issue.id));
   tell(change, "state", { from: issue.state, to, by: pull });
 }
 

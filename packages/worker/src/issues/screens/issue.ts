@@ -20,6 +20,7 @@ import { isAskedHere, receivePart } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { reviewPart } from "../review-part.ts";
 import { keyOf } from "../rows.ts";
+import { tryPart } from "../try-part.ts";
 import { facts, isLinkKind, OPTIONS } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { KEY, theIssue } from "./request.ts";
@@ -105,7 +106,7 @@ function centre(shown: Shown, below: Piece): Piece {
     `/issues/new?${new URLSearchParams({ project: issue.project, parent: key })}`;
   const all = parts(shown, add);
   const said = talk(shown);
-  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${receivePart({ ...issue, key, receiver_name: shown.issue.receiver }, screen, { first: !asks })}${says}${reviewPart({ ...issue, ...shown.issue, isPlanned: shown.issue.sprint?.state === "planned", takers: shown.takers }, screen)}${
+  return html`<section class="block detail issue" data-block="issue">${over(shown)}<h2>${title(issue.title)}</h2>${goOn}${asks}${receivePart({ ...issue, key, receiver_name: shown.issue.receiver }, screen, { first: !asks })}${tryPart(screen, shown)}${says}${reviewPart({ ...issue, ...shown.issue, isPlanned: shown.issue.sprint?.state === "planned", takers: shown.takers }, screen)}${
     !all && add && html`<a class="more" href="${add}">${icon("plus", 16)}${t.addPart}</a>`
   }</section>${all}${below}${said && html`<section class="block" data-block="talk"><h2>${t.talk}</h2>${said}</section>`}${say(shown, !editing)}`;
 }

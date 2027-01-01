@@ -1,7 +1,7 @@
 /** What the parts of an issue have to be when they are sent. */
 import { z } from "zod";
 import { oneLine } from "../manifest.ts";
-import { MAX_ISSUE_BODY, MAX_ISSUE_COMMENT, MAX_ISSUE_LABELS } from "./limits.ts";
+import { MAX_ISSUE_BODY, MAX_ISSUE_COMMENT, MAX_ISSUE_LABELS, MAX_ISSUE_TRIES } from "./limits.ts";
 import { issueRef, MAX_WEB_ADDRESS, WEB_ADDRESS } from "./names.ts";
 import { PRIORITY_NAMES, STATE_NAMES, stateFrom } from "./states.ts";
 import { deckOrigin, MAX_WORK_NAME, notADeck, WORK_AGENT, WORK_SESSION } from "./work.ts";
@@ -128,6 +128,36 @@ export const NO_QUESTION = "choices are for a question; there is none";
 export const isAChoice = ({ choices = [], recommended }: { choices?: string[]; recommended?: string }): boolean =>
   recommended === undefined || choices.includes(recommended);
 export const NO_CHOICE = "recommended has to be one of the choices, word for word";
+
+/** Something that only a person can tell of what was made: what to do, and what it is like when all is well. */
+const toTry = z.object({
+  title: oneLine.pipe(
+    z.string().min(1, "what is there to try?").max(200, "what there is to try is at most 200 characters"),
+  ),
+  expect: oneLine.pipe(
+    z
+      .string()
+      .min(1, "say what it is like when all is well, so that they can tell")
+      .max(300, "what it is like when all is well is at most 300 characters"),
+  ),
+  /** On what: "iPhone", "PC". Without it, on any. */
+  device: oneLine.pipe(z.string().min(1).max(30, "a device is at most 30 characters")).optional(),
+  /** Where it begins. */
+  url: webAddress.optional(),
+});
+export type ToTryInput = z.infer<typeof toTry>;
+export const tries = z
+  .array(toTry)
+  .max(
+    MAX_ISSUE_TRIES,
+    `at most ${MAX_ISSUE_TRIES} things to try: leave out what a program or another agent can tell as well`,
+  )
+  .refine((all) => new Set(all.map(({ title }) => title)).size === all.length, "something to try is there twice");
+
+/** Who else has looked at what was made, and what came of it. */
+export const checkedBy = oneLine.pipe(
+  z.string().min(1, "say who checked it, and what came of it").max(500, "what was checked is at most 500 characters"),
+);
 
 /** How a program names one of its conversations. */
 export const workSession = z

@@ -80,6 +80,8 @@ export interface CommentRow {
   answers: number;
   /** 1: an agent hands over with it what it has made. */
   reports: number;
+  /** Then: who else has looked at that, and what came of it. */
+  checked: string | null;
   created_at: string;
   edited_at: string | null;
   source: string | null;

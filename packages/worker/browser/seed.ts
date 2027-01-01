@@ -119,6 +119,16 @@ export async function changed(key: string, change: object): Promise<void> {
   if (!response.ok) throw new Error(await response.text());
 }
 
+/** Whoever receives an issue has tried the first thing of it that is left: it is right, or `wrong` says what is not. */
+export async function tried(key: string, receiver: Person, wrong?: string): Promise<void> {
+  const read = await (await browserGet(`/issues/${key}`, receiver.cookie)).text();
+  const [, id = ""] =
+    new RegExp(`/issues/${key}/tries/(\\w+)"[^>]*>(?:<input[^>]*>)*<input[^>]* name="good"`).exec(read) ?? [];
+  const says: Record<string, string> = wrong === undefined ? { good: "1" } : { body: wrong };
+  const { status } = await browserPost(`/issues/${key}/tries/${id}`, receiver.cookie, { csrf: receiver.csrf, ...says });
+  if (status !== 303) throw new Error(`Nothing of ${key} was tried: ${status}`);
+}
+
 /** The laptop takes up the issues of these projects by itself, once their owner has reviewed them. */
 export async function takesUp(...projects: string[]): Promise<void> {
   await signedJson(await agent(), "POST", "/api/v1/issues/takes", { projects });

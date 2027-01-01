@@ -141,7 +141,38 @@ codesk issue edit HAR-12 --report-file report.md   # an agent hands over what it
 codesk issue list --accepted                       # which were received, and can be merged
 ```
 
-A report says what is different now, how that was checked and what is left, to somebody who has seen none of it.
+A report says what is different now, how that was checked and what is left, to somebody who has seen none of it. When another
+agent has looked at the work before, it says so with `--checked`, and the list at the left has the word "Checked" there.
+
+### Things that only you can tell
+
+Some of it no program can tell: whether it is pleasant in your hand, or how it looks on your own phone. The agent names
+such things with its report: what to do, what it is like when all is well, on which device, and where it begins. They stand
+where you receive the issue, each with two buttons:
+
+- **It is right.** That is all there is to it.
+- **Not right**, with what you saw, and a picture if you like. That is a comment on the issue, so it reaches the conversation
+  that works on it. While the issue is in review you go on with the rest, and then give it back; nothing more is to be
+  written for that. When you have received it already, it goes back at once.
+
+**They stay until you have said how it was, also once everything is merged.** What is left in a project is under "To try"
+among its places, by device, one thing after the other for when you have the phone in your hand; home says in which projects
+there is something. It holds nothing up: you can receive an issue without having tried any of it, and the number at a project
+does not count it. "Undo" and "Take back" make it open again. What was not right is to be tried anew once the agent hands it
+over again.
+
+Only whoever receives the issue can say how it was. No agent can.
+
+```bash
+codesk issue edit HAR-12 --report-file report.md --checked "Another agent found two holes. Both are mended." --tries-file tries.json
+```
+
+`tries.json` has all there is to try, ten at most; two or three are more likely tried. `[]` leaves nothing. An address that is
+a key by itself, such as a link that opens without a password, does not belong there: everybody who sees the project sees it.
+
+```json
+[{ "title": "Turn the phone while the map is open", "expect": "The map fills the screen", "device": "iPhone", "url": "https://example.com/map" }]
+```
 
 ## Where an issue is worked on
 

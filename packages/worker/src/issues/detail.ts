@@ -5,6 +5,7 @@ import {
   type IssueDetail,
   type IssueLinked,
   type IssueState,
+  type IssueTry,
 } from "@codesk/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import type { Role } from "../core/app.ts";
@@ -21,6 +22,7 @@ import {
   type RefRow,
 } from "./rows.ts";
 import { summaries } from "./summaries.ts";
+import { type TryRow, triesQuery } from "./tries.ts";
 
 /** An issue as an agent is told of it, and what its page shows beside that. */
 export interface WholeIssue {
@@ -29,7 +31,14 @@ export interface WholeIssue {
   /** What belongs to it as it is kept, which tells what can be taken off by hand. */
   refs: RefRow[];
   comments: CommentBy[];
+  /** What only a person can tell of what was made, in the order in which they try it. */
+  tries: TryBy[];
   history: HistoryRow[];
+}
+
+export interface TryBy extends TryRow {
+  /** The name of who has tried it. */
+  by: string | null;
 }
 
 /** Who made the issue: the role of a person, or the person whose agent it was. */
@@ -46,7 +55,7 @@ export interface CommentBy extends CommentRow, AgentOf {
 export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue> {
   const { db, actor, config } = work;
   const { id } = row;
-  const [[summary], [near, kept, comments, history, [maker]]] = await Promise.all([
+  const [[summary], [near, kept, comments, tries, history, [maker]]] = await Promise.all([
     summaries(work, [row]),
     allOf(db, [
       neighbours(work, row),
@@ -57,6 +66,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
       sql<CommentBy>`select c.*, u.name as agent_of, u.id as agent_of_id, w.role, d.name as device_name from issue_comments c
         left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
         left join users w on w.id = c.author_user where c.issue_id = ${id} order by c.created_at, c.n`,
+      triesQuery(id),
       sql<HistoryRow>`${HISTORY} where e.issue_id = ${id} order by e.at, e.rowid`,
       sql<Maker>`select w.role, u.name as agent_of, u.id as agent_of_id from (select 1)
         left join users w on w.id = ${row.author_user}
@@ -74,10 +84,11 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
     agent_of: row.author_user === null ? maker!.agent_of : null,
     started_at: row.started_at,
     ...linkedWith(near, config.origin),
+    try_list: tries.map((one) => tryView(one, comments)),
     links: refs.flatMap(({ url, title, kind }) => (kind === "pull" ? [] : [{ url, title, kind }])),
     comment_list: comments.map((comment) => commentView(comment, row)),
   };
-  return { issue, maker: maker!, refs, comments, history };
+  return { issue, maker: maker!, refs, comments, tries, history };
 }
 
 /**
@@ -135,6 +146,21 @@ function linkedWith(near: Neighbour[], origin: string) {
   };
 }
 
+const tryView = (
+  { title, expect, device, url, result, tried_at, by, comment_id }: TryBy,
+  comments: readonly CommentRow[],
+): IssueTry => ({
+  title,
+  expect,
+  device,
+  url,
+  result,
+  tried_at,
+  tried_by: by,
+  // It may have been deleted since.
+  comment: comments.some(({ id }) => id === comment_id) ? comment_id : null,
+});
+
 const commentView = (comment: CommentBy, { receiver }: IssueRow): IssueCommentView => ({
   id: comment.id,
   reply_to: comment.reply_to,
@@ -151,6 +177,7 @@ const commentView = (comment: CommentBy, { receiver }: IssueRow): IssueCommentVi
   settled: comment.settled_at !== null,
   answers: comment.answers === 1,
   reports: comment.reports === 1,
+  checked: comment.checked,
   created_at: comment.created_at,
   edited_at: comment.edited_at,
 });
