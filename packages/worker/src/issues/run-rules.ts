@@ -23,6 +23,8 @@ export interface RunRuleRow {
   run_name: string;
   /** The same of a run that says that an earlier one is over. */
   over_name: string | null;
+  /** The same of a run that says how far it is with an earlier one. Without, the end of a run asks the owner. */
+  step_name: string | null;
   /** Of its issues; URGENT: they are alarms. */
   priority: number;
   /** JSON, as the choices. */
@@ -67,22 +69,23 @@ export const rulesFor = (
 export async function askForRuns(work: Work, wanted: RunRule): Promise<{ rule: RunRuleRow; asked: boolean }> {
   const { db } = work;
   const { deviceId } = authorOf(work);
-  const { project, source, workflow, run_name, over_name = null, priority = 0, question } = wanted;
+  const { project, source, workflow, run_name, over_name = null, step_name = null } = wanted;
+  const { priority = 0, question } = wanted;
   const [labels, choices] = [wanted.labels, wanted.choices].map((all = []) => JSON.stringify(all)) as [string, string];
   const before = await first<RunRuleRow>(
     db,
     sql`${RULES} where ${aboutThe(wanted)} and run_name = ${run_name} and over_name is ${over_name}
-      and priority = ${priority} and labels = ${labels} and question = ${question} and choices = ${choices}
+      and step_name is ${step_name} and priority = ${priority} and labels = ${labels} and question = ${question} and choices = ${choices}
       order by r.approved_at is null, r.created_at limit 1`,
   );
   if (before) return { rule: before, asked: false };
   const [id, now] = [randomId(), new Date().toISOString()];
   await batch(db, [
     sql`delete from issue_run_rules where ${aboutThe(wanted)} and approved_at is null and device_id = ${deviceId}`,
-    sql`insert into issue_run_rules (id, project, source, workflow, run_name, over_name, priority, labels, question, choices,
-        created_at, device_id)
-      values (${id}, ${project}, ${source}, ${workflow}, ${run_name}, ${over_name}, ${priority}, ${labels}, ${question},
-        ${choices}, ${now}, ${deviceId})`,
+    sql`insert into issue_run_rules (id, project, source, workflow, run_name, over_name, step_name, priority, labels, question,
+        choices, created_at, device_id)
+      values (${id}, ${project}, ${source}, ${workflow}, ${run_name}, ${over_name}, ${step_name}, ${priority}, ${labels},
+        ${question}, ${choices}, ${now}, ${deviceId})`,
   ]);
   await audit(work, "issue.runs_ask", { type: "runs", id }, { metadata: { source, project, workflow } });
   return { rule: (await first<RunRuleRow>(db, sql`${RULES} where r.id = ${id}`))!, asked: true };

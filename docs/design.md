@@ -826,6 +826,9 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 書いた人は「GitHub」で、人でも端末でもない。エージェントには `by_agent` として伝え、持ち主や招いた人の言葉とは読ませない
 - 1 つのプロジェクトで 1 日 30 件まで。超えた分は作らず、設定の「最後の知らせ」に出る。質問は、もう入っている実行なら上限の後でも付く
 - **終わりも実行が伝える**（2026-12-31）: `over_name` に合う名前の実行は、同じ `{env}`・`{id}` の前の実行が片付いたと伝える。`issue_runs.over_at` に書き、その課題に載った実行が全部片付いたら Done にする。課題の側から「まだあるか」を GitHub に聞きに行くことはしない
+- **途中も実行が伝える**（2027-01-02）: 見つけたものを自分で直す workflow は、どこまで進んだかを `step_name` に合う名前の実行で伝える。`{is}` は 3 つだけ: 自動で進んでいる（`on`）、持ち主の番（`turn`）、進めない（`stuck`）。設定に `step_name` があると、実行が終わっても聞かず、`stuck` のときだけ許された質問と選択肢で聞く。`turn` は、することが GitHub の側にある（PR をマージする）ので、選択肢の無い質問にする。次の段が来たら、その質問は答えなしで片付く
+  - 遅れて届いた前の段が後の段を消さないように、実行の番号（`issue_runs.step_n`）が進むときだけ書く
+  - 名前に入れるのは PR の番号だけ（`{pull}`）で、アドレスは実行のリポジトリから作る。題は文字のまま出す。名前で、ほかの場所へのリンクを持ち主に見せることはできない
 
 ### 緊急（`alarms/`）
 
@@ -1050,6 +1053,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 `0040_tries.sql` は、試すこと（`issue_tries`。残りを数える索引は、答えていないものだけ）と、報告の QA の 1 行（`issue_comments.checked`）。
 
 `0041_pull_sizes.sql` は、PR が何ファイル・何行を変えるか（`issue_refs.files`・`additions`・`deletions`）。
+
+`0042_run_steps.sql` は、どこまで進んだか（`issue_runs.step`・`step_n`・`pull`・`asks`）と、それを伝える実行の名前（`issue_run_rules.step_name`）。
 
 - 課題の変更のベルの通知（決めてほしいものの数だけがヘッダーに出る）
 - GitHub への書き込み（pull request に課題へのリンクを足すなど）

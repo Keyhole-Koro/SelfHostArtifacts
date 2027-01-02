@@ -63,6 +63,10 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     labelled: (labels: string[]) => `Labels: ${labels.join(", ")}`,
     runsAsk: (question: string, choices: string[]) =>
       `When it has ended, you are asked: “${question}”${choices.length ? ` (${choices.join(" / ")})` : ""}`,
+    runsStep:
+      "A run of this name says how far it is: that it goes on by itself, that it is your turn, or that it cannot go on:",
+    runsAskStuck: (question: string, choices: string[]) =>
+      `When it cannot go on, you are asked: “${question}”${choices.length ? ` (${choices.join(" / ")})` : ""}`,
     runsPriority: (priority: string) => `Priority: ${priority}`,
     runsAlarm: "They are urgent: each stands at the top of every screen until it is over.",
     runsOver: "A run of this name says that an earlier one is over, and its issue is done:",
@@ -141,6 +145,9 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     labelled: (labels: string[]) => `ラベル：${labels.join("、")}`,
     runsAsk: (question: string, choices: string[]) =>
       `実行が終わると、あなたに聞きます：「${question}」${choices.length ? `（${choices.join("／")}）` : ""}`,
+    runsStep: "次の名前の実行は、どこまで進んだかを伝えます。自動で進んでいるか、あなたの番か、進めなくなったかです。",
+    runsAskStuck: (question: string, choices: string[]) =>
+      `進めなくなると、あなたに聞きます：「${question}」${choices.length ? `（${choices.join("／")}）` : ""}`,
     runsPriority: (priority: string) => `優先度：${priority}`,
     runsAlarm: "緊急の課題になります。片付くまで、どの画面でも一番上に出ます。",
     runsOver: "次の名前の実行は、前の実行の件が片付いたことを伝え、その課題を完了にします。",

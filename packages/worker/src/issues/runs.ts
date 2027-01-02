@@ -1,7 +1,8 @@
 /**
  * Runs of a workflow on GitHub make issues, for the workflows that the owner has said yes to (run-rules.ts): one that looks
  * into an alert, say. That it began makes the issue, and that it ended asks the owner what is to be done. A check that has
- * found something can say later, with a run of another name, that it finds that no more, which closes the issue.
+ * found something can say later, with a run of another name, that it finds that no more, which closes the issue. Until then
+ * runs can say how far it is: that it goes on by itself, that it is the owner's turn, or that it cannot go on.
  *
  * Agents read these issues and change code by them. So an issue says of a run only what GitHub itself has set, and its
  * title. That comes from the name of the run, hence only from one that nobody outside of the repository can start.
@@ -9,7 +10,7 @@
  * GitHub may tell of a run twice, late, in the wrong order or not at all. Whatever comes first makes the issue, and
  * issue_runs keeps, by the id in the name of the run, that it is there and that the owner was asked.
  */
-import { isClosed, type Run, type RunName, runNamed, runSchema } from "@codesk/shared";
+import { isClosed, type Run, type RunName, type RunStep, runNamed, runSchema } from "@codesk/shared";
 import { URGENT } from "../alarms/alarms.ts";
 import { raise } from "../alarms/store.ts";
 import { daysBefore } from "../core/days.ts";
@@ -21,7 +22,7 @@ import { planIssue } from "./changes.ts";
 import { question, remark } from "./comments.ts";
 import { event, onGitHub } from "./history.ts";
 import type { HookRow } from "./hooks.ts";
-import { openQuestions } from "./questions.ts";
+import { openQuestions, settle, waitAgain } from "./questions.ts";
 import { ISSUE, ISSUES_BY_KEY, type IssueRow, keyOf, OPEN } from "./rows.ts";
 import { type RunRuleRow, rulesFor } from "./run-rules.ts";
 import { moveTo } from "./states.ts";
@@ -56,27 +57,33 @@ interface Told {
   /** "stg-142" */
   number: string;
   title: string;
-  /** Its row in issue_runs, or that of the run that it says is over. */
+  /** Its row in issue_runs, or that of the run that it says something of. */
   key: string;
-  isOver: boolean;
+  /** Without one, it has begun to look, or has found something. */
+  says?: RunStep | "over";
+  /** The address of the pull request that it is about. */
+  pull?: string;
 }
 
 /** Without what is not seen, such as signs that turn the direction of writing or hide words. */
 const seen = (text: string): string => text.replace(/\p{C}/gu, "");
 
 function toldBy(rule: RunRuleRow, run: Run): Told | undefined {
-  const over = rule.over_name === null ? undefined : runNamed(rule.over_name, run.display_title);
-  const name: RunName | undefined = over ?? runNamed(rule.run_name, run.display_title);
+  const called = (form: string | null) => (form === null ? undefined : runNamed(form, run.display_title));
+  const over = called(rule.over_name);
+  const name: RunName | undefined = over ?? called(rule.step_name) ?? called(rule.run_name);
   const title = name && shortened(seen(name.title), LONGEST_TITLE);
   if (!name || !title) return undefined;
-  const { env, id } = name;
+  const { env, id, is, pull } = name;
   return {
     rule,
     run,
     number: env ? `${env}-${run.run_number}` : `#${run.run_number}`,
     title,
     key: JSON.stringify([rule.source.toLowerCase(), rule.workflow, env ?? null, id]),
-    isOver: over !== undefined,
+    says: over ? "over" : is,
+    // The one of its repository: nobody can lead the owner to another.
+    pull: pull === undefined ? undefined : run.html_url.replace(/\/actions\/runs\/\d+$/, `/pull/${pull}`),
   };
 }
 
@@ -167,8 +174,61 @@ async function takeRun(work: Work, told: Told, hasEnded: boolean): Promise<strin
   const issue = await issueById(work.db, id);
   if (!issue) return `${told.number}: its issue was deleted`;
   // One that was cancelled has found out nothing, and another one often runs in its place.
-  if (hasEnded && told.run.conclusion !== "cancelled") await askAbout(work, told, issue);
+  // Where runs say how far it is, those ask.
+  if (hasEnded && told.run.conclusion !== "cancelled" && told.rule.step_name === null)
+    await askAbout(work, told, issue);
   return `${told.number}: ${keyOf(await asItIs(work.db, id))}`;
+}
+
+/** Words in Markdown that are only words: what would be a mark or an address there is read as itself. */
+const plain = (text: string): string => text.replace(/[\\`*_[\]<>]|:(?=\/\/)/g, "\\$&");
+
+/**
+ * How far it is with what a run has found. Each step is written down on the issue. One after which the owner has something
+ * to do asks them, and the next takes that back: it goes on. GitHub may tell of an earlier step later; that changes nothing.
+ */
+async function takeStep(work: Work, told: Told): Promise<string> {
+  const { db, config } = work;
+  const { number, rule, run, title, says, pull = null } = told;
+  const itsIssue = sql<{ issue_id: string }>`select issue_id from issue_runs where ${itsRow(told)}`;
+  const known = await first(db, itsIssue);
+  const issue = known && (await issueById(db, known.issue_id));
+  if (!issue) return `${number}: a step, but there is no issue of it`;
+  const by = onGitHub(work);
+  await changing(
+    work,
+    issue,
+    async (change) => {
+      const { issue, issueId, statements, at } = change;
+      const before = await first<{ asks: string | null }>(
+        db,
+        sql`select asks from issue_runs where ${itsRow(told)} and over_at is null and coalesce(step_n, 0) < ${run.run_number}`,
+      );
+      if (!before || isClosed(issue.state)) return;
+      const asked = (await openQuestions(db, issue.id)).filter(({ id }) => id === before.asks);
+      if (asked.length) statements.push(settle(asked, at));
+      if (says !== "stuck" && issue.state !== "in_progress") moveTo(change, "in_progress");
+      const [id, stamp] = [randomId(), { issueId, by, at }];
+      const words = [plain(title), pull].filter(Boolean).join("\n\n");
+      if (says === "on") statements.push(...remark(config.origins, stamp, `${words}\n\n${about(told)}`, id));
+      else {
+        // What is to be done is done elsewhere, or is a question with its answers.
+        const [body, asks] =
+          says === "stuck"
+            ? [`${words}\n\n${rule.question}`, { choices: JSON.parse(rule.choices) }]
+            : [words, { for_owner: true }];
+        statements.push(...question(config.origins, stamp, body, asks, id));
+      }
+      if (asked.length || says !== "on") statements.push(waitAgain(issueId));
+      statements.push(
+        // Where it cannot go on, the owner goes to the question and not to the pull request.
+        sql`update issue_runs set step = ${title}, step_n = ${run.run_number}, pull = ${says === "stuck" ? null : pull},
+          asks = ${says === "on" ? null : id} where ${itsRow(told)}`,
+      );
+    },
+    by,
+  );
+  return `${number}: ${keyOf(await asItIs(db, issue.id))}`;
 }
 
 /** What a run had found is over. Its issue is done with that, once the same is so of all runs that were noted on it. */
@@ -220,6 +280,12 @@ export async function onRun(
   if (!those.length) return `run ${run.run_number}, whose name has another form: left out`;
   const results: string[] = [];
   for (const told of those)
-    results.push(await (told.isOver ? takeOver(work, told) : takeRun(work, told, action === "completed")));
+    results.push(
+      await (told.says === "over"
+        ? takeOver(work, told)
+        : told.says
+          ? takeStep(work, told)
+          : takeRun(work, told, action === "completed")),
+    );
   return results.join("; ");
 }
