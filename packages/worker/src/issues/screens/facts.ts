@@ -10,6 +10,7 @@ import { form, row, stateSign, time, title } from "../../ui/parts.ts";
 import { labelMenu, out, part, props, toPage, valueMenu } from "../../ui/pieces.ts";
 import { addressAfter, addressWith } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
+import { toDiff } from "../diff-part.ts";
 import { linkRow, pullRow, shortAddress } from "../pieces.ts";
 import type { RefRow } from "../rows.ts";
 import { workPart, workPlace } from "../work-marks.ts";
@@ -216,7 +217,7 @@ function together(shown: Shown, but: readonly RefRow["kind"][]): Piece {
     others(t.duplicates, "duplicate", issue.duplicates),
     part(
       t.pulls,
-      of("pull").map((ref) => linked(ref, pullRow(ref, screen.lang))),
+      of("pull").map((ref) => linked(ref, pullRow(ref, screen.lang, toDiff(ref, screen, `/issues/${shown.key}`)))),
     ),
     commits.length > 0 &&
       html`<details class="part fold"><summary>${t.commits(commits.length)}${icon("down", 16)}</summary><div class="rows">${commits}</div></details>`,

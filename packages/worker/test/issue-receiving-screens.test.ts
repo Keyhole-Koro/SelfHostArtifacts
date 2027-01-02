@@ -189,7 +189,7 @@ describe("what there is to look at", () => {
     await say(key, "A third one, too.");
     const { html } = await see(`/p/Wharf/review?issue=${key}`);
     expect(centre(html)).toMatch(
-      /^WHA-1 in review since \S+ Mend the wharf Report Your agent \(laptop\) \S+ Two are new\. To look at WHA-1: the work #31 Open Map of the wharf Said since then Your agent \(laptop\) \S+ A third one, too\. What was asked for All planks\. Everything about it /,
+      /^WHA-1 in review since \S+ Mend the wharf Report Your agent \(laptop\) \S+ Two are new\. To look at WHA-1: the work #31 Open Changes Map of the wharf Said since then Your agent \(laptop\) \S+ A third one, too\. What was asked for All planks\. Everything about it /,
     );
     expect(html).toContain('<details class="fold" data-key="asked:WHA-1">');
     expect(read(html, "right"), "which has nothing of that once more").not.toMatch(/#31|Map of the wharf/);

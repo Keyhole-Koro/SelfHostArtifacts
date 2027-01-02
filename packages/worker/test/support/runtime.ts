@@ -29,6 +29,16 @@ export const env: Env = {
   CONTENT_TOKEN_SECRET: "test-content-secret",
 };
 
+/** What the data centre keeps for a while. Nothing gets old in a test. */
+export const kept = new Map<string, Response>();
+const caches = {
+  open: async (name: string) => ({
+    match: async (key: string) => kept.get(`${name} ${key}`)?.clone(),
+    put: async (key: string, answer: Response) => void kept.set(`${name} ${key}`, answer),
+  }),
+};
+Object.assign(globalThis, { caches });
+
 /** Where the site is. serve() changes it to where a browser finds it. */
 export let ORIGIN = `http://${env.APP_HOST}`;
 

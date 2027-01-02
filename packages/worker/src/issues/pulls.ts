@@ -205,12 +205,13 @@ function lookAgain(c: Case, news: News): void {
 function save(c: Case, ref: RefRow): void {
   c.refs.set(ref.url, ref);
   c.statements.push(sql`insert into issue_refs (issue_id, url, kind, title, state, relation, into_default, named, imported,
-      unlinked, head, created_at, updated_at)
+      unlinked, head, files, additions, deletions, created_at, updated_at)
     values (${ref.issue_id}, ${ref.url}, ${ref.kind}, ${ref.title}, ${ref.state}, ${ref.relation}, ${ref.into_default},
-      ${ref.named}, ${ref.imported}, ${ref.unlinked}, ${ref.head}, ${ref.created_at}, ${ref.updated_at})
+      ${ref.named}, ${ref.imported}, ${ref.unlinked}, ${ref.head}, ${ref.files}, ${ref.additions}, ${ref.deletions}, ${ref.created_at}, ${ref.updated_at})
     on conflict (issue_id, url) do update set title = excluded.title, state = excluded.state,
       relation = excluded.relation, into_default = excluded.into_default, named = excluded.named,
-      imported = excluded.imported, head = excluded.head, updated_at = excluded.updated_at`);
+      imported = excluded.imported, head = excluded.head, files = excluded.files,
+      additions = excluded.additions, deletions = excluded.deletions, updated_at = excluded.updated_at`);
 }
 
 const newRef = ({ issueId, at }: Case, url: string, kind: "pull" | "commit"): RefRow => ({
@@ -226,6 +227,9 @@ const newRef = ({ issueId, at }: Case, url: string, kind: "pull" | "commit"): Re
   unlinked: 0,
   page_id: null,
   head: null,
+  files: null,
+  additions: null,
+  deletions: null,
   created_at: at,
   updated_at: at,
 });
@@ -272,6 +276,9 @@ function takePull(c: Case, pull: Pull, relation: PullRelation | undefined, by: A
     return;
   }
 
+  // An older command does not tell how much it is: that is known from before, as long as nothing was pushed since.
+  const isSame = before && (pull.head === undefined || pull.head === before.head);
+  const { files, additions, deletions } = pull.files === undefined && isSame ? before : pull;
   const intoDefault = Number(pull.into_default ?? before?.into_default ?? true);
   const ref: RefRow = {
     ...(before ?? newRef(c, url, "pull")),
@@ -283,6 +290,9 @@ function takePull(c: Case, pull: Pull, relation: PullRelation | undefined, by: A
     // Once merged, it may have reached the default branch by way of another one: a commit told so (takeCommit).
     into_default: before?.state === "merged" ? Math.max(before.into_default, intoDefault) : intoDefault,
     head: pull.head ?? before?.head ?? null,
+    files: files ?? null,
+    additions: additions ?? null,
+    deletions: deletions ?? null,
     imported: 0,
     updated_at: pull.at ?? c.at,
   };

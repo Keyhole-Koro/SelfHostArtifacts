@@ -27,10 +27,13 @@ interface GhPull {
   mergedAt: string | null;
   closedAt: string | null;
   updatedAt: string;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
   author?: { login?: string };
 }
 const FIELDS =
-  "url,title,body,headRefName,headRefOid,baseRefName,state,isDraft,isCrossRepository,createdAt,mergedAt,closedAt,updatedAt,author";
+  "url,title,body,headRefName,headRefOid,baseRefName,state,isDraft,isCrossRepository,createdAt,mergedAt,closedAt,updatedAt,changedFiles,additions,deletions,author";
 
 export function pullOf(p: GhPull, defaultBranch: string): Pull {
   return {
@@ -43,6 +46,9 @@ export function pullOf(p: GhPull, defaultBranch: string): Pull {
     since: p.mergedAt ?? p.closedAt ?? p.createdAt,
     into_default: p.baseRefName === defaultBranch,
     head: p.headRefOid,
+    files: p.changedFiles,
+    additions: p.additions,
+    deletions: p.deletions,
     ...(p.author?.login ? { by: p.author.login } : {}),
   };
 }

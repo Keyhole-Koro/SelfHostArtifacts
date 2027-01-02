@@ -27,3 +27,13 @@ on("click", ".fold > summary", (line, event) => {
   const field = all(FIELDS, fold).find((one) => one.checkVisibility());
   field?.focus({ preventScroll: fits });
 });
+
+// The name of a file stays at the upper edge over its lines (issues/diff.css). Folded there, with one's place somewhere in
+// them, it would be gone with what is above it: one goes on from its name instead.
+on("click", ".file > summary", (line, event) => {
+  const file = line.parentElement as HTMLDetailsElement;
+  if (!file.open || event.defaultPrevented) return;
+  event.preventDefault();
+  file.open = false;
+  file.scrollIntoView({ block: "nearest", behavior: "instant" });
+});

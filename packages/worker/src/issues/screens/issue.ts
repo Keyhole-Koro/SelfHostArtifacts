@@ -15,6 +15,8 @@ import { addressAfter, justDone } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { answers } from "../asked.ts";
 import { wholeIssue } from "../detail.ts";
+import { DIFF_WORDS, diffPart, pageAsked, pullAsked, seesDiffs } from "../diff-part.ts";
+import { readAhead, readDiff } from "../diffs.ts";
 import { stands, whoWrote } from "../pieces.ts";
 import { isAskedHere, receivePart } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
@@ -43,6 +45,23 @@ issueScreen.get(KEY, signedIn, async (c) => {
   const { lang } = screen;
   noteSeen(work, screen, key);
   const editing = c.req.query("edit");
+  const pulls = whole.refs.filter(({ kind }) => kind === "pull");
+  const pull = pullAsked(screen, pulls);
+  const issues = { label: KIND_WORDS[lang].issues, href: `${projectAddress(issue.project)}/issues` };
+  if (pull) {
+    const centre = diffPart(screen, pull, await readDiff(work, pull, pageAsked(screen)), { pulls });
+    return c.html(
+      await inside(it, {
+        at: "issues",
+        place: screen.url.search,
+        title: `${key} ${DIFF_WORDS[lang].diff}`,
+        trail: [issues, { label: key, href: `/issues/${key}` }, { label: DIFF_WORDS[lang].diff }],
+        tools: false,
+        draw: () => ({ centre }),
+      }),
+    );
+  }
+  if (seesDiffs(screen)) readAhead(work, pulls);
   const draw = (answers: SomeAnswers<ShownRows>) => {
     const shown = shownFrom(answers, { screen, row: issue, whole, editing });
     const isEditing = editing === "1" && shown.mayChange;
@@ -60,7 +79,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       at: "issues",
       place: editing === "1" ? "edit" : undefined,
       title: `${key} ${issue.title}`,
-      trail: [{ label: KIND_WORDS[lang].issues, href: `${projectAddress(issue.project)}/issues` }, { label: key }],
+      trail: [issues, { label: key }],
       queries: shownQueries(work, issue, whole),
       draw,
       scripts: [ISSUE_SCRIPT],

@@ -120,6 +120,10 @@ export interface RefRow {
   page_id: string | null;
   /** Of a pull request: its newest commit, where that is known. */
   head: string | null;
+  /** And how much it changes, where that is known: files, and the lines that come and go. */
+  files: number | null;
+  additions: number | null;
+  deletions: number | null;
   created_at: string;
   updated_at: string;
 }
