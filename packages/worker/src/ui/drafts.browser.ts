@@ -42,6 +42,11 @@ export function forgetDrafts(form: HTMLFormElement): () => void {
   };
 }
 
+/** These words are begun in the field of this name, unless something else is. */
+export function begin(name: string, words: string): void {
+  if (!isBegun(name)) keep(PREFIX + name, words);
+}
+
 /** Where nothing is asked any more, what was written in answer is a draft for the field that `data-else` names. */
 export function passDraftsOn(form: HTMLFormElement): void {
   for (const field of all<Field>("[data-else]", form)) {

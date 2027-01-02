@@ -65,6 +65,9 @@ export type Happening =
   | "accepted"
   | "unaccepted"
   | "returned"
+  | "tries"
+  | "tried"
+  | "untried"
   | "sprint"
   | "put_by"
   | "doer";

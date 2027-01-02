@@ -1,9 +1,9 @@
 import { type IssueState, isClosed, PRIORITY_NAMES } from "@codesk/shared";
 import { FRONT_WORDS } from "../fronts/words.ts";
 import type { Comment } from "../ui/comment.ts";
-import { type Html, html } from "../ui/html.ts";
+import { type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
-import { STATES, stateSign } from "../ui/parts.ts";
+import { STATES, stateSign, title } from "../ui/parts.ts";
 import { out, valueMenu } from "../ui/pieces.ts";
 import { addressAfter, type Screen } from "../ui/screen.ts";
 import { whoDid } from "../ui/who.ts";
@@ -36,6 +36,10 @@ export function headOf(one: Said, screen: Screen): Pick<Comment, "id" | "who" | 
   const tag = one.asks === 1 ? t.question : one.answers === 1 ? t.decided : one.reports === 1 && t.report;
   return { id: one.id, who: whoWrote(one, screen), at: one.created_at, tag };
 }
+
+/** Under a report: who else has looked at what it hands over, and what came of that. */
+export const checkedLine = ({ checked }: Pick<CommentRow, "checked">, lang: Lang): Piece =>
+  checked && html`<p class="checked"><span class="tag">${ISSUE_WORDS[lang].checked}</span> ${title(checked)}</p>`;
 
 /** "App#251" for a pull request, "App@1a2b3c4" for a commit, else the address without its scheme. */
 export function shortAddress(url: string): string {

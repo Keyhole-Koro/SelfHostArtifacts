@@ -39,6 +39,11 @@ export async function changeIssue(key: string, { pictures: files, ...change }: I
     change.body = withPictures(change.body ?? now.body, pictures);
   }
   const changed = await signedJson<IssueChangeResponse>(session(), "PATCH", `/api/v1/issues/${k}`, change);
+  // A site before 1.2.0 drops what it does not know, and says nothing of it.
+  if ((change.tries || change.checked !== undefined) && changed.issue.tries === undefined)
+    changed.notes.push(
+      "This site is older than CoDesk 1.2.0: it has kept neither what there is to try nor who has checked it. Write that in the report, or have the site updated.",
+    );
   return { changed, pictures };
 }
 
@@ -72,8 +77,24 @@ export const CHANGES = {
 };
 const { state: _, ...CHANGES_BUT_STATE } = CHANGES;
 
-/** What an agent has made, for whoever looks at it. */
-const REPORT = { report: value, "report-file": value };
+/** What an agent has made, for whoever looks at it, and what only they can tell of it. */
+const REPORT = { report: value, "report-file": value, checked: value, "tries-file": value };
+
+/** What there is to try, as the file has it. The site says what is wrong with one of them. */
+function triesOf({ "tries-file": file }: Given<typeof REPORT>): IssueUpdate["tries"] {
+  const text = fileOf(file, "tries-file");
+  if (text === undefined) return undefined;
+  try {
+    const tries: unknown = JSON.parse(text);
+    if (Array.isArray(tries)) return tries as IssueUpdate["tries"];
+  } catch {
+    // It is told below.
+  }
+  throw badArgs(
+    '--tries-file takes a file with JSON: [{"title": "Turn the phone", "expect": "The map fills the screen", "device": "iPhone", "url": "https://…"}]; device and url can be left out, and [] leaves nothing to try.',
+  );
+}
+
 function reportOf(o: Given<typeof REPORT>): string | undefined {
   if (o.report !== undefined && o["report-file"] !== undefined)
     throw badArgs("Give the report with --report or with --report-file, not both.");
@@ -116,12 +137,20 @@ const editCommand = command({
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
                       [--ask <question> [--choice <c>]… [--recommend <c>] [--owner]] [--report <text> | --report-file <file>]
-                                    --report hands over what you made: the issue is in review, and its receiver reads this`,
+                      [--checked <who looked at it, and what came of it>] [--tries-file <file.json>]
+                                    --report hands over what you made: the issue is in review, and its receiver reads this.
+                                    --tries-file names what only a person can tell of it, such as how it is on a phone:
+                                    [{"title": what to do, "expect": what is right then, "device"?: "iPhone", "url"?: …}]`,
   words: [0, Infinity],
   options: { ...CHANGES, ...REPORT },
   run: async ({ words, options }) => {
     const key = onlyIssue("edit", words, " --state in_progress, or what else is to change");
-    const change = given({ ...changeFrom(options), report: reportOf(options) });
+    const change = given({
+      ...changeFrom(options),
+      report: reportOf(options),
+      checked: options.checked,
+      tries: triesOf(options),
+    });
     if (!Object.keys(change).length) throw usage("edit <key> with what to change, e.g. --state in_progress");
     return (await changeIssue(key, change)).changed;
   },
@@ -236,6 +265,28 @@ const editTool = tool({
       .describe(
         "Hands over what you made, in Markdown, and sets the issue to in_review: what is other now for whoever uses it, how you checked it, and what is left. " +
           "A person reads it to receive the work or give it back, so write it for somebody who has seen none of it",
+      ),
+    checked: z
+      .string()
+      .optional()
+      .describe("With a report: who else has looked at what you made, and what came of it, in a sentence or two"),
+    tries: z
+      .array(
+        z.strictObject({
+          title: z.string().describe("What to do, in a few words"),
+          expect: z.string().describe("What it is like when all is well, so that they can tell"),
+          device: z.string().nullable().optional().describe('On what, if it matters: "iPhone", "PC"'),
+          url: z
+            .string()
+            .nullable()
+            .optional()
+            .describe("Where it begins. Not one that is a key by itself: it is shown"),
+        }),
+      )
+      .optional()
+      .describe(
+        "What only a person can tell of what you made, such as how it is on a real phone; two or three at most, and nothing that you or another agent can check. " +
+          "It waits for them with a button for right and one for wrong, also once the issue is done. Names all there is to try: what you leave out is gone. What was not right is asked again with your next report",
       ),
   }),
   run: async ({ issue: named, edits, ...change }, agent) => {

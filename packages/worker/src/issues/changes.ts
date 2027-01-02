@@ -20,9 +20,10 @@ import { addRefs, changeRefs, followText } from "./refs.ts";
 import { lapse } from "./reviewed.ts";
 import { type EventRow, type IssueRow, keyOf } from "./rows.ts";
 import { indexIssue } from "./search.ts";
-import { checkFree, moveTo, stateFields } from "./states.ts";
+import { checkFree, moveTo, stateFields, tryAnew } from "./states.ts";
 import { asItIs } from "./store.ts";
 import { trackerFor } from "./trackers.ts";
+import { changeTries } from "./tries.ts";
 import { type Change, changing, newIssue, tell, untilWritten } from "./writing.ts";
 
 export async function createIssue(work: Work, input: IssueCreate): Promise<IssueRow> {
@@ -119,6 +120,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   notes.push(...(await changeRefs(work, change, update)));
   notes.push(...(await changeDecision(work, change, update, state)));
   report(work, change, update, state);
+  await changeTries(db, change, update, state);
 
   if (fields.title !== undefined || fields.body !== undefined) statements.push(...indexIssue(issue.id));
   if (fields.body !== undefined) statements.push(...followText(work.config.origins, change, issue.body, fields.body));
@@ -212,7 +214,7 @@ function changeState(change: Change, { state, duplicate_of, report, branch, take
 }
 
 /** What there is to look at, for whoever receives it. */
-function report({ config }: Work, change: Change, { report }: IssueUpdate, state: IssueState): void {
+function report({ config }: Work, change: Change, { report, checked }: IssueUpdate, state: IssueState): void {
   if (report === undefined) return;
   if (state !== "in_review")
     throw new Refusal(
@@ -220,7 +222,7 @@ function report({ config }: Work, change: Change, { report }: IssueUpdate, state
       "not_in_review",
       `A report is for an issue in review, and ${keyOf(change.issue)} is ${STATE_NAMES[state]}. Write a comment, or set it to in_review with the report.`,
     );
-  change.statements.push(...handOver(config.origins, change, report));
+  change.statements.push(...handOver(config.origins, change, report, checked), tryAnew(change.issue.id));
 }
 
 /** What is to be decided: a question, nothing any more (null), or that the owner put it on top. */

@@ -1,6 +1,21 @@
 # What changed
 
-## 1.1.0 (not released yet)
+## 1.2.0 (not released yet)
+
+Update the site first (`pnpm run deploy`, or a push to `publish`): it adds a table to the database. Then the command on each
+computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site. A new one tells
+you when the site is too old to keep what there is to try.
+
+### New
+
+- **What only you can tell, you are asked for.** With its report an agent names what it cannot check itself, such as how
+  something is on your phone. Each has two buttons, "It is right" and "Not right"; what you write with the second reaches
+  the agent. They stay until you have answered, also after the merge: the place "To try" of a project has what is left, by
+  device. A report can say as well who has checked the work before you. See
+  [docs/issues.md](docs/issues.md#things-that-only-you-can-tell).
+  - Agents name them with `tries` and `checked` in the tool `issue_update`, or with `--tries-file` and `--checked`.
+
+## 1.1.0 (2027-01-02)
 
 Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
 each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.

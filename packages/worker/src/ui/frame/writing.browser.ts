@@ -3,7 +3,7 @@
  * meanwhile, the network may be gone or the session over.
  */
 import { all, type Field, find, isConverting, on } from "../dom.browser.ts";
-import { followDrafts, forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
+import { begin, followDrafts, forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
 import { fitAll, keepFit } from "../fit.browser.ts";
 import { keepTicks } from "./menus.browser.ts";
 
@@ -42,6 +42,8 @@ export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
   if (keepTicks(form, sent)) return;
   if (form.matches(AGAIN)) again(form, sent);
   if (form.closest(".toast")) writeAgain();
+  const { writes, words } = form.dataset;
+  if (writes && words) begin(writes, words);
   writeAgain = nothing;
   const fields = all<Field>("[data-draft]", form);
   const more = fields.filter(({ name, value }) => value !== sent.get(name)).map((field) => wroteOn(field, sent));

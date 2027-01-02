@@ -20,6 +20,7 @@ import { homeScreens } from "./home/screens.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
 import { receiveScreen } from "./issues/screens/receive.ts";
+import { triesScreen } from "./issues/screens/tries.ts";
 import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.ts";
@@ -126,6 +127,7 @@ app.route("/projects", projectPages);
 app.route("/", sprintScreens);
 app.route("/issues", issuePages);
 app.route("/", receiveScreen);
+app.route("/", triesScreen);
 for (const screens of [
   newPageScreens,
   pageScreen,

@@ -60,7 +60,7 @@ function panesIn(cookie: string): Pick<Screen, "folded" | "leftStays"> {
 export const isFolded = ({ folded }: Pick<Screen, "folded">, pane: Pane, byItself: readonly Pane[] = []): boolean =>
   folded[pane] ?? byItself.includes(pane);
 
-type Changes = Readonly<Record<string, string | number | null | undefined>>;
+export type Changes = Readonly<Record<string, string | number | null | undefined>>;
 
 /** Tells a screen what was just done, for a line that says so. No other address on that screen takes it along. */
 const DID = "did";

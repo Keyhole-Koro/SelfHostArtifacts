@@ -38,13 +38,17 @@ export const hueIn = ({ projects }: Scene, name: string | null | undefined): num
 
 /**
  * The places inside a project: its top, what it does now and next (sprints/screens/), what is to be received there
- * (issues/screens/receive.ts), and all of a kind.
+ * (issues/screens/receive.ts), what is to be tried (issues/screens/tries.ts), and all of a kind.
  */
-export type At = "top" | "sprint" | "review" | FrontKind;
+export type At = "top" | "sprint" | "review" | "try" | FrontKind;
 
 /** Where whoever receives what was made looks at one issue after the other; `key` is the one that they begin with. */
 export const reviewAddress = (project: string, key?: string): string =>
   `${projectAddress(project)}/review${key ? `?${new URLSearchParams({ issue: key })}` : ""}`;
+
+/** Where they try what only a person can tell of what was made; `on`: of that, what is tried on this device. */
+export const tryAddress = (project: string, on?: string): string =>
+  `${projectAddress(project)}/try${on === undefined ? "" : `?${new URLSearchParams({ on })}`}`;
 
 /** Where a row leads: an issue opens beside the list, a page in the place of it. */
 export const rowAddress = ({ screen }: Scene, of: FrontKind, id: string): string =>

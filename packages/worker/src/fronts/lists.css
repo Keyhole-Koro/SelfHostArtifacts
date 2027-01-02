@@ -25,6 +25,10 @@
 .chips + .is-list {
   margin-top: -6px;
 }
+/* What opens when it is tapped begins under them, or the finger meets the line of chips. */
+.chips + .asks {
+  margin-top: 12px;
+}
 
 /* ---- The parts of a long list ---- */
 .parts {

@@ -17,6 +17,7 @@ import { review, unreview } from "../reviewed.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
 import { trashIssue } from "../trash.ts";
+import { tried, untried } from "../tries.ts";
 import { isLinkKind } from "./facts.ts";
 import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
 
@@ -46,10 +47,10 @@ async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow 
 /**
  * A form says in `back` what the screen is to say when it is done (addressAfter), but not yet what has come of it. That
  * is put behind it here: "moved.HAR-3.todo" was in "todo", and "moved.HAR-3.todo.done" is in "done" now;
- * "answered.HAR-3.<its id>" names the comment with the answer.
+ * "answered.HAR-3.<its id>" names the comment with the answer, and so does "wrong.HAR-3.<what they tried>.<its id>".
  */
 const withResult = (back: string | undefined, result: string): string | undefined =>
-  back?.replace(/(\.(?:moved|answered|told)\.[\w.-]+)$/, `$1.${result}`);
+  back?.replace(/(\.(?:moved|answered|told|wrong|returned)\.[\w.-]+)$/, `$1.${result}`);
 const settledInstead = (back: string | undefined): string | undefined => back?.replace(/\.answered\./, ".settled.");
 
 /**
@@ -121,12 +122,32 @@ issueForms.post(`${KEY}/accept`, passkeyed, fromForm, async (c) => {
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });
 
-/** Or something is to be different, which they write. */
+/** Or something is to be different, which they write, if they have not when they tried it. */
 issueForms.post(`${KEY}/return`, passkeyed, fromForm, once, async (c) => {
   const issue = await itsIssue(c);
   const f = await formFields(c);
-  await giveBack(c.var.work, issue, written(f.one("body")));
+  const body = f.one("body");
+  await giveBack(c.var.work, issue, body === undefined ? undefined : written(body));
   return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
+});
+
+/**
+ * They have tried something of it: it is right (`good`), or they write what is not; or they take that back. Whether the
+ * issue goes back with what is not right shows only now: it may have been merged since the screen was drawn. That one then
+ * goes on at `returned`.
+ */
+issueForms.post(`${KEY}/tries/:id`, passkeyed, fromForm, once, async (c) => {
+  const { work } = c.var;
+  const [issue, id] = [await itsIssue(c), c.req.param("id")];
+  const f = await formFields(c);
+  const back = f.one("back");
+  if (f.one("take_back")) {
+    await untried(work, issue, id, f.one("comment"));
+    return c.redirect(backTo(c, back, keyOf(issue)), 303);
+  }
+  const { is, comment } = await tried(work, issue, id, f.one("good") ? undefined : written(f.one("body")));
+  const next = (is === "returned" && f.one("returned")) || back;
+  return c.redirect(backTo(c, comment ? withResult(next, comment) : next, keyOf(issue)), 303);
 });
 
 /** The owner says who that is; nobody: they do so themselves. */

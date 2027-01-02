@@ -37,6 +37,7 @@ export function purgeIssues(cutoff: string): Sql[] {
     theirs(sql`issue_labels`),
     theirs(sql`issue_refs`),
     theirs(sql`issue_comments`),
+    theirs(sql`issue_tries`),
     theirs(sql`issue_events`),
     theirs(sql`issue_file_uses`),
     theirs(sql`issue_work`),

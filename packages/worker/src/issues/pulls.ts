@@ -20,7 +20,7 @@ import type { Work } from "../core/work.ts";
 import { type Author, onGitHub } from "./history.ts";
 import { waitAgain } from "./questions.ts";
 import { ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed, keyOf, type RefRow } from "./rows.ts";
-import { moveTo } from "./states.ts";
+import { moveTo, tryAnew } from "./states.ts";
 import { keysFor } from "./trackers.ts";
 import { type Change, setIssue, tell, untilWritten, written } from "./writing.ts";
 
@@ -75,6 +75,8 @@ interface Case extends Omit<Change, "by"> {
   setAt: string | undefined;
   /** It is an alarm that only the check closes that has found it (alarms/alarms.ts): a merge mends nothing yet. */
   watched: boolean;
+  /** Whoever receives it has said what is not right of it, and it was not handed over again since (tries.ts). */
+  wrong: boolean;
   /** The newest of the news that say something new. */
   news?: News;
   /** Of the news: the branch of a pull request that is open, and those of the ones that were merged. */
@@ -98,7 +100,7 @@ interface About {
 async function casesFor(db: D1Database, { keys, urls, project }: About): Promise<Case[]> {
   const about = sql`(select i.id from ${issuesNamed(keys.map((key) => issueRef(key)!))}
     union select issue_id from issue_refs where url in ${among(urls)})`;
-  const [issues, refs, set, watched] = await allOf(db, [
+  const [issues, refs, set, watched, wrong] = await allOf(db, [
     sql<IssueRow>`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id in ${about} and i.deleted_at is null
       and ${project === null ? sql`true` : sql`i.project = ${project}`} order by i.project, i.number`,
     sql<RefRow>`select * from issue_refs where kind in ('pull', 'commit') and issue_id in ${about}`,
@@ -108,6 +110,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
         or (kind = 'state' and json_extract(detail, '$.by') is null))
       group by issue_id`,
     sql<{ issue_id: string }>`select issue_id from alarms where watched = 1 and issue_id in ${about}`,
+    sql<{ issue_id: string }>`select issue_id from issue_tries where result = 'bad' and issue_id in ${about}`,
   ]);
   const at = new Date().toISOString();
   return issues.map((issue) => {
@@ -122,6 +125,7 @@ async function casesFor(db: D1Database, { keys, urls, project }: About): Promise
       was: standing(own),
       setAt: set.find((one) => one.issue_id === issue.id)?.at,
       watched: watched.some((one) => one.issue_id === issue.id),
+      wrong: wrong.some((one) => one.issue_id === issue.id),
       landed: [],
     };
   });
@@ -163,16 +167,26 @@ function move(c: Case): void {
   // Once somebody has received it, it only waits for all of them to be merged, also where they do not say that they end it.
   const isMerged = moves === "done" || !refs.some(isOnItsWay);
   const next = news && isReceived(c) && is !== "dropped" ? (isMerged ? "done" : undefined) : moves;
-  const to = next && isClosed(next) && c.watched ? undefined : next;
+  const ends = next !== undefined && isClosed(next);
+  const to = ends && c.watched ? undefined : ends && c.wrong && !isReceived(c) ? afterWrong(issue.state) : next;
   if (news && to) {
     moveTo({ ...c, by: news.by }, to, news.url);
-    if (isClosed(issue.state) && !isClosed(to)) c.statements.push(waitAgain(issue.id));
+    if (isClosed(issue.state) && !isClosed(to)) {
+      c.statements.push(waitAgain(issue.id));
+      if (c.wrong) c.statements.push(tryAnew(issue.id)); // It is being mended after all.
+    }
   }
   // Whoever wants to start the issue is told where the work is. Once a part is merged, its branch is done with it.
   if (!issue.branch && c.running) c.fields.branch = c.running;
   else if (issue.branch && c.landed.includes(issue.branch) && !isClosed(to ?? issue.state))
     c.fields.branch = c.running ?? null;
 }
+
+/**
+ * Where a merge leaves an issue of which something is not right. Whether that is mended by it GitHub cannot tell, so they
+ * look at it again: it is in review. Where nobody has begun to mend it, it still waits for that.
+ */
+const afterWrong = (state: IssueState): IssueState | undefined => (state === "in_progress" ? "in_review" : undefined);
 
 /** Somebody has received it, and still has with this news (receiving.ts). */
 const isReceived = ({ issue, fields }: Case): boolean =>

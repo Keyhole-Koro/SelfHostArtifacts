@@ -84,7 +84,7 @@ every copy of it on a computer at the same time.
 | `comments`, `comment` | Read what was said of a page; answer, and settle it |
 | `issue_list`, `issue_read` | The issues of the project; one of them whole |
 | `issue_next` | Take up the next issue that you have reviewed, when you told it to work through them |
-| `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | Make and change them, hand over what was made, write under them, ask you to decide |
+| `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | Make and change them, hand over what was made and what only you can try of it, write under them, ask you to decide |
 | `sprint_read`, `sprint_plan` | What a project does now and what is planned next; propose the goal and the issues of that |
 | `front_read`, `front_change` | What a project shows first, and what you wished for there; change it |
 | `secret_share`, `secret_request`, `secret_send`, `secret_status`, `secret_delete` | Hand somebody a value that only their browser can read |

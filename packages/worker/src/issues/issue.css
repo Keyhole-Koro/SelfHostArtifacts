@@ -454,6 +454,109 @@ textarea.title {
 .receive > .fold + .more {
   margin-top: 8px;
 }
+/* Who else has looked at what was made */
+.checked {
+  margin-top: 12px;
+  font-size: var(--t2);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.checked > .tag {
+  margin-right: 4px;
+}
+/* ---- What only a person can tell of what was made (try-part.ts, screens/tries.ts) ---- */
+.tries {
+  margin-top: 6px;
+}
+.try {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 12px 0;
+}
+.try + .try {
+  border-top: 1px solid var(--line);
+}
+.try > :not(.try-sign) {
+  grid-column: 2;
+}
+.try > .t {
+  grid-row: 1;
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* The same dot as at a question that waits for them; then what they said of it. */
+.try > .try-sign {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--ink);
+}
+.try > .try-sign:empty::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.6px var(--ink-3);
+}
+.try > .try-sign[data-is="left"]::before {
+  background: var(--shu);
+  box-shadow: none;
+}
+.try-when {
+  margin-top: 2px;
+  line-height: 1.6;
+}
+.try > small,
+.try-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.try > .soft {
+  margin-top: 6px;
+}
+.try-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 10px;
+}
+.try-acts > p {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.try-acts > p > a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+/* The way to it stands before what they say of it, which is at the end, for the thumb. */
+.try-acts > a:first-child {
+  margin-left: -14px;
+}
+.try-acts > .back {
+  margin-left: auto;
+}
+.try-acts > .back[open] {
+  flex: 1 1 100%;
+  margin-left: 0;
+}
+.try-acts > .back[open] > summary,
+.try-acts:has(> .back[open]) > form {
+  display: none;
+}
 /* What they do with it stays at the lower edge of the sheet, in the same place from issue to issue, and all else goes by
    under it. */
 .centre:has(> .decide) {
