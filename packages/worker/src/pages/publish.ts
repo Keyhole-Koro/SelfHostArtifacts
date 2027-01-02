@@ -4,7 +4,7 @@ import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { first, sql } from "../core/sql.ts";
+import { first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { record, refreshUpdate } from "./activity.ts";
@@ -33,6 +33,9 @@ export interface How {
   /** The page saved by itself, while somebody filled in its fields. */
   autosave?: boolean;
 }
+
+/** What is written together with a new page, by its id, or not at all: neither is the page, unless `holds` is true. */
+export type Beside = (id: string) => { holds: Sql; statements: Sql[] };
 
 /** Publishes a new page. `closed`: only the owner sees it, until they let somebody in. */
 export async function publishPage(
@@ -66,13 +69,16 @@ export async function createPage(
   work: Work,
   version: NewVersion,
   { project, parent, set, restriction }: Place & { restriction?: Restriction | undefined },
-  how: How = {},
+  { beside, ...how }: How & { beside?: Beside } = {},
 ): Promise<Made> {
   const made = { id: randomId(), version: 1, project };
+  const more = beside?.(made.id);
   const above = parent === undefined ? ((await homeOf(work.db, project))?.id ?? null) : parent;
   const place = { project, parent: above, set, restriction };
   // A page takes on what restricts the one above it. Under one that is in the trash by now, it would be open to all.
-  if (!(await insertPage(work.db, made.id, version, makerOf(work), place, canHold(above, project)))) {
+  const fits = canHold(above, project);
+  const holds = more ? sql`${fits} and ${more.holds}` : fits;
+  if (!(await insertPage(work.db, made.id, version, makerOf(work), place, { holds, statements: more?.statements }))) {
     if (above) await checkParent(work, above, project);
     throw new Refusal(409, "overtaken", "Something that this page needs has just been changed. Try again.");
   }

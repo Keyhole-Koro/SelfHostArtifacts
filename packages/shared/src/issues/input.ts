@@ -1,6 +1,6 @@
 /** What the site takes about issues, from agents and from the forms of its pages. */
 import { z } from "zod";
-import { oneLine, projectSchema } from "../manifest.ts";
+import { HOSTNAME, oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
@@ -289,20 +289,50 @@ const stepName = oneLine.pipe(
     .refine((name) => isRunName(name, { steps: true }), STEP_NAME_IS),
 );
 
+/** The file of a workflow, from the root of the repository; its name alone will do. */
+const workflowFile = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(
+    /^(?:\.github\/workflows\/)?[\w-][\w.-]*\.ya?ml$/,
+    "name the file of a workflow (.github/workflows/alerts.yml)",
+  )
+  .transform((file) => (file.includes("/") ? file : `.github/workflows/${file}`));
+
+const RUN_PAGE_TITLE_IS =
+  "a page about a run is called with {title}, which is the title of the issue: {title}: explained";
+/** The page that a run of a workflow may write about what another one has found. */
+const runPage = z.object({
+  /** What it is called. What the run itself says is in the page only, as agents read the names of pages on an issue. */
+  title: oneLine.pipe(
+    z
+      .string()
+      .max(100)
+      .regex(/^[^{}]*\{title\}[^{}]*$/, RUN_PAGE_TITLE_IS),
+  ),
+  /** The workflow that writes it, which may be the same one. */
+  workflow: workflowFile,
+  /** Where its links may lead. */
+  hosts: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(253)
+        .refine((host) => HOSTNAME.test(host) && !host.startsWith("*"), "name each host by itself (github.com)"),
+    )
+    .max(20)
+    .transform((hosts) => [...new Set(hosts)])
+    .default([]),
+});
+
 /** Whose runs make issues, and what the owner is asked about each: they say yes to all of this, or no. */
 export const runRuleSchema = z.object({
   project: projectSchema,
   source: hookSourceSchema.refine((source) => source.includes("/"), "name one repository (my-org/app)"),
-  /** The file of the workflow, from the root of the repository; its name alone will do. */
-  workflow: z
-    .string()
-    .trim()
-    .max(200)
-    .regex(
-      /^(?:\.github\/workflows\/)?[\w-][\w.-]*\.ya?ml$/,
-      "name the file of a workflow (.github/workflows/alerts.yml)",
-    )
-    .transform((file) => (file.includes("/") ? file : `.github/workflows/${file}`)),
+  workflow: workflowFile,
   run_name: runName,
   /** What a run of the same workflow is called that says of an earlier one, by its {env} and {id}, that it is over. */
   over_name: runName.optional(),
@@ -313,8 +343,17 @@ export const runRuleSchema = z.object({
   labels: labels.optional(),
   question: choice,
   choices: choosing.choices,
+  page: runPage.optional(),
 });
 export type RunRule = z.infer<typeof runRuleSchema>;
+
+/** A page that a run sends, with the token by which GitHub says which run it is. */
+export const runPageSchema = z.object({
+  /** What the run is called whose issue the page is for. */
+  run: oneLine.pipe(z.string().min(1).max(2000)),
+  markdown: z.string().trim().min(1, "the page is empty"),
+});
+export type RunPage = z.infer<typeof runPageSchema>;
 
 /** A run as GitHub tells of it, down to what an issue says of it. Nothing that a log, a commit or an agent says is in it. */
 export const runSchema = z.object({

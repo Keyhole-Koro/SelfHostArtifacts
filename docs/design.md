@@ -138,6 +138,7 @@ example.com なら `APP_HOST = "codesk.example.com"`。
 | `/diagrams?kinds=…` | 後から足した種類の図を描くスクリプト（JSON） | root・viewer |
 | `/issues/:key`, `/issues/new` | 課題 1 件（`/issues/HAR-12`）、新しい課題。下の「課題（Issues）」 | root・viewer |
 | `/hooks/github/:id` | GitHub の webhook の受け口（POST） | GitHub の署名（HMAC） |
+| `/hooks/pages` | workflow の実行が書いたページの受け口（POST） | GitHub が実行に出すトークン（OIDC） |
 | `/api/v1/*` | エージェント用 API | 端末の署名 |
 
 ## ページ本体の隔離
@@ -829,6 +830,13 @@ alter table secrets add column mode text not null default 'request';  -- request
 - **途中も実行が伝える**（2027-01-02）: 見つけたものを自分で直す workflow は、どこまで進んだかを `step_name` に合う名前の実行で伝える。`{is}` は 3 つだけ: 自動で進んでいる（`on`）、持ち主の番（`turn`）、進めない（`stuck`）。設定に `step_name` があると、実行が終わっても聞かず、`stuck` のときだけ許された質問と選択肢で聞く。`turn` は、することが GitHub の側にある（PR をマージする）ので、選択肢の無い質問にする。次の段が来たら、その質問は答えなしで片付く
   - 遅れて届いた前の段が後の段を消さないように、実行の番号（`issue_runs.step_n`）が進むときだけ書く
   - 名前に入れるのは PR の番号だけ（`{pull}`）で、アドレスは実行のリポジトリから作る。題は文字のまま出す。名前で、ほかの場所へのリンクを持ち主に見せることはできない
+- **説明はページに書ける**（`run-pages.ts`、2027-01-02）: 見つけたものの説明を、許された workflow（`page_workflow`）の実行が `POST /hooks/pages` に Markdown で送る。その実行名の課題に、ページが 1 つ付く（`issue_runs.page`）。もう一度送ると、同じページの次の版になる
+  - **鍵は渡さない。** GitHub が実行に出す身分証（OIDC のトークン、RS256）を、GitHub の公開の鍵で確かめる（`core/github-token.ts`）。あて先（`aud`）がこのサイトで、リポジトリ・workflow のファイル・ブランチ・始まり方が設定のとおりのときだけ受け取る。鍵を GitHub に置くと、漏れたときに誰でも書ける。トークンは数分で切れ、どの実行かを偽れない
+  - リポジトリは名前だけでなく番号（`issue_runs.repo_id`）でも見る。名前は、手放すとほかの人が取れる。番号と既定のブランチは、署名付きの知らせ（webhook）が課題を作ったときに覚える
+  - **課題には、送られた文を 1 字も入れない。** 課題はエージェントが読んでコードを直すので、AI が外の人の文を読んで書いたものを混ぜない。ページの題も、許された形（`page_name`）と課題の題から作る。ページを読むエージェントには、誰も確かめていないことを先に言う（`by_run`）
+  - **中身は読むものだけ**（`render/plain.ts`）: 文・表・コード・図と、許されたホストへのリンク。ページを描くのと同じ marked で読み、知らない種類は断る。リンクは `https://` の後のホストだけを見て、その後ろが `/`・`?`・`#` か終わりでないものは断る（`github.com&#46;evil.example` のような書き方に騙されないため）
+  - 持ち主のしたことが先: 人が直したページ、消したページ、消した課題には書かない
+  - 課題への登録とページの 1 版目は 1 つの `batch`。同時に 2 つ来ても、ページは 1 つ
 
 ### 緊急（`alarms/`）
 
@@ -1055,6 +1063,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 `0041_pull_sizes.sql` は、PR が何ファイル・何行を変えるか（`issue_refs.files`・`additions`・`deletions`）。
 
 `0042_run_steps.sql` は、どこまで進んだか（`issue_runs.step`・`step_n`・`pull`・`asks`）と、それを伝える実行の名前（`issue_run_rules.step_name`）。
+
+`0043_run_pages.sql` は、実行が書くページ（`issue_runs.page`）と、それを許す設定（`issue_run_rules.page_name`・`page_workflow`・`page_hosts`）、実行のリポジトリの番号と既定のブランチ（`issue_runs.repo_id`・`branch`）。
 
 - 課題の変更のベルの通知（決めてほしいものの数だけがヘッダーに出る）
 - GitHub への書き込み（pull request に課題へのリンクを足すなど）

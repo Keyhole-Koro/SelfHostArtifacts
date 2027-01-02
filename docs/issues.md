@@ -293,6 +293,46 @@ yes the ones before stay. To end it, open the settings of the project.
 - The webhook has to send "Workflow runs". The command makes one that does; one that is there already it leaves as it is,
   and says what to change.
 
+### A page that explains it
+
+What a run has found may need more words than a title, such as what a hole in a library means for your project. A workflow
+can write them on a page, which stands with the issue of that run. You allow it together with the rest:
+
+```bash
+codesk issue connect --workflow alert-check.yml … \
+  --page "{title}: explained" --page-by explain.yml --page-hosts github.com,www.npmjs.com
+```
+
+The run needs no secret. GitHub gives it a token that says which run it is, and the site asks for nothing else:
+
+```yaml
+permissions:
+  id-token: write
+steps:
+  - env:
+      SITE: https://codesk.example.com
+      RUN: alert-check stg 7f-1 | Too many errors # what the run is called that the page is about
+    run: |
+      token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+        "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$SITE" | jq -r .value)
+      jq -n --arg run "$RUN" --rawfile markdown page.md '{$run, $markdown}' |
+        curl -sS --fail-with-body --retry 3 -H "Authorization: Bearer $token" --json @- "$SITE/hooks/pages"
+```
+
+- A run can write this one page and no other. Sent again, it is the next version of the same page. One that you have
+  changed or deleted stays as you left it.
+- `--page` is what the page is called. `{title}` is the title of the issue. Nothing that the run says gets into the issue:
+  agents read that, and an AI that has written the page may have read words of strangers. An agent that opens the page is
+  told that nobody has checked it.
+- It is in Markdown, of 100 kB at most, and has words, tables, code, [diagrams](pages.md#diagrams) and links. It has no HTML, no
+  pictures and no macros. Its links lead to the hosts in `--page-hosts`, by `https`, or to a section of the page (`#…`). What
+  looks like a mail address is a link too, such as `name@1.2.3`: write that as code. A page with anything else is refused,
+  and the answer says what it was.
+- `--page-by` is the workflow that writes it, in the same repository; without it, the one that makes the issues. As with
+  that one, only runs on the default branch count that were started by hand, by a program or by the clock.
+- GitHub may tell the site of a run a little later than the page comes. The answer is `no_issue` then: send it again after
+  a minute. This works with github.com, and not with a GitHub server of your own.
+
 ## Alarms
 
 What cannot wait stands at the top of every screen of yours until it is over: in one line, and at home in full. With a red

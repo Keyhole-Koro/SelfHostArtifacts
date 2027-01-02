@@ -3,7 +3,7 @@
  * with `codesk issue connect --workflow …`, and the owner says yes to all of it: until then no run counts. GitHub tells of
  * runs through the hook that tells of pull requests (hooks.ts); a rule opens no other way in.
  */
-import type { RunRule } from "@codesk/shared";
+import type { RunRule, RunRuleSummary } from "@codesk/shared";
 import { audit } from "../core/audit.ts";
 import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";
@@ -31,12 +31,23 @@ export interface RunRuleRow {
   labels: string;
   question: string;
   choices: string;
+  /** What the page is called that a run of `page_workflow` may write about each (run-pages.ts). Null: there is none. */
+  page_name: string | null;
+  page_workflow: string | null;
+  /** JSON: where the links of that page may lead. */
+  page_hosts: string | null;
   created_at: string;
   device_id: string;
   /** The computer that asked for it. */
   device_name: string | null;
   approved_at: string | null;
 }
+
+/** What such a rule says of the page. */
+export const pageOfRule = ({ page_name, page_workflow, page_hosts }: RunRuleRow): RunRuleSummary["page"] =>
+  page_name && page_workflow
+    ? { title: page_name, workflow: page_workflow, hosts: JSON.parse(page_hosts ?? "[]") }
+    : null;
 
 const RULES = sql`select r.*, d.name as device_name from issue_run_rules r left join devices d on d.id = r.device_id`;
 
@@ -61,6 +72,14 @@ export const rulesFor = (
       and ${project === null ? sql`true` : sql`r.project = ${project}`} order by r.project`,
   );
 
+/** Those in force by which a run of this workflow may write pages. */
+export const pageRulesFor = (db: D1Database, source: string, workflow: string): Promise<RunRuleRow[]> =>
+  all(
+    db,
+    sql`${RULES} where r.approved_at is not null and lower(r.source) = lower(${source})
+      and r.page_workflow = ${workflow} order by r.project, r.workflow`,
+  );
+
 /**
  * A computer asks for one. Asked again, it is the same request, or the rule that the owner has said yes to. Another wish
  * of the computer's about the same runs takes the place of the one that nobody has answered, under an id of its own: the
@@ -70,12 +89,15 @@ export async function askForRuns(work: Work, wanted: RunRule): Promise<{ rule: R
   const { db } = work;
   const { deviceId } = authorOf(work);
   const { project, source, workflow, run_name, over_name = null, step_name = null } = wanted;
-  const { priority = 0, question } = wanted;
+  const { priority = 0, question, page } = wanted;
+  const [page_name, page_workflow] = [page?.title ?? null, page?.workflow ?? null];
+  const page_hosts = page ? JSON.stringify(page.hosts) : null;
   const [labels, choices] = [wanted.labels, wanted.choices].map((all = []) => JSON.stringify(all)) as [string, string];
   const before = await first<RunRuleRow>(
     db,
     sql`${RULES} where ${aboutThe(wanted)} and run_name = ${run_name} and over_name is ${over_name}
       and step_name is ${step_name} and priority = ${priority} and labels = ${labels} and question = ${question} and choices = ${choices}
+      and page_name is ${page_name} and page_workflow is ${page_workflow} and page_hosts is ${page_hosts}
       order by r.approved_at is null, r.created_at limit 1`,
   );
   if (before) return { rule: before, asked: false };
@@ -83,9 +105,9 @@ export async function askForRuns(work: Work, wanted: RunRule): Promise<{ rule: R
   await batch(db, [
     sql`delete from issue_run_rules where ${aboutThe(wanted)} and approved_at is null and device_id = ${deviceId}`,
     sql`insert into issue_run_rules (id, project, source, workflow, run_name, over_name, step_name, priority, labels, question,
-        choices, created_at, device_id)
+        choices, page_name, page_workflow, page_hosts, created_at, device_id)
       values (${id}, ${project}, ${source}, ${workflow}, ${run_name}, ${over_name}, ${step_name}, ${priority}, ${labels},
-        ${question}, ${choices}, ${now}, ${deviceId})`,
+        ${question}, ${choices}, ${page_name}, ${page_workflow}, ${page_hosts}, ${now}, ${deviceId})`,
   ]);
   await audit(work, "issue.runs_ask", { type: "runs", id }, { metadata: { source, project, workflow } });
   return { rule: (await first<RunRuleRow>(db, sql`${RULES} where r.id = ${id}`))!, asked: true };
