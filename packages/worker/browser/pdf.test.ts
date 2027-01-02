@@ -161,6 +161,15 @@ describe("a PDF", () => {
     await expect(tab.getByText("1 / 12")).toBeVisible();
     await tab.keyboard.press("End");
     await expect(tab.getByText("12 / 12")).toBeVisible();
+    // The pages glide there. Pressed on the way, Home stops in WebKit as far from the top as it was from the end.
+    const at = () => tab.locator("#container").evaluate((el) => el.scrollTop);
+    await expect
+      .poll(async () => {
+        const before = await at();
+        await tab.waitForTimeout(400);
+        return (await at()) === before;
+      })
+      .toBe(true);
     await tab.keyboard.press("Home");
     await expect(tab.getByText("Sheet 1", { exact: true })).toBeInViewport();
     await tab.keyboard.press("Space");
