@@ -36,6 +36,9 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     made_meanwhile: ({ issue }) =>
       `${issue} changed while you were looking at it. Look at it again before you receive it.`,
     not_receiver: ({ issue }) => `Somebody else receives ${issue}.`,
+    tried: () => "You have said already how that was. Take it back first.",
+    not_made: ({ issue, state }) => `${issue} is “${KIND_WORDS.en.states[state]}” now, so there is nothing to try.`,
+    no_try: ({ issue }) => `${issue} has other things to try now.`,
     no_receiver: "They cannot see this project (any more), so they cannot receive anything in it.",
     not_asked: ({ issue }) => `Somebody else decides what ${issue} asks.`,
     for_owner: "Only the owner can decide this one.",
@@ -66,6 +69,9 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     made_meanwhile: ({ issue }) =>
       `見ているあいだに、${issue}が変わりました。もう一度確かめてから、受け取ってください。`,
     not_receiver: ({ issue }) => `${issue}を受け取るのは、ほかの人です。`,
+    tried: () => "もう答えています。変えるときは、先に取り消してください。",
+    not_made: ({ issue, state }) => `${issue}は、いま「${KIND_WORDS.ja.states[state]}」なので、試すものがありません。`,
+    no_try: ({ issue }) => `${issue}の試すことは、そのあいだに変わりました。`,
     no_receiver: "その人は、このプロジェクトを見られません。ほかの人を選んでください。",
     not_asked: ({ issue }) => `${issue}の質問に答えるのは、ほかの人です。`,
     for_owner: "これを決められるのは、オーナーだけです。",

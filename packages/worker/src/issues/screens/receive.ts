@@ -24,11 +24,12 @@ import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { answers, folded } from "../asked.ts";
 import { type CommentBy, wholeIssue } from "../detail.ts";
 import { findIssue } from "../issues.ts";
-import { headOf, pullRow, urgency } from "../pieces.ts";
+import { checkedLine, headOf, pullRow, urgency } from "../pieces.ts";
 import { isOnItsWay } from "../pulls.ts";
 import { isAskedHere, isReceived, receives } from "../receive-part.ts";
 import { type ToReceive, toReceiveQuery } from "../receiving.ts";
 import type { IssueRow } from "../rows.ts";
+import { notRight, saysTried, tryPart } from "../try-part.ts";
 import { facts } from "./facts.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import { type Shown, type ShownRows, shownFrom, shownQueries } from "./shown.ts";
@@ -57,6 +58,9 @@ const WORDS = inLanguages({
     merge: "Once you receive it, its pull requests can be merged. The issue is done with that.",
     accept: "Receive",
     giveBack: "Give back",
+    wrong: (n: number) =>
+      `Given back, work goes on with ${n === 1 ? "the one thing that is" : `the ${n} things that are`} not right.`,
+    leftToTry: (n: number) => `${n} to try`,
     why: "What is to be different?",
     doMyself: "I receive it",
     received: (key: string) => `${key} is received`,
@@ -84,6 +88,8 @@ const WORDS = inLanguages({
     merge: "受け取ると、PRをマージできるようになります。マージされると、課題は完了です。",
     accept: "受け取る",
     giveBack: "戻す",
+    wrong: (n) => `戻すと、おかしい${n}件を直してもらえます。`,
+    leftToTry: (n) => `試すこと ${n}`,
     why: "どこをどう直してほしいですか？",
     doMyself: "自分が受け取る",
     received: (key) => `${key}を受け取りました`,
@@ -113,7 +119,11 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
   const queue: Queue = { it, inReview, mine, at: key };
   if (!key || !issue) {
     const gone = issue?.project === it.project.name ? issue : undefined;
-    const draw = () => ({ left: list(queue), centre: nothing(queue, asked, gone), toast: done(screen) });
+    const draw = () => ({
+      left: list(queue),
+      centre: nothing(queue, asked, gone),
+      toast: saysTried(screen) ?? done(screen),
+    });
     return c.html(await inside(it, { at: "review", draw }));
   }
 
@@ -130,7 +140,7 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
         // Nothing is to begin here: what is given back goes on by itself.
         right: facts({ ...shown, decks: [] }, { but: ["pull", "page"] }),
         acts: steps(queue),
-        toast: done(screen),
+        toast: saysTried(screen) ?? done(screen),
       };
     },
     scripts: [ISSUE_SCRIPT],
@@ -179,6 +189,8 @@ function list(queue: Queue): Piece {
           !one.theirs && one.receiver,
           urgency({ state: "in_review", priority: one.priority }, screen.lang),
           time(one.accepted_at ?? one.since, screen.clock),
+          one.checked === 1 && ISSUE_WORDS[screen.lang].checked,
+          one.to_try > 0 && t.leftToTry(one.to_try),
         ],
         current: one.key === at,
       }),
@@ -237,7 +249,9 @@ function centre(shown: Shown, queue: Queue, below: Piece): Html {
       ...(whole && { tag: false }),
       page: `/issues/${key}`,
       apart: true,
-      text: whole ? html`<div class="md">${render(one.body)}</div>` : folded(one.body, render(one.body), screen.lang),
+      text: whole
+        ? html`<div class="md">${render(one.body)}</div>${checkedLine(one, screen.lang)}`
+        : folded(one.body, render(one.body), screen.lang),
     });
   const of = (kind: "pull" | "page") => refs.filter((ref) => ref.kind === kind);
   const toLook = [
@@ -250,7 +264,7 @@ function centre(shown: Shown, queue: Queue, below: Piece): Html {
     handed
       ? part(report ? words.report : t.lastWords, [], html`<div class="talk">${said(handed, true)}</div>`)
       : html`<p class="soft">${title(t.noReport)}</p>`
-  }${part(t.look, toLook)}${part(
+  }${tryPart(screen, shown)}${part(t.look, toLook)}${part(
     t.after,
     [],
     since.length > 0 && html`<div class="talk">${since.map((one) => said(one, false))}</div>`,
@@ -306,6 +320,19 @@ function decide(shown: Shown, queue: Queue): Html {
     );
   }
   if (!mayWrite) return drawn(onlyLooks(screen));
+  const accept = (isFirst: boolean) =>
+    form(
+      screen,
+      `/issues/${key}/accept`,
+      { version: issue.version, back: then("accepted") },
+      html`<button class="btn${isFirst ? " go" : ""}">${icon("check", 18)}${t.accept}</button>`,
+    );
+  // They have written already what is to be different, where they tried it.
+  const wrong = notRight(shown);
+  if (wrong)
+    return drawn(
+      html`<p>${title(t.wrong(wrong))}</p>${form(screen, `/issues/${key}/return`, { back: then("returned") }, html`<button class="btn go">${t.giveBack}</button>`)}${accept(false)}`,
+    );
   const field = writer(screen, {
     label: t.why,
     says: t.why,
@@ -315,7 +342,7 @@ function decide(shown: Shown, queue: Queue): Html {
     ends: html`<button type="reset" class="btn flat">${words.cancel}</button><button class="btn go">${t.giveBack}</button>`,
   });
   return drawn(
-    html`<p>${title(refs.some(isOnItsWay) ? t.merge : t.done)}</p><details class="edit back"><summary class="btn">${t.giveBack}</summary>${form(screen, `/issues/${key}/return`, { back: then("returned") }, field)}</details>${form(screen, `/issues/${key}/accept`, { version: issue.version, back: then("accepted") }, html`<button class="btn go">${icon("check", 18)}${t.accept}</button>`)}`,
+    html`<p>${title(refs.some(isOnItsWay) ? t.merge : t.done)}</p><details class="edit back"><summary class="btn">${t.giveBack}</summary>${form(screen, `/issues/${key}/return`, { back: then("returned") }, field)}</details>${accept(true)}`,
   );
 }
 

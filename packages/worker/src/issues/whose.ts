@@ -77,3 +77,6 @@ export const waitingByProject = (actor: Actor): Sql<{ project: string; waiting: 
       select +i.id, i.project from issues i where ${waitsFor(actor)} and i.deleted_at is null and i.state in ${OPEN}
       union select +i.id, i.project from issues i where ${toReceive(actor)})
     group by project`;
+
+/** Of the issue `i` of a query: how much there is that only a person can tell of it, and nobody has tried yet (tries.ts). */
+export const LEFT_TO_TRY = sql`(select count(*) from issue_tries y where y.issue_id = i.id and y.result is null)`;

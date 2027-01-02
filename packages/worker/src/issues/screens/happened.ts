@@ -79,6 +79,15 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? ["pushed to ", naming(text(url)), ", so it has to be looked at again"] : "took back that they received it",
     returned: () => "gave it back",
+    tries({ added, removed }) {
+      const [on, off] = [texts(added), texts(removed)];
+      return joined(
+        [on.length && `named what there is to try: ${quoted(on)}`, off.length && `left out ${quoted(off)} to try`],
+        " and ",
+      );
+    },
+    tried: ({ title, result }) => `tried ${quoted([text(title)])}: it is ${result === "good" ? "right" : "not right"}`,
+    untried: ({ title }) => `took back how ${quoted([text(title)])} was`,
     sprint({ from, to, now }) {
       if (!to) return `took it out of sprint ${from}`;
       if (now) return `had it done now, in sprint ${to}`;
@@ -138,6 +147,16 @@ const DID = inLanguages<Did>({
     unaccepted: ({ url }, naming) =>
       url ? [naming(text(url)), "にpushしたため、確かめ直しに変更"] : "受け取りを取り消し",
     returned: () => "戻し",
+    tries({ added, removed }) {
+      const [on, off] = [texts(added), texts(removed)];
+      return joined(
+        [on.length && `試すことに${quotedJa(on)}を追加`, off.length && `試すことから${quotedJa(off)}を除外`],
+        "、",
+      );
+    },
+    tried: ({ title, result }) =>
+      `${quotedJa([text(title)])}を試し、${quotedJa([result === "good" ? "よい" : "おかしい"])}と回答`,
+    untried: ({ title }) => `${quotedJa([text(title)])}の答えを取り消し`,
     sprint({ from, to, now }) {
       if (!to) return `スプリント${from}から除外`;
       if (now) return `スプリント${to}の先頭に追加`;

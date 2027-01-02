@@ -128,6 +128,15 @@ The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…`
 - When you are done with an issue, hand it over: `issue_update` with `report`, in Markdown. It says what is different now
   for whoever uses it, how you checked that and what is left, with links to the pages that show it. A person reads it to
   receive the work or give it back, and has seen none of it, so begin with what they can look at.
+  - `checked`, in the same call, when another agent has looked at the work: that it did, what it found, and that this is
+    mended. Only what has happened.
+  - `tries` for what only a person can tell: how it is in the hand, or on a real phone. Two or three at most, and none that
+    you, a test or another agent can check; often there is none. Each has a `title` (what to do), `expect` (what one sees
+    when all is well), and, where it matters, `device` and the `url` where it begins. Never a `url` that is a key by itself,
+    such as a link that opens without a password. They stay open after the merge. Only the person answers them: what is
+    "NOT RIGHT" comes back to you as a comment. Once you have mended it, hand it over with a new `report`, and it is asked
+    again by itself. Until then a merge does not end the issue. `tries` names all of them each time, so leave it out
+    when nothing is different.
 - `issue_list` with `accepted` has what was received: merge its pull requests as they are when the user asks you to. What
   you push to one after that has to be received again. One that was given back says why in its last comment.
 - What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you

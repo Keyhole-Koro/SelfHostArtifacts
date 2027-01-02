@@ -13,14 +13,15 @@ import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { thingLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
 import { marksOf, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
-import { reviewAddress } from "../fronts/scene.ts";
+import { reviewAddress, tryAddress } from "../fronts/scene.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
 import { FRONT_WORDS } from "../fronts/words.ts";
 import { type AskedRow, askedQuery, drawAsked, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
-import { type ToReceiveIn, toReceiveByProject } from "../issues/whose.ts";
+import { toTryByProject } from "../issues/tries.ts";
+import { toReceiveByProject } from "../issues/whose.ts";
 import { NEWS_LABEL } from "../pages/lists.ts";
 import { railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
@@ -57,7 +58,7 @@ homeScreens.get("/", signedIn, async (c) => {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, review, [said], alarms, [news]] = await allOf(work.db, [
+  const [[pulse], rail, rows, latest, [loose], asked, review, toTry, [said], alarms, [news]] = await allOf(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
@@ -70,6 +71,7 @@ homeScreens.get("/", signedIn, async (c) => {
       { limit: QUESTIONS },
     ),
     toReceiveByProject(work),
+    toTryByProject(work),
     justSaidQuery(screen),
     screen.viewer.alarms.length ? alarmsQuery(ALARMS) : NOTHING,
     newsQuery(work, new Date(Date.now() - NEWS_FOR).toISOString()),
@@ -84,7 +86,18 @@ homeScreens.get("/", signedIn, async (c) => {
         band(alarms, screen),
         news && edition(news, screen),
         waiting(asked, screen, works, owner),
-        toReview(review, screen, projects),
+        byProject(review, projects, {
+          is: "to-review",
+          says: HOME_WORDS[screen.lang].toReview,
+          leadsTo: reviewAddress,
+          end: KIND_WORDS[screen.lang].nIssues,
+        }),
+        byProject(toTry, projects, {
+          is: "to-try",
+          says: HOME_WORDS[screen.lang].toTry,
+          leadsTo: tryAddress,
+          end: HOME_WORDS[screen.lang].nToTry,
+        }),
         await cards(work, screen, projects, rows, loose!.n),
         latestPages(latest, screen, projects),
       ];
@@ -125,18 +138,17 @@ function waiting(asked: AskedRow[], screen: Screen, works: boolean, owner: boole
   })}${total > asked.length && (owner ? more("/issues?issues.waiting=true", t.moreWait(total - asked.length)) : html`<p class="soft">${t.moreWait(total - asked.length)}</p>`)}</section>`;
 }
 
-/** Where something was made that they are to receive, with how much. */
-function toReview(those: readonly ToReceiveIn[], screen: Screen, projects: readonly RailProject[]): Piece {
+/** Where something was made that they are to receive, or to try, with how much. */
+function byProject(
+  those: readonly { project: string; n: number }[],
+  projects: readonly RailProject[],
+  { is, says, leadsTo, end }: { is: string; says: string; leadsTo(project: string): string; end(n: number): string },
+): Piece {
   if (!those.length) return null;
   const all = those.reduce((sum, { n }) => sum + n, 0);
-  return html`<section class="paper to-review"><h2>${HOME_WORDS[screen.lang].toReview}${count(all)}</h2><div class="rows">${those.map(
+  return html`<section class="paper ${is}"><h2>${says}${count(all)}</h2><div class="rows">${those.map(
     ({ project, n }) =>
-      row({
-        href: reviewAddress(project),
-        title: project,
-        sign: projectSign(projects, project),
-        end: KIND_WORDS[screen.lang].nIssues(n),
-      }),
+      row({ href: leadsTo(project), title: project, sign: projectSign(projects, project), end: end(n) }),
   )}</div></section>`;
 }
 

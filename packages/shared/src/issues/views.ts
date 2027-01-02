@@ -29,6 +29,22 @@ export interface IssueQuestion {
   as_of: string;
 }
 
+/** Something that only a person can tell of what was made, and what they said of it. */
+export interface IssueTry {
+  title: string;
+  /** What it is like when all is well. */
+  expect: string;
+  /** On what, and where it begins. Null: on any, and it is not said. */
+  device: string | null;
+  url: string | null;
+  /** Null: nobody has tried it yet. */
+  result: "good" | "bad" | null;
+  tried_at: string | null;
+  tried_by: string | null;
+  /** The comment that says what is not right. */
+  comment: string | null;
+}
+
 /** A conversation with an agent that works on an issue, as its computer told it. */
 export interface IssueWork {
   /** The name of the computer that told it. */
@@ -96,6 +112,8 @@ export interface IssueSummary {
   /** The issues it is made of. */
   parts: { done: number; total: number } | null;
   comments: number;
+  /** What there is to try of what was made, how much of it was tried, and how much was not right. An older site does not say. */
+  tries?: { total: number; tried: number; bad: number } | null;
   /** The conversations that work on it. A site older than 1.0 does not say. */
   work: IssueWork[];
   created_at: string;
@@ -134,6 +152,8 @@ export interface IssueCommentView {
   answers: boolean;
   /** An agent handed over with it what it had made. An older site does not say. */
   reports: boolean;
+  /** Of a report: who else had looked at what was made by then, and what came of it. */
+  checked?: string | null;
   created_at: string;
   edited_at: string | null;
 }
@@ -148,6 +168,8 @@ export interface IssueDetail extends IssueSummary {
   started_at: string | null;
   parent_issue: IssueLinked | null;
   parts_list: IssueLinked[];
+  /** What there is to try, in this order. An older site does not say. */
+  try_list?: IssueTry[];
   blocks: IssueLinked[];
   blocked_by_list: IssueLinked[];
   related: IssueLinked[];

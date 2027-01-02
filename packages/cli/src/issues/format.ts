@@ -9,6 +9,7 @@ import {
   type IssueSprint,
   type IssueState,
   type IssueSummary,
+  type IssueTry,
   PRIORITY_NAMES,
   STATE_NAMES,
 } from "@codesk/shared";
@@ -44,9 +45,14 @@ function about(i: IssueSummary, who: string): string[] {
     ...(i.blocked_by.length ? [`blocked by ${i.blocked_by.join(", ")}`] : []),
     ...(i.parts ? [`${i.parts.done}/${i.parts.total} parts done`] : []),
     ...(i.boxes ? [`${i.boxes.done}/${i.boxes.total} boxes`] : []),
+    ...triedOf(i),
     ...i.pulls.map((p) => `PR ${p.state ?? ""} ${p.url}`.replace("  ", " ")),
   ];
 }
+
+/** How far a person is with what only they can tell of it. */
+const triedOf = ({ tries }: IssueSummary): string[] =>
+  tries ? [`${tries.tried}/${tries.total} tried${tries.bad ? `, ${tries.bad} not right` : ""}`] : [];
 
 /** Whose decision it waits for: of the owner, unless somebody else is asked everything that is asked. */
 function decidedBy({ questions }: Pick<IssueSummary, "questions">, who: string): string {
@@ -80,6 +86,15 @@ export const formatCounts = (counts: Record<IssueState, number>): string =>
 export const choicesOf = ({ choices, recommended }: Pick<IssueQuestion, "choices" | "recommended">): string[] =>
   choices.map((choice) => (choice === recommended ? `${choice} (recommended)` : choice));
 
+/** Something to try, and how it was. */
+function tryText({ title, expect, device, url, result, tried_by, tried_at, comment }: IssueTry): string {
+  const how =
+    result === null
+      ? "not tried yet"
+      : `${result === "good" ? "right" : "NOT RIGHT"}, says ${tried_by ?? "somebody"}${tried_at ? ` ${localMinute(tried_at)}` : ""}${comment ? `, in comment ${comment}` : ""}`;
+  return `${device ? `${device}: ` : ""}${title} — ${expect}${url ? `  ${url}` : ""}  [${how}]`;
+}
+
 const linked = (i: IssueLinked) => `${i.key} [${STATE_NAMES[i.state]}] ${i.title}`;
 
 function commentText(c: IssueCommentView, who: string): string {
@@ -87,6 +102,7 @@ function commentText(c: IssueCommentView, who: string): string {
     c.asks ? (c.settled ? `asked ${who} to decide; settled` : `asks ${who} to decide`) : "",
     c.answers ? "the decision" : "",
     c.reports ? "the report" : "",
+    c.checked ? `checked: ${c.checked}` : "",
     c.reply_to ? `a reply to ${c.reply_to}` : "",
     c.edited_at ? "edited" : "",
   ].filter(Boolean);
@@ -164,6 +180,7 @@ export function formatIssue(
         `${p.state ?? "?"}${p.closes ? ", ends it when merged" : ""}  ${p.url}  ${p.title ?? ""}`.trimEnd(),
       ),
     ),
+    ...list("To try, by a person", (d.try_list ?? []).map(tryText)),
     ...list(
       "Links",
       d.links.map((l) => `${l.url}${l.title ? `  ${l.title}` : ""}`),

@@ -103,7 +103,10 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     dock:
       bar || writing
         ? null
-        : dockOf(screen, trail || at === "review" || at === "sprint" ? dockInside(it, drawn) : dockPlaces(it, drawn)),
+        : dockOf(
+            screen,
+            trail || at === "review" || at === "try" || at === "sprint" ? dockInside(it, drawn) : dockPlaces(it, drawn),
+          ),
     toast: drawn.toast ?? doneLine(it),
     pulse: writing ? undefined : { ...(drawn.pulse ?? pulseOn(it)), marks: it.marks },
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,

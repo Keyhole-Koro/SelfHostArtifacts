@@ -5,7 +5,7 @@ import { inLanguages } from "../../ui/lang.ts";
 import { form, time, title } from "../../ui/parts.ts";
 import type { CommentBy } from "../detail.ts";
 import type { HistoryRow } from "../history.ts";
-import { headOf, shortAddress, whoActed, whoWrote } from "../pieces.ts";
+import { checkedLine, headOf, shortAddress, whoActed, whoWrote } from "../pieces.ts";
 import { isAskedHere } from "../receive-part.ts";
 import { pageNamed } from "../refs.ts";
 import { choicesOf } from "../rows.ts";
@@ -175,7 +175,7 @@ function text(shown: Shown, comment: CommentBy): Html {
   const choices = choicesOf(comment);
   const answer = comments.find(({ reply_to, answers }) => answers === 1 && reply_to === id)?.body;
   const isTaken = (choice: string) => answer === choice || !!answer?.startsWith(`${choice}\n\n`);
-  return html`<div class="md">${render(body)}</div>${
+  return html`<div class="md">${render(body)}</div>${checkedLine(comment, screen.lang)}${
     choices.length > 0 &&
     html`<ul class="offered">${choices.map(
       (choice) =>

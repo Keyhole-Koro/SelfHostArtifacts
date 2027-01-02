@@ -15,6 +15,7 @@
     "news news" auto
     "waiting cards" auto
     "review cards" auto
+    "try cards" auto
     "latest cards" 1fr / minmax(0, 860px) minmax(340px, 392px);
   justify-content: center;
   align-items: start;
@@ -28,6 +29,9 @@
 }
 .to-review {
   grid-area: review;
+}
+.to-try {
+  grid-area: try;
 }
 
 /* ---- The last edition of the news ---- */
@@ -87,8 +91,9 @@
 .first {
   grid-area: latest;
 }
-:is(.waiting, .to-review) ~ .latest,
-.waiting ~ .to-review {
+:is(.waiting, .to-review, .to-try) ~ .latest,
+.waiting ~ .to-review,
+:is(.waiting, .to-review) ~ .to-try {
   margin-top: 10px;
 }
 .first {
@@ -217,8 +222,9 @@
   .home > :not(.head) {
     grid-area: auto;
   }
-  :is(.waiting, .to-review) ~ .latest,
+  :is(.waiting, .to-review, .to-try) ~ .latest,
   .waiting ~ .to-review,
+  :is(.waiting, .to-review) ~ .to-try,
   .news {
     margin-block: 0;
   }

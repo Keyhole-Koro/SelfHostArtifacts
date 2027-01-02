@@ -85,6 +85,7 @@ export const ISSUE_WORDS = inLanguages({
     received: "Received",
     toMerge: "It is done once its pull requests are merged.",
     report: "Report",
+    checked: "Checked",
 
     // Talking
     talk: "Comments and history",
@@ -202,6 +203,7 @@ export const ISSUE_WORDS = inLanguages({
     received: "受け取り済み",
     toMerge: "PRがマージされると完了です。",
     report: "報告",
+    checked: "QA済み",
 
     talk: "コメントと履歴",
     comments: "コメント",

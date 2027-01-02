@@ -4,6 +4,7 @@ import { oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
+  checkedBy,
   choice,
   choosing,
   day,
@@ -24,6 +25,7 @@ import {
   state,
   title,
   trackerKeySchema,
+  tries,
   webAddress,
   workAgent,
   workName,
@@ -97,13 +99,24 @@ export const issueUpdateSchema = z
     waiting: z.literal(true).optional(),
     /** Hands over what was made: the issue is in review, and whoever receives it reads this. It is kept as a comment. */
     report: issueCommentBody.optional(),
+    /** With a report: that somebody else has looked at it before, and what came of that. */
+    checked: checkedBy.optional(),
+    /**
+     * What only a person can tell of what was made, all of it, in the order in which they try it. What was there in the same
+     * words keeps what was said of it. What was not right is to be tried anew with the next report.
+     */
+    tries: tries.optional(),
   })
   .refine(
     (update) => Object.entries(update).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
     "there is nothing to change",
   )
   .refine((update) => !isAboutNothing(update, typeof update.decision === "string"), NO_QUESTION)
-  .refine(isAChoice, NO_CHOICE);
+  .refine(isAChoice, NO_CHOICE)
+  .refine(
+    (update) => update.checked === undefined || update.report !== undefined,
+    "checked goes with a report: it says who has looked at what the report hands over",
+  );
 export type IssueUpdate = z.infer<typeof issueUpdateSchema>;
 
 export const issueCommentSchema = z

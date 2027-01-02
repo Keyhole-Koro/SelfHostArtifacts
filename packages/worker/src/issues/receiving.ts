@@ -23,11 +23,11 @@ import { isOnItsWay } from "./pulls.ts";
 import { openQuestions, waitAgain } from "./questions.ts";
 import { ISSUES_BY_KEY, type IssueRow, keyOf, type RefRow } from "./rows.ts";
 import { moveTo } from "./states.ts";
-import { isReceiver, isTheirs } from "./whose.ts";
+import { isReceiver, isTheirs, LEFT_TO_TRY } from "./whose.ts";
 import { staleBefore } from "./work.ts";
-import { changing, tell } from "./writing.ts";
+import { type Change, changing, tell } from "./writing.ts";
 
-function checkReceiver(work: Work, issue: IssueRow): void {
+export function checkReceiver(work: Work, issue: IssueRow): void {
   if (isReceiver(work, issue)) return;
   throw new Refusal(403, "not_receiver", `${keyOf(issue)} is received by somebody else.`, about(issue));
 }
@@ -77,27 +77,35 @@ export const takeBack = (work: Work, issue: IssueRow): Promise<void> =>
     statements.push(waitAgain(now.id));
   });
 
-/** `body`: what is to be other than it is. */
-export const giveBack = (work: Work, issue: IssueRow, body: string): Promise<void> =>
+/** `body`: what is to be other than it is. It can be left out when they have said that of something they tried (tries.ts). */
+export const giveBack = (work: Work, issue: IssueRow, body?: string): Promise<void> =>
   changing(work, issue, async (change) => {
-    const { issue: now, fields, statements, at } = change;
+    const { issue: now, statements } = change;
     checkReceiver(work, now);
     checkInReview(now);
-    statements.push(...remark(work.config.origins, change, body));
-    tell(change, "returned", {});
-    const isWorkedOn = await first(
-      work.db,
-      sql`select 1 from issue_work w join devices d on d.id = w.device_id and d.revoked_at is null
-        where w.issue_id = ${now.id} and w.heard_at > ${staleBefore(new Date(at))}`,
-    );
-    if (isWorkedOn || now.doer) return moveTo(change, "in_progress");
-    moveTo(change, "todo");
-    // Nobody is there who would go on with it, so whichever agent is free does (reviewed.ts). Only the owner starts agents:
-    // they have done so for all that is in the sprint. Of anything else they are to look at it first.
-    const inSprint = sql`select 1 from sprints s where s.id = ${now.sprint} and ${RUNNING}`;
-    if (isOwnerInPerson(work.actor) || (await first(work.db, inSprint))) fields.reviewed_at = at;
-    else fields.decision_at = now.decision_at ?? at;
+    if (body !== undefined) statements.push(...remark(work.config.origins, change, body));
+    else if (!(await first(work.db, sql`select 1 from issue_tries where issue_id = ${now.id} and result = 'bad'`)))
+      throw new Refusal(400, "nothing_written", "Write something first.");
+    await handBack(work, change);
   });
+
+/** Has it go on, now that they have said what is to be different. */
+export async function handBack(work: Work, change: Change): Promise<void> {
+  const { issue, fields, at } = change;
+  tell(change, "returned", {});
+  const isWorkedOn = await first(
+    work.db,
+    sql`select 1 from issue_work w join devices d on d.id = w.device_id and d.revoked_at is null
+      where w.issue_id = ${issue.id} and w.heard_at > ${staleBefore(new Date(at))}`,
+  );
+  if (isWorkedOn || issue.doer) return moveTo(change, "in_progress");
+  moveTo(change, "todo");
+  // Nobody is there who would go on with it, so whichever agent is free does (reviewed.ts). Only the owner starts agents:
+  // they have done so for all that is in the sprint. Of anything else they are to look at it first.
+  const inSprint = sql`select 1 from sprints s where s.id = ${issue.sprint} and ${RUNNING}`;
+  if (isOwnerInPerson(work.actor) || (await first(work.db, inSprint))) fields.reviewed_at = at;
+  else fields.decision_at = issue.decision_at ?? at;
+}
 
 /** The owner names who receives it, of those who see its project. Null: they do so themselves. */
 export const nameReceiver = (work: Work, issue: IssueRow, id: string | null): Promise<void> =>
@@ -146,12 +154,18 @@ export interface ToReceive {
   receiver: string | null;
   /** When it was received. It waits for its merge since. */
   accepted_at: string | null;
+  /** 1: somebody else has looked at what the last report hands over. */
+  checked: number;
+  /** How much only a person can tell of it, and nobody has tried yet. */
+  to_try: number;
 }
 
 /** All in review in a project: first what the reader receives, and there what is urgent, then what has waited longest. */
 export const toReceiveQuery = ({ actor }: Pick<Reader, "actor">, project: string): Sql<ToReceive> =>
   sql`select t.key || '-' || i.number as key, i.title, i.priority, u.name as receiver, i.accepted_at,
-      ${isTheirs(actor)} as theirs,
+      ${isTheirs(actor)} as theirs, ${LEFT_TO_TRY} as to_try,
+      coalesce((select c.checked is not null from issue_comments c where c.issue_id = i.id and c.reports = 1
+        order by c.created_at desc, c.n desc limit 1), 0) as checked,
       coalesce((select max(e.at) from issue_events e where e.issue_id = i.id and (e.kind in ('created', 'imported')
         or (e.kind = 'state' and json_extract(e.detail, '$.to') = 'in_review' and not exists (select 1 from issue_events u
           where u.issue_id = e.issue_id and u.at = e.at and u.kind = 'unaccepted')))), i.created_at) as since

@@ -29,9 +29,8 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   const those = (of: (issue: IssueRow) => string | null) => among([...new Set(issues.flatMap((i) => of(i) ?? []))]);
   const ids = those((issue) => issue.id);
   const now = new Date();
-  const [labels, blockers, pulls, parts, comments, parents, milestones, people, questions, sprints, work] = await allOf(
-    db,
-    [
+  const [labels, blockers, pulls, parts, comments, parents, milestones, people, questions, sprints, tries, work] =
+    await allOf(db, [
       sql<Of<{ label: string }>>`select issue_id, label from issue_labels where issue_id in ${ids} order by label`,
       sql<Of<{ key: string }>>`select l.to_id as issue_id, t.key || '-' || i.number as key
       from issue_links l join issues i on i.id = l.from_id join issue_trackers t on t.project = i.project
@@ -55,13 +54,14 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
       sql<CommentRow>`select c.* from issue_comments c where ${OPEN_QUESTION}
       and c.issue_id in ${those((issue) => issue.decision_at && issue.id)} order by c.created_at, c.n`,
       sql<SprintRow>`select * from sprints where id in ${those((issue) => issue.sprint)}`,
+      sql<Of<{ total: number; tried: number; bad: number }>>`select issue_id, count(*) as total, count(result) as tried,
+        coalesce(sum(result = 'bad'), 0) as bad from issue_tries where issue_id in ${ids} group by issue_id`,
       workOn(
         { actor },
         issues.map(({ id }) => id),
         now,
       ),
-    ],
-  );
+    ]);
   const [labelsOf, blockersOf, pullsOf, questionsOf] = [
     byIssue(labels),
     byIssue(blockers),
@@ -69,6 +69,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
     byIssue(questions),
   ];
   const partsOf = new Map(parts.map(({ issue_id, total, done }) => [issue_id, { done, total }]));
+  const triesOf = new Map(tries.map(({ issue_id, ...how }) => [issue_id, how]));
   const commentsOf = new Map(comments.map(({ issue_id, n }) => [issue_id, n]));
   const keys = new Map(parents.map(({ id, key }) => [id, key]));
   const names = new Map(milestones.map(({ id, name }) => [id, name]));
@@ -109,6 +110,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
     boxes: issue.boxes ? { done: issue.boxes_done, total: issue.boxes } : null,
     parts: partsOf.get(issue.id) ?? null,
     comments: commentsOf.get(issue.id) ?? 0,
+    tries: triesOf.get(issue.id) ?? null,
     work: workOf(issue),
     created_at: issue.created_at,
     updated_at: issue.updated_at,

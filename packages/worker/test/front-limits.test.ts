@@ -100,7 +100,7 @@ const MOST_FOR_AGENTS: Record<string, [allowed: number, body?: object]> = {
     7_500,
     { project: "Harbor", base: CHANGES + 1, steps: [{ fold: ["right"] }], asked: "Fold it", what: "Folds the tree" },
   ],
-  "GET /api/v1/issues?project=Harbor": [4_800],
+  "GET /api/v1/issues?project=Harbor": [4_900],
   "POST /api/v1/issues": [250, { project: "Harbor", title: "Grease the crane" }],
 };
 

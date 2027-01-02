@@ -182,6 +182,9 @@ describe("what a request asks of the database", () => {
         links: some(20, (k) => ({ url: `https://example.org/${k}` })),
         remove_links: some(20, (k) => `https://example.com/${k}`),
         check: ["one"],
+        report: "All of it is made.",
+        checked: "Another agent looked at it.",
+        tries: some(10, (k) => ({ title: `Try ${k}`, expect: "It is as before" })),
       }),
       200,
     );
@@ -257,11 +260,27 @@ describe("what a request asks of the database", () => {
     await env.DB.prepare("update issues set state = 'in_review' where project = ? and (number % 2 = 1 or number = 12)")
       .bind(P)
       .run();
+    // Each of the 60 has as much to try as it can have.
+    await env.DB.prepare(
+      `insert into issue_tries (id, issue_id, place, title, expect, device, created_at)
+        select i.id || '-' || n.value, i.id, n.value, 'Try ' || n.value, 'It is as before', 'Phone ' || (n.value % 3), ?1
+          from issues i, json_each('[0,1,2,3,4,5,6,7,8,9]') n where i.project = ?2 and i.number <= 60`,
+    )
+      .bind(T(4), P)
+      .run();
     for (const [who, session] of [
       ["owner", owner],
       ["viewer", viewer],
     ] as const)
-      await cost(`${who}: review`, get(`/p/${P}/review?issue=LIM-1`, session), 200);
+      for (const path of ["review?issue=LIM-1", "try"])
+        await cost(`${who}: ${path}`, get(`/p/${P}/${path}`, session), 200);
+    await cost("owner: home with things to try", get("/"), 200);
+    const { id } = (await env.DB.prepare(
+      "select y.id from issue_tries y join issues i on i.id = y.issue_id where i.number = 1 and y.place = 0",
+    ).first<{ id: string }>())!;
+    await cost("form: it is right", form(`/issues/LIM-1/tries/${id}`, { good: "1" }), 303);
+    await cost("form: take back how it was", form(`/issues/LIM-1/tries/${id}`, { take_back: "1" }), 303);
+    await cost("form: it is not right", form(`/issues/LIM-1/tries/${id}`, { body: "It is not." }), 303);
     const { version } = (await env.DB.prepare("select version from issues where project = ? and number = 1")
       .bind(P)
       .first<{ version: number }>())!;
