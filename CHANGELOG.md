@@ -1,6 +1,18 @@
 # What changed
 
-## 1.2.0 (not released yet)
+## 1.3.0 (not released yet)
+
+Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
+each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.
+
+### New
+
+- **You see what a pull request changes without leaving the issue.** Beside each one is how much it is, "2 files +12 −4".
+  Press it, and the changes are there, in "Review" as well, with Receive and Give back where they always are. Only you see
+  them, and the site keeps no code. It needs a token that can read your pull requests, see
+  [docs/deploy.md](docs/deploy.md#what-pull-requests-change); without one, it says so and has the link to GitHub.
+
+## 1.2.0 (2027-01-02)
 
 Update the site first (`pnpm run deploy`, or a push to `publish`): it adds a table to the database. Then the command on each
 computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site. A new one tells

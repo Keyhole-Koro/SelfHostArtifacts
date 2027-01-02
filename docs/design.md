@@ -60,6 +60,7 @@ TRASH_DAYS = "30"                # 削除してから本当に消すまでの日
 
 # 秘密情報は wrangler secret put で入れる
 # SESSION_SECRET / CONTENT_TOKEN_SECRET（deploy スクリプトが自動生成）
+# GITHUB_READ_TOKEN（無くてもよい。PR の差分を出すときだけ。「PR の差分」を参照）
 ```
 
 - `wrangler.toml` では `APP_HOST` を Workers の Custom Domain にする（DNS と証明書は Cloudflare が用意する）
@@ -801,6 +802,18 @@ alter table secrets add column mode text not null default 'request';  -- request
 - workflow の実行（`workflow_run`）から課題を作れる。次の「実行から課題を作る」を参照
 - webhook の無いときは `codesk issue sync`（手元の `gh` に聞いて同じ API に送る）
 
+### PR の差分
+
+2027-01-02 に足した。作ったものを受け取るとき、コードを見るには GitHub へ移って、戻って、ボタンを探す必要があった。PR の行に「2ファイル +12 −4」のボタンを置き、押すと同じ所に差分が出る（`issues/diffs.ts` が読み、`issues/diff-part.ts` が描く）。
+
+- **番地は課題のもの**に `?diff=<リポジトリ>-<番号>` が付くだけ（`/issues/HAR-12?diff=app-251`、`/p/<名前>/review?issue=…&diff=…`）。「戻る」で課題に戻る。その課題の PR でないものは、番地に書いても出ない。レビューの画面では、「受け取る・戻す」の段が差分の下にも同じ所にある
+- **見えるのは、画面にパスキーで入っている持ち主だけ**（`seesDiffs`）。招待された人、見るだけの端末のリンク、API、MCP には出さない。課題を見せてよい人と、コードを見せてよい人は違うので
+- **読むためのトークン**は Worker の秘密 `GITHUB_READ_TOKEN`。1 つのリポジトリの Pull requests を読むことしかできないものを、持ち主が GitHub で作る。サイトは GitHub に何も書かないので、`gh` の鍵や GitHub App のような強いものは要らない。無い・切れた・そのリポジトリを読めない・聞きすぎた、を言い分けて、GitHub へのリンクを出す（`WhyNot`）。公開のリポジトリは、どのトークンでも読める。github.com でないものにはボタンを出さない（トークンをほかのサーバーへ送らない）
+- **コードは置かない。** D1 にも R2 にも入れない。GitHub の答えを、データセンターのキャッシュに 2 分だけ置く（`caches`）。鍵に最新のコミットが入るので、push の後に古い差分は出ない。課題を開いたときに、閉じていない PR を 3 つまで先に読む（`readAhead`）ので、押したときにはもうある
+- **1 度に 30 ファイル**。無料プランの 1 回 10 ミリ秒の CPU に収めるため。40 ファイルの PR で、読むのに約 1 ミリ秒、描くのに 2〜3 ミリ秒（2027-01-02 に手元の Node で測った。起動した直後の 1 回目は 14〜25 ミリ秒）。1 ページに開いておく行は合わせて 1,000 行まで、1 ファイル 400 行まで。残りは名前だけで、押すとその 1 ファイルだけを開く。lock ファイルと消えたファイルは、初めから畳む
+- **秘密が入っていそうな名前のファイル**（`.env`・鍵・`credentials` など、`may-secret.ts`。Agent Deck と同じ決まり）は、名前だけ出して中身は出さない
+- **行数**（`issue_refs.files`・`additions`・`deletions`）は、webhook と `sync` が伝える。まだなら「差分」とだけ書き、1 度読んだら覚える。push の後に行数を言わない知らせ（古いコマンド）が来たら、忘れる
+
 ### 実行から課題を作る
 
 2026-12-30 に足した。アラートを調べる workflow のように、GitHub の上でひとりでに動くものの結果を、課題として残して持ち主に聞く。どの workflow かはプロジェクトごとの設定（`issue_run_rules`）で、リポジトリ、workflow のファイル、実行名の読み方（`alert-check {env} {id} | {title}`）、ラベル、質問と選択肢を持つ。
@@ -1035,6 +1048,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 `0037_sprints.sql` は、スプリント（`sprints`）と、課題がどのスプリントの何番目か（`issues.sprint`・`place`・`sprint_why`）、やる人（`doer`）、次の候補（`candidate_at`）。
 
 `0040_tries.sql` は、試すこと（`issue_tries`。残りを数える索引は、答えていないものだけ）と、報告の QA の 1 行（`issue_comments.checked`）。
+
+`0041_pull_sizes.sql` は、PR が何ファイル・何行を変えるか（`issue_refs.files`・`additions`・`deletions`）。
 
 - 課題の変更のベルの通知（決めてほしいものの数だけがヘッダーに出る）
 - GitHub への書き込み（pull request に課題へのリンクを足すなど）

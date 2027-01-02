@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { beforeAll, describe, it } from "@codesk/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
+import { standInForGitHub, there } from "../test/support/github.ts";
 import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
@@ -31,6 +32,7 @@ import {
 } from "./seed.ts";
 
 let mika: Person;
+standInForGitHub();
 
 /** Each screen: its address, and words on it by which one sees that it is there. */
 const SCREENS = new Map<string, [address: string, words: string]>();
@@ -131,6 +133,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
       pull(9, `${flags}: x`),
     ],
   });
+  const diffs = await changes(long);
   const report = `All buoys are lit now, and each says **by itself** when its lamp is out.
 
 - Look at [the map](${page}) after dark: the red ones are at the left.
@@ -264,6 +267,15 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The review of what somebody else receives", `/p/Harbor/review?issue=${nets}`, "has not said what there is"],
     ["The review of what is not in review", `/p/Harbor/review?issue=${oil}`, "is not in review any more"],
     ["An issue in review", `/issues/${buoys}`, "All buoys are lit now"],
+    ["What a pull request changes", `/issues/${buoys}?diff=${diffs}-8`, "What the lamp says"],
+    [
+      "What a pull request changes, in the review",
+      `/p/Harbor/review?issue=${buoys}&diff=${diffs}-8`,
+      "What the lamp says",
+    ],
+    ["A file by itself", `/issues/${buoys}?diff=${diffs}-8&file=pnpm-lock.yaml`, "All files"],
+    ["Many changed files", `/issues/${buoys}?diff=${diffs}-7`, "1–30 of 43"],
+    ["Changes that GitHub does not give", `/issues/${flags}?diff=${diffs}-9`, "does not open this pull request"],
     ["What there is to try", "/p/Harbor/try", "The map fills the screen"],
     ["What there is to try on any device", "/p/Harbor/try?on=*", "Nothing gives"],
     ["Nothing to try", "/p/Cove/try", "There is nothing for you to try"],
@@ -304,6 +316,44 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   ] as const)
     SCREENS.set(name, [address, words]);
 });
+
+/** What the pull requests of the harbour change, as GitHub tells it. Gives the name of the repository. */
+async function changes(long: string): Promise<string> {
+  const line = `const says = ${JSON.stringify(`What the lamp says to the ${long}, and to whoever else comes by at night`)};`;
+  there.set("harbor/boat/pulls/8", {
+    files: [
+      {
+        filename: `packages/harbor/src/lamps/${long.replaceAll(" ", "-")}/light-the-buoys.ts`,
+        patch: `@@ -1,5 +1,6 @@
+ /** 桟橋のブイの明かり。暗くなったら、ひとつずつ点ける。 */
+-export const LAMPS = 10;
++export const LAMPS = 12;
++${line}
+ 
+ export function light(buoy: Buoy): void {
+   buoy.lamp.on();
+@@ -120,7 +121,7 @@ export function dark(hour: number): boolean {
+   // It is dark from six on.
+-\treturn hour > 18;
++\treturn hour > 18 || hour < 6;
+ }
+\\ No newline at end of file`,
+      },
+      { filename: "pnpm-lock.yaml", patch: "@@ -1,2 +1,2 @@\n lockfileVersion: 9\n-lamp: 1.0.0\n+lamp: 1.1.0" },
+      { filename: "docs/lamps.md", status: "added", patch: "@@ -0,0 +1,2 @@\n+# 明かり\n+夜になったら点ける。" },
+      { filename: "src/night.ts", previous_filename: "src/evening.ts", status: "renamed" },
+      { filename: "deploy/.env.production", patch: "@@ -1 +1 @@\n-LAMP=1\n+LAMP=2" },
+      { filename: "pictures/lamp.png", status: "added" },
+    ],
+  });
+  const files = Array.from({ length: 43 }, (_, n) => ({
+    filename: `src/buoys/buoy-${n + 1}.ts`,
+    patch: `@@ -${n + 1} +${n + 1} @@\n-const lamp = "${n}";\n+const lamp = "${n + 1}";`,
+  }));
+  there.set("harbor/boat/pulls/7", { files });
+  env.GITHUB_READ_TOKEN = "reads-only";
+  return "boat";
+}
 
 /** Two projects that go by sprints: Regatta is in its second one and plans the third, and Slipway is through with its first. */
 async function sprints(

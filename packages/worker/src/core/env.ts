@@ -18,6 +18,8 @@ export interface Env {
 
   SESSION_SECRET: string;
   CONTENT_TOKEN_SECRET: string;
+  /** With this the owner reads on the site what a pull request changes (issues/diffs.ts). A token that can only read. */
+  GITHUB_READ_TOKEN?: string;
 }
 
 export interface Config {

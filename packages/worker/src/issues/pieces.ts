@@ -54,10 +54,15 @@ interface Ref {
   title?: string | null;
 }
 
-export const pullRow = (pull: Ref & { state: string | null }, lang: Lang): Html => {
+/** Whether it is open, merged or closed, in a word. */
+export const pullState = ({ state }: { state: string | null }, lang: Lang): Piece =>
+  state && (ISSUE_WORDS[lang].pull[state] ?? state);
+
+/** `also`: another way, beside the one to GitHub that the row is (`toDiff` in diff-part.ts). */
+export const pullRow = (pull: Ref & { state: string | null }, lang: Lang, also?: Piece): Html => {
   const number = /\/pull\/(\d+)/.exec(pull.url)?.[1];
-  const says = pull.state && (ISSUE_WORDS[lang].pull[pull.state] ?? pull.state);
-  return out(pull.url, pull.title ?? pull.url, [number && `#${number}`, says]);
+  const row = out(pull.url, pull.title ?? pull.url, [number && `#${number}`, pullState(pull, lang)]);
+  return also ? html`<div class="pull">${row}${also}</div>` : row;
 };
 
 export const linkRow = ({ url, title }: Ref): Html =>

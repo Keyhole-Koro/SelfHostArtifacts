@@ -13,6 +13,8 @@ import { title as called, form, row, stateSign, time } from "../ui/parts.ts";
 import { part, props, toPage } from "../ui/pieces.ts";
 import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
 import { type AskedIssue, answers, folded, type Question, questionsOf } from "./asked.ts";
+import { toDiff } from "./diff-part.ts";
+import type { PullRef } from "./diffs.ts";
 import type { AgentOf } from "./history.ts";
 import { blockersOfRow } from "./links.ts";
 import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
@@ -36,7 +38,7 @@ export interface PaneRow extends AskedIssue, AgentOf {
   author_name: string;
   author_user: string | null;
   created_at: string;
-  /** Pull requests, pages that the reader sees, and other addresses: `{ kind, url, title, state, page }`. */
+  /** Pull requests, pages that the reader sees, and other addresses: `Ref`. */
   refs: string;
   /** The issue that it is a part of, and those that are parts of it: `{ key, title, state }`. */
   above: string;
@@ -76,8 +78,10 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
       i.author_user, u.name as agent_of, u.id as agent_of_id, i.decision_at as since, ${questionsOf()} as questions,
       (select name from issue_milestones where id = i.milestone) as milestone,
       (select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label)) as labels,
-      (select json_group_array(json_object('kind', kind, 'url', url, 'title', title, 'state', state, 'page', page))
-        from (select r.kind, r.url, coalesce(a.title, r.title) as title, r.state, a.id as page from issue_refs r
+      (select json_group_array(json_object('kind', kind, 'url', url, 'title', title, 'state', state, 'page', page,
+          'head', head, 'files', files, 'additions', additions, 'deletions', deletions))
+        from (select r.kind, r.url, coalesce(a.title, r.title) as title, r.state, a.id as page, r.head, r.files, r.additions,
+            r.deletions from issue_refs r
           left join artifacts a on a.id = r.page_id and a.deleted_at is null and ${visibleTo(actor)}
           where r.issue_id = i.id and r.unlinked = 0 and r.kind <> 'commit' and (r.page_id is null or a.id is not null)
           order by r.created_at, r.url)) as refs,
@@ -98,11 +102,8 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
       and t.key = ${tracker.toUpperCase()} and i.deleted_at is null`;
 }
 
-interface Ref {
+interface Ref extends PullRef {
   kind: "pull" | "page" | "link";
-  url: string;
-  title: string | null;
-  state: string | null;
   page: string | null;
 }
 interface Other {
@@ -146,7 +147,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { projects
     ],
   )}${workPlace(key, workPart(key, issue.state, workIn(issue.work), decksIn(issue.decks), screen))}${part(
     t.pulls,
-    pulls.map((pull) => pullRow(pull, screen.lang)),
+    pulls.map((pull) => pullRow(pull, screen.lang, toDiff(pull, screen, `/issues/${key}`))),
   )}${others(t.partOf, issue.above)}${others(t.parts, issue.parts)}${part(
     t.pages,
     refs.flatMap(({ page, title }) => (page ? [toPage(page, title ?? "")] : [])),

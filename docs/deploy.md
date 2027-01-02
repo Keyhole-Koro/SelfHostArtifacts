@@ -25,6 +25,18 @@ empty site.
   iCloud Keychain or Google Password Manager keeps are on your devices already.
 - **Computers with agents**: `codesk setup --host <hostname>` on each, see [command.md](command.md).
 
+## What pull requests change
+
+The site shows you what the pull requests of an issue change ([issues.md](issues.md#what-a-pull-request-changes)). For that it
+reads on GitHub, with a token that can do nothing else. Without one everything else works as it does.
+
+1. On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Under
+   "Repository access" choose the repositories, and under "Permissions" only **Pull requests: Read-only**.
+2. In `packages/worker`: `npx wrangler secret put GITHUB_READ_TOKEN -c wrangler.local.toml`, and paste it there.
+
+Public repositories need not be chosen. The token ends on the day that you choose; from then on the site says that it needs
+a new one. Put that in its place with the same command.
+
 ## Updating
 
 `git pull`, `pnpm install`, and `pnpm run deploy` again. It keeps your answers and secrets and brings the database up to
