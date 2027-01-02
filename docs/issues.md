@@ -240,6 +240,21 @@ forks count for nothing, as anybody can open one.
 webhook with `gh`. With `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand, in
 the settings of a project. Without a webhook, `codesk issue sync` asks `gh`.
 
+## What a pull request changes
+
+Beside each pull request of an issue there is how much it changes, "2 files +12 −4". Press it, and the changes are there in the
+place of the issue: the files first, then line by line what goes and what comes. "Review" has the same, and Receive and Give
+back stay at the lower edge. Back takes you to the issue.
+
+- Thirty files stand on a page. Long files, lock files and deleted ones are folded: press the name.
+- What may hold a secret, such as `.env`, is named and not shown.
+- **Only the owner sees any of it**, signed in with a passkey. Neither those you have invited nor an agent with a link do.
+- The site keeps no code. It asks GitHub when the issue is opened, and forgets the answer after two minutes.
+
+It needs a token that can read pull requests, see [deploy.md](deploy.md#what-pull-requests-change). Until there is one, the
+page says so, and has the link to GitHub. How much a pull request changes comes from the webhook or from `codesk issue sync`;
+where neither has told it yet, "Changes" stands there until you have looked once.
+
 ## Runs of a workflow make them
 
 A workflow on GitHub may look into something by itself: an alert, a nightly check. Its runs can make issues, so that what

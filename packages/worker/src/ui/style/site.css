@@ -25,6 +25,7 @@
 @import "../../settings/settings.css";
 @import "../../secrets/secret.css";
 @import "../../issues/issue.css";
+@import "../../issues/diff.css";
 @import "../../sprints/sprint.css";
 @import "../../pages/page.css";
 @import "../../pages/editor/edit.css";

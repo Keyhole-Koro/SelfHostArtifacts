@@ -23,6 +23,8 @@ import { addressAfter, justDone, type Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { answers, folded } from "../asked.ts";
 import { type CommentBy, wholeIssue } from "../detail.ts";
+import { diffPart, NO_DIFF, pageAsked, pullAsked, seesDiffs, toDiff, withoutDiff } from "../diff-part.ts";
+import { readAhead, readDiff } from "../diffs.ts";
 import { findIssue } from "../issues.ts";
 import { checkedLine, headOf, pullRow, urgency } from "../pieces.ts";
 import { isOnItsWay } from "../pulls.ts";
@@ -52,6 +54,7 @@ const WORDS = inLanguages({
     lastWords: "The last comment of an agent",
     after: "Said since then",
     look: "To look at",
+    toReport: "Back to the report",
     asked: "What was asked for",
     whole: "Everything about it",
     done: "Once you receive it, the issue is done.",
@@ -82,6 +85,7 @@ const WORDS = inLanguages({
     lastWords: "エージェントの最後のコメント",
     after: "そのあとのコメント",
     look: "見るもの",
+    toReport: "報告に戻る",
     asked: "頼んだこと",
     whole: "この課題のすべて",
     done: "受け取ると、この課題は完了になります。",
@@ -128,12 +132,25 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
   }
 
   const whole = await wholeIssue(work, issue);
-  const html = await inside<ShownRows>(it, {
+  const pulls = whole.refs.filter(({ kind }) => kind === "pull");
+  const pull = pullAsked(screen, pulls);
+  const read = pull && (await readDiff(work, pull, pageAsked(screen)));
+  if (!pull && seesDiffs(screen)) readAhead(work, pulls);
+  const back = html`<p class="turn"><a class="more" href="${withoutDiff(screen)}" data-swap>${icon("back", 16)}${WORDS[screen.lang].toReport}</a></p>`;
+  const drawn = await inside<ShownRows>(it, {
     at: "review",
-    place: key,
+    place: pull ? screen.url.search : key,
     queries: shownQueries(work, issue, whole),
     draw(rows) {
       const shown = shownFrom(rows, { screen, row: issue, whole });
+      // They decide there too, with what it changes before them. That has the room of the facts as well.
+      if (pull && read)
+        return {
+          left: list(queue),
+          centre: [diffPart(screen, pull, read, { pulls, above: back }), decide(shown, queue)],
+          acts: steps(queue),
+          toast: saysTried(screen) ?? done(screen),
+        };
       return {
         left: list(queue),
         centre: (below: Piece) => [centre(shown, queue, below), decide(shown, queue)],
@@ -145,12 +162,13 @@ receiveScreen.get("/p/:project/review", signedIn, async (c) => {
     },
     scripts: [ISSUE_SCRIPT],
   });
-  return c.html(html);
+  return c.html(drawn);
 });
 
 /** The same address, of this issue. What it says that was just done stays in it. */
 function withIssue(url: URL, key: string): string {
   const query = new URLSearchParams(url.search);
+  for (const one of Object.keys(NO_DIFF)) query.delete(one);
   query.set("issue", key);
   return `${url.pathname}?${query}`;
 }
@@ -255,7 +273,7 @@ function centre(shown: Shown, queue: Queue, below: Piece): Html {
     });
   const of = (kind: "pull" | "page") => refs.filter((ref) => ref.kind === kind);
   const toLook = [
-    ...of("pull").map((ref) => pullRow(ref, screen.lang)),
+    ...of("pull").map((ref) => pullRow(ref, screen.lang, toDiff(ref, screen, toIssue(queue, key)))),
     ...of("page").flatMap((ref) => (ref.page_id ? [toPage(ref.page_id, ref.title ?? "")] : [])),
   ];
   return html`<section class="block detail issue receive" data-block="receive">${over(shown, queue)}<h2>${title(issue.title)}</h2>${
@@ -297,7 +315,7 @@ function decide(shown: Shown, queue: Queue): Html {
   const isTheirs = receives(screen, issue);
   const { before, after } = beside(queue);
   const nextOne = after ?? before;
-  const then = (what: string) => addressAfter(screen, what, key, { issue: nextOne });
+  const then = (what: string) => addressAfter(screen, what, key, { ...NO_DIFF, issue: nextOne });
   const same = addressAfter(screen, "undone", "", { issue: key });
   // That of the next issue is another one: nothing of this one stays open in it, and it is to be read before it is pressed.
   const drawn = (inner: Piece) => html`<section class="decide" data-key="decide:${key}">${inner}</section>`;

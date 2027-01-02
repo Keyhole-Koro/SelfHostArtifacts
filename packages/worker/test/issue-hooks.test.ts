@@ -91,6 +91,7 @@ function pull(
     at?: string;
     repo?: string;
     id?: string;
+    much?: { changed_files: number; additions: number; deletions: number };
   } = {},
 ) {
   const s = p.state ?? "open";
@@ -110,6 +111,7 @@ function pull(
         state: s === "merged" || s === "closed" ? "closed" : "open",
         merged: s === "merged",
         draft: s === "draft",
+        ...p.much,
         updated_at: p.at ?? aMinuteLater(),
         head: { ref: p.branch ?? "work", repo: p.fork ? { full_name: "stranger/app" } : REPO },
         base: { ref: p.base ?? "main", repo: REPO },
@@ -314,6 +316,21 @@ describe("a pull request", () => {
       to: "done",
       by: "https://github.com/o/app/pull/1",
     });
+  });
+
+  it("tells how much it changes, and that again with each push", async () => {
+    const key = await make();
+    const much = () =>
+      env.DB.prepare("select files, additions, deletions from issue_refs where url = ?")
+        .bind("https://github.com/o/app/pull/91")
+        .first();
+    for (const [changed_files, additions, deletions] of [
+      [2, 12, 4],
+      [3, 20, 0],
+    ] as const) {
+      await pull(91, { title: key, much: { changed_files, additions, deletions } });
+      expect(await much()).toEqual({ files: changed_files, additions, deletions });
+    }
   });
 
   it("that only is a part leaves its issue open", async () => {

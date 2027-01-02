@@ -247,6 +247,8 @@ export const hookSourceSchema = z
       ),
   );
 
+const size = z.number().int().nonnegative();
+
 /** A pull request as GitHub describes it, down to what issues need; from its webhook or from `gh`. */
 export const pullSchema = z.object({
   url: z.string().regex(/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/, "that is not a pull request's address"),
@@ -267,6 +269,10 @@ export const pullSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{7,64}$/)
     .optional(),
+  /** How much it changes: files, and the lines that come and go. */
+  files: size.optional(),
+  additions: size.optional(),
+  deletions: size.optional(),
 });
 export type Pull = z.infer<typeof pullSchema>;
 

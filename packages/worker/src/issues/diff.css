@@ -1,0 +1,221 @@
+/* What a pull request changes: the way there beside it, and its files with the lines that are other. */
+
+/* ---- The way there: under the pull request in a narrow pane, and at the end of its line where there is room ---- */
+.pull {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pull > .row {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.held > .pull {
+  flex: 1;
+  min-width: 0;
+}
+.pull > .to-diff {
+  margin: -2px 12px 8px 40px;
+}
+.to-diff {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--t2);
+}
+.to-diff::after {
+  inset: -6px;
+}
+@container sheet (min-width: 580px) {
+  .pull > .row {
+    flex-basis: 0;
+  }
+  .pull > .to-diff {
+    margin: 4px 12px;
+  }
+}
+/* How many lines come and go */
+.much {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.much > .plus {
+  color: var(--p);
+}
+
+/* ---- The pull request ---- */
+.diff-of > .seg {
+  max-width: 100%;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.diff-of > .seg > * {
+  flex: none;
+  min-width: 44px;
+}
+.diff-of > h2 {
+  display: block;
+  margin: 0 0 4px;
+  font-size: var(--t4);
+  line-height: 1.45;
+}
+.diff-of > .made {
+  align-items: center;
+  margin: 0 0 14px;
+  gap: 2px 12px;
+}
+.diff-of > .made > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.diff-of > .turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.diff-of > .turn:first-child {
+  margin-block: -12px 2px;
+}
+.diff-of > .list {
+  margin-bottom: 14px;
+}
+
+/* ---- A file ---- */
+.path {
+  font-family: var(--mono);
+  font-size: var(--t2);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.path > span {
+  color: var(--ink-2);
+}
+.path > b {
+  font-weight: 600;
+}
+.list .row {
+  gap: 8px 12px;
+}
+.list .row > .much {
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.file {
+  border-top: 1px solid var(--line);
+}
+.file:last-of-type {
+  border-bottom: 1px solid var(--line);
+}
+.file > :is(summary, .named) {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 12px;
+  padding: 12px 0;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.file > :is(summary, .named) > .path {
+  flex: 1;
+  min-width: 0;
+}
+.file > :is(summary, .named) small {
+  display: block;
+  color: var(--ink-2);
+}
+/* Its name stays in sight as long as something of it is. */
+.file > summary {
+  position: sticky;
+  top: -22px; /* above the lines also where the sheet has its margin */
+  z-index: 1;
+  background: var(--paper);
+  cursor: pointer;
+}
+.file > summary > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.file[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.file > :is(.soft, .more) {
+  margin: -4px 0 12px;
+}
+
+/* ---- Its lines. The number and the sign stand before each, and are not copied with it. ---- */
+.patch {
+  --gutter: calc(var(--digits) * 1ch + 2.6ch);
+  margin-bottom: 14px;
+  padding: 6px 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--fill);
+  font-family: var(--mono);
+  font-size: var(--t2);
+  line-height: 1.55;
+  tab-size: 4;
+}
+.patch > * {
+  display: block;
+  position: relative;
+  min-height: 1.55em;
+  margin: 0;
+  padding: 0 10px 0 calc(var(--gutter) + 1ch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.patch > [data-n]::before {
+  content: attr(data-n);
+  position: absolute;
+  left: 0;
+  width: calc(var(--digits) * 1ch + 0.8ch);
+  text-align: right;
+  color: var(--ink-2);
+}
+.patch > :is(ins, del)::after {
+  position: absolute;
+  top: 0;
+  left: calc(var(--gutter) - 0.9ch);
+}
+.patch > ins {
+  background: color-mix(in oklab, var(--p) 16%, transparent);
+}
+.patch > ins::after {
+  content: "+";
+}
+.patch > del {
+  background: var(--fill-2);
+}
+.patch > del::after {
+  content: "−";
+}
+.patch > .at {
+  padding-block: 4px;
+  color: var(--ink-2);
+}
+.patch > .at:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  .file > summary {
+    top: -20px;
+  }
+  /* The lines have the whole width of a phone. */
+  .patch {
+    margin-inline: -16px;
+    border-radius: 0;
+  }
+  /* What they decide with leaves the room to what they read: what comes of it they have read with the report. */
+  .diff-of ~ .decide > p:first-child:not(:only-child) {
+    display: none;
+  }
+}
