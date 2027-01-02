@@ -295,6 +295,15 @@ export interface RunRuleSummary {
   labels: string[];
   question: string;
   choices: string[];
+  /** The page that a run of `workflow` may write about each: what it is called, and where its links may lead. */
+  page: { title: string; workflow: string; hosts: string[] } | null;
   /** Where the owner says yes. Null: they did. */
   approve_url: string | null;
+}
+
+/** What a run hears that has sent a page: the key of the issue that it stands with, and where it is. */
+export interface RunPagePublished {
+  issue: string;
+  url: string;
+  version: number;
 }

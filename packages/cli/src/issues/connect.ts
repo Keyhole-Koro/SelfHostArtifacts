@@ -56,6 +56,8 @@ export interface RunsAsked {
   labels?: string[];
   question: string;
   choices?: string[];
+  /** The page that a run of `workflow` may write about each. */
+  page?: { title: string; workflow: string; hosts?: string[] };
 }
 
 export interface ConnectOptions {
@@ -242,6 +244,11 @@ const askForRuns = async (
   say: (line: string) => void,
 ): Promise<RunRuleSummary> => {
   const asked = await signedJson<RunRuleSummary>(s, "POST", RUNS_API, { source: repo, project, ...runs });
+  if (runs.page && !asked.page)
+    throw new CommandError(
+      "The site is older than this command, and takes no pages from runs. Update the site, or leave out --page. What it asks the owner now is without the page.",
+      "old_site",
+    );
   return allowed(() => runsOf(s), asked, `Runs of ${asked.workflow} are to make issues of ${project}.`, o, say);
 };
 
@@ -288,12 +295,13 @@ export function formatConnected(r: Connected): string {
   return [
     `${r.made ? "Connected" : "Connected already"}: pull requests of ${r.repo} move the issues of ${r.project}.${r.last_at ? ` Last heard from GitHub ${localMinute(r.last_at)}: ${r.last_result}.` : ""}`,
     ...(r.runs ? [`Runs of ${r.runs.workflow} make issues of ${r.runs.project}.`] : []),
+    ...(r.runs?.page ? [`Runs of ${r.runs.page.workflow} may write a page for each of them.`] : []),
     ...r.notes,
   ].join("\n");
 }
 
 const USAGE =
-  "connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser] [--workflow <file> --run-name <form> [--over <form>] [--step <form>] --ask <question> [--choice <c>]… [--labels <a,b>] [--priority <p>]]";
+  "connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser] [--workflow <file> --run-name <form> [--over <form>] [--step <form>] --ask <question> [--choice <c>]… [--labels <a,b>] [--priority <p>] [--page <title> [--page-by <file>] [--page-hosts <a,b>]]]";
 
 /** What the options say about runs. One of them alone means nothing. */
 function runsFrom(o: {
@@ -305,13 +313,17 @@ function runsFrom(o: {
   choice?: string[];
   labels?: string[];
   priority?: string;
+  page?: string;
+  "page-by"?: string;
+  "page-hosts"?: string[];
 }): RunsAsked | undefined {
   const { workflow, "run-name": run_name, over: over_name, step: step_name, ask: question, choice: choices } = o;
-  const { labels, priority } = o;
-  if ([workflow, run_name, over_name, step_name, question, choices, labels, priority].every((it) => it === undefined))
-    return undefined;
-  if (!workflow || !run_name || !question) throw usage(USAGE);
-  return { workflow, run_name, over_name, step_name, question, choices, labels: each(labels), priority };
+  const { labels, priority, page: title, "page-by": by, "page-hosts": hosts } = o;
+  const all = [workflow, run_name, over_name, step_name, question, choices, labels, priority, title, by, hosts];
+  if (all.every((it) => it === undefined)) return undefined;
+  if (!workflow || !run_name || !question || (!title && (by || hosts))) throw usage(USAGE);
+  const page = title ? { title, workflow: by ?? workflow, hosts: each(hosts) } : undefined;
+  return { workflow, run_name, over_name, step_name, question, choices, labels: each(labels), priority, page };
 }
 
 export const connect = command({
@@ -320,13 +332,16 @@ export const connect = command({
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
                                     issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub
   codesk issue connect --workflow <file> --run-name <form> [--over <form>] [--step <form>] --ask <question>
-                       [--choice <c>]… [--labels <a,b>] [--priority <p>] […]
+                       [--choice <c>]… [--labels <a,b>] [--priority <p>]
+                       [--page <title> [--page-by <file>] [--page-hosts <a,b>]] […]
                                     The runs of a workflow make issues too, such as one that looks into an alert; when one has ended,
                                     you are asked. --run-name: what they are called, as in "alert-check {env} {id} | {title}".
                                     --over: what one is called that says that an earlier one is over, which closes the issue.
                                     --step: what one is called that says how far it is, as in "alert-step {is} {id} {pull} | {title}":
                                     {is} is "on", "turn" (yours) or "stuck", and only then you are asked
-                                    --priority urgent: the issues stand at the top of every screen until then`,
+                                    --priority urgent: the issues stand at the top of every screen until then
+                                    --page: a run may write one page for each issue, called so, as in "{title}: explained".
+                                    --page-by: the workflow that does, if it is another one. --page-hosts: where its links may lead`,
   words: [0, Infinity],
   options: {
     repo: value,
@@ -341,6 +356,9 @@ export const connect = command({
     choice: values,
     labels: orEmpty(values),
     priority: value,
+    page: value,
+    "page-by": value,
+    "page-hosts": values,
   },
   run: async ({ words, options: { repo, project, autolink, "no-browser": closed, ...o } }) => {
     if (words.length) throw usage(USAGE);

@@ -1,5 +1,18 @@
 # What changed
 
+## 1.5.0 (2027-01-02)
+
+Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
+each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.
+
+### New
+
+- **A workflow explains what it has found.** A run on GitHub can write a page about what another one has found, and it
+  stands with that issue. You allow it with `--page` in `codesk issue connect`, see
+  [docs/issues.md](docs/issues.md#a-page-that-explains-it). GitHub says which run it is, so there is no secret to keep. The
+  page has words, tables, code, diagrams and links to the sites that you have named, and nothing else. Nothing of it gets
+  into the issue itself. A rule without it works as before.
+
 ## 1.4.0 (2027-01-02)
 
 Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on

@@ -27,7 +27,7 @@ import { listPages } from "../lists.ts";
 import { pageNamed } from "../pages.ts";
 import { type Made, publishPage, publishVersion } from "../publish.ts";
 import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
-import { getVersion, listVersions, type PageRecord } from "../store.ts";
+import { getVersion, listVersions, madeByRun, type PageRecord } from "../store.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 
@@ -161,6 +161,7 @@ pagesApi.get("/artifacts/:id", async (c) => {
       created_by,
       created_at,
       source,
+      ...(madeByRun({ created_by }) && { by_run: true }),
     })),
   });
 });

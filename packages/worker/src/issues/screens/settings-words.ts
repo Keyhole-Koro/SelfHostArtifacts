@@ -70,6 +70,9 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     runsPriority: (priority: string) => `Priority: ${priority}`,
     runsAlarm: "They are urgent: each stands at the top of every screen until it is over.",
     runsOver: "A run of this name says that an earlier one is over, and its issue is done:",
+    runsPage: "For each of these issues, a run of this workflow may write one page, which stands with the issue:",
+    runsPageIs: (title: string, hosts: string[]) =>
+      `The page is called “${title}”. ${hosts.length ? `Its links lead only to ${hosts.join(", ")}.` : "It has no links to other sites."} It is there as soon as it is written, before anybody has checked it.`,
     runsNeed: "For this, the webhook on GitHub has to send the event “Workflow runs” too.",
     runsStop: "Stop",
     runsEnd: "Its runs make no issues any more. Those that are there stay.",
@@ -151,6 +154,9 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     runsPriority: (priority: string) => `優先度：${priority}`,
     runsAlarm: "緊急の課題になります。片付くまで、どの画面でも一番上に出ます。",
     runsOver: "次の名前の実行は、前の実行の件が片付いたことを伝え、その課題を完了にします。",
+    runsPage: "次のworkflowの実行は、この課題それぞれに、説明のページを1つだけ書けます。ページは課題に付きます。",
+    runsPageIs: (title: string, hosts: string[]) =>
+      `ページの題は「${title}」です。${hosts.length ? `リンク先は${hosts.join("、")}だけです。` : "ほかのサイトへのリンクはありません。"}ページは、人が確かめる前に出ます。`,
     runsNeed: "GitHubのwebhookが、Workflow runsのイベントも送る必要があります。",
     runsStop: "やめる",
     runsEnd: "この実行からは、課題を作らなくなります。いまある課題は残ります。",

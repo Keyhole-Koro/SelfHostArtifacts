@@ -162,7 +162,13 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await sprints(long, noa, send);
   // Runs of a workflow make issues, and those of another one are to.
   const alerts = { project: "Harbor", source: "harbor/boat", run_name: "alert-check {env} {id} | {title}" };
-  const rule = { ...alerts, labels: ["Alert"], question: `What now, ${long}?`, choices: ["Look into it", "Wait"] };
+  const rule = {
+    ...alerts,
+    labels: ["Alert"],
+    question: `What now, ${long}?`,
+    choices: ["Look into it", "Wait"],
+    page: { title: `{title}: ${long}`, workflow: `explain-the-${long}.yml`, hosts: ["github.com", "www.npmjs.com"] },
+  };
   const { id: allowed } = (await (
     await send("POST", "/issues/runs", { ...rule, workflow: "alert-check.yml" })
   ).json()) as { id: string };

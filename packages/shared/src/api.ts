@@ -71,6 +71,8 @@ export interface VersionSummary {
   created_at: string;
   /** What the build said the version was made from, as the page's bar shows it; null: nothing. An older site leaves it out. */
   source?: Source | null;
+  /** A workflow on GitHub has sent it, and nobody has looked at it before. */
+  by_run?: true;
 }
 
 export interface LinkSummary {

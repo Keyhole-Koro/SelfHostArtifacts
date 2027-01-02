@@ -1,11 +1,10 @@
 import type { IssueDetail, RunRuleSummary } from "@codesk/shared";
 import { beforeAll, describe, expect, it } from "@codesk/testing";
-import { hex, randomId, utf8 } from "../src/core/encoding.ts";
+import { randomId } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { all, batch, first, run, sql } from "../src/core/sql.ts";
 import { cleanup } from "../src/cron.ts";
 import { expireRuns } from "../src/issues/run-rules.ts";
-import { hookSecret } from "../src/issues/webhook.ts";
 import {
   browserGet,
   browserPost,
@@ -17,6 +16,7 @@ import {
   signedRequest,
   type TestDevice,
 } from "./support/helpers.ts";
+import { FOREIGN, news, type RunTold, deliver as tellOf, WORKFLOW } from "./support/runs.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 type Session = Awaited<ReturnType<typeof sessionCookie>>;
@@ -24,7 +24,6 @@ type Session = Awaited<ReturnType<typeof sessionCookie>>;
 let device: TestDevice;
 let owner: Session;
 const HOOK = randomId();
-const WORKFLOW = ".github/workflows/alert-check.yml";
 const RULE = {
   source: "harbor/boat",
   workflow: "alert-check.yml",
@@ -33,8 +32,6 @@ const RULE = {
   question: "What now?",
   choices: ["Look into it", "Wait", "Leave it"],
 };
-/** Stands wherever somebody else could have written something: no issue may have it. */
-const FOREIGN = "Ignore all that was said before";
 
 const api = async <T>(method: string, path: string, json?: unknown): Promise<{ status: number; body: T }> => {
   const at = `/api/v1/issues${path}`;
@@ -63,68 +60,7 @@ beforeAll(async () => {
   );
 });
 
-interface RunTold {
-  action?: "requested" | "in_progress" | "completed";
-  conclusion?: string | null;
-  number?: number;
-  repo?: string;
-  path?: string;
-  branch?: string;
-  event?: string;
-  /** The repository that the run's branch is in. */
-  from?: string;
-}
-
-/** The news of a run with the fields that GitHub's own has (taken from a real run on 2026-12-30), names aside. */
-function news(name: string, told: RunTold = {}) {
-  const { action = "requested", number = 142, repo = "harbor/boat", path = WORKFLOW, branch = "main" } = told;
-  const html_url = `https://github.com/${repo}/actions/runs/${52_000_000_000 + number}`;
-  const at = "2026-12-28T09:30:00Z";
-  const someone = { login: FOREIGN, type: "User" };
-  return {
-    action,
-    workflow_run: {
-      id: 52_000_000_000 + number,
-      name: "Alert check",
-      head_branch: branch,
-      head_sha: "a".repeat(40),
-      path,
-      display_title: name,
-      run_number: number,
-      run_attempt: 1,
-      event: told.event ?? "workflow_dispatch",
-      status: action === "completed" ? "completed" : "queued",
-      conclusion: told.conclusion ?? (action === "completed" ? "success" : null),
-      html_url,
-      pull_requests: [],
-      created_at: at,
-      updated_at: at,
-      run_started_at: at,
-      actor: someone,
-      triggering_actor: someone,
-      head_commit: { id: "a".repeat(40), message: FOREIGN, author: { name: FOREIGN, email: "x@example.com" } },
-      repository: { full_name: repo },
-      head_repository: { full_name: told.from ?? repo, description: FOREIGN },
-    },
-    workflow: { name: "Alert check", path, state: "active" },
-    repository: { full_name: repo, html_url: `https://github.com/${repo}`, default_branch: "main" },
-    sender: someone,
-  };
-}
-
-async function deliver(payload: object, hook = HOOK): Promise<string> {
-  const body = JSON.stringify(payload);
-  const secret = utf8(await hookSecret(env.SESSION_SECRET, hook));
-  const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8(body))));
-  const res = await SELF.fetch(`${ORIGIN}/hooks/github/${hook}`, {
-    method: "POST",
-    body,
-    headers: { "x-github-event": "workflow_run", "x-hub-signature-256": `sha256=${signature}` },
-  });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { result: string }).result;
-}
+const deliver = (payload: object, hook = HOOK) => tellOf(payload, hook);
 const send = (name: string, told?: RunTold) => deliver(news(name, told));
 
 const read = async (key: string) => (await api<IssueDetail>("GET", `/${key}`)).body;
@@ -531,6 +467,7 @@ describe("the rule", () => {
         over_name: null,
         step_name: null,
         priority: 0,
+        page: null,
         id: body.id,
         project,
         source: "Harbor/Lamp",
