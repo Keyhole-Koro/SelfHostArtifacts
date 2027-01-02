@@ -14,6 +14,12 @@ import { firstLine } from "./says.ts";
 import { hasRung, type RingRow, ringing } from "./store.ts";
 import { ALARM_WORDS } from "./words.ts";
 
+/**
+ * When it looks whether an alarm is to ring; the other time in wrangler.toml is that of the daily cleanup. It is not in
+ * index.ts: what that exports has to be a handler, or `wrangler dev` does not start.
+ */
+export const EVERY_FEW_MINUTES = "*/5 * * * *";
+
 const HOUR = 3600_000;
 /** What was just found may ask something in a moment, when its run has ended. That rings once. */
 const MOMENT = 60_000;

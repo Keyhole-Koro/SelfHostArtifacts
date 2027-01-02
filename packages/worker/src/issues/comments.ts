@@ -67,8 +67,13 @@ const newComment = (origins: readonly string[], { issueId, by, at }: Stamp, comm
 };
 
 /** A question, as a part of a change that lets the issue wait for the answer. */
-export const question = (origins: readonly string[], stamp: Stamp, body: string, asks: Choosing): Sql[] =>
-  newComment(origins, stamp, { id: randomId(), body, asks });
+export const question = (
+  origins: readonly string[],
+  stamp: Stamp,
+  body: string,
+  asks: Choosing,
+  id = randomId(),
+): Sql[] => newComment(origins, stamp, { id, body, asks });
 
 /** Something said, as a part of a larger change. */
 export const remark = (origins: readonly string[], stamp: Stamp, body: string, id = randomId()): Sql[] =>

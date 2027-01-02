@@ -4,11 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@codesk/t
 import { expireAccounts } from "../src/accounts/store.ts";
 import { type BellRow, siteKey } from "../src/alarms/bells.ts";
 import { authorization, encrypted, isPushService, type Notice } from "../src/alarms/push.ts";
-import { ringAll, rings } from "../src/alarms/ring.ts";
+import { EVERY_FEW_MINUTES, ringAll, rings } from "../src/alarms/ring.ts";
 import type { RingRow } from "../src/alarms/store.ts";
 import { base64url, fromBase64url, sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { all, batch, run, sql } from "../src/core/sql.ts";
-import worker, { EVERY_FEW_MINUTES } from "../src/index.ts";
+import worker from "../src/index.ts";
 import {
   browserGet,
   browserPost,

@@ -49,6 +49,8 @@ export interface RunsAsked {
   run_name: string;
   /** What a run is called that says that an earlier one is over: "alert-over {env} {id} | {title}". */
   over_name?: string;
+  /** What one is called that says how far it is with an earlier one: "alert-step {is} {env} {id} {pull} | {title}". */
+  step_name?: string;
   /** Of its issues, by name. "urgent": they are alarms. */
   priority?: string;
   labels?: string[];
@@ -291,23 +293,25 @@ export function formatConnected(r: Connected): string {
 }
 
 const USAGE =
-  "connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser] [--workflow <file> --run-name <form> [--over <form>] --ask <question> [--choice <c>]… [--labels <a,b>] [--priority <p>]]";
+  "connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser] [--workflow <file> --run-name <form> [--over <form>] [--step <form>] --ask <question> [--choice <c>]… [--labels <a,b>] [--priority <p>]]";
 
 /** What the options say about runs. One of them alone means nothing. */
 function runsFrom(o: {
   workflow?: string;
   "run-name"?: string;
   over?: string;
+  step?: string;
   ask?: string;
   choice?: string[];
   labels?: string[];
   priority?: string;
 }): RunsAsked | undefined {
-  const { workflow, "run-name": run_name, over: over_name, ask: question, choice: choices, labels, priority } = o;
-  if ([workflow, run_name, over_name, question, choices, labels, priority].every((it) => it === undefined))
+  const { workflow, "run-name": run_name, over: over_name, step: step_name, ask: question, choice: choices } = o;
+  const { labels, priority } = o;
+  if ([workflow, run_name, over_name, step_name, question, choices, labels, priority].every((it) => it === undefined))
     return undefined;
   if (!workflow || !run_name || !question) throw usage(USAGE);
-  return { workflow, run_name, over_name, question, choices, labels: each(labels), priority };
+  return { workflow, run_name, over_name, step_name, question, choices, labels: each(labels), priority };
 }
 
 export const connect = command({
@@ -315,11 +319,13 @@ export const connect = command({
   help: `  codesk issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
                                     issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub
-  codesk issue connect --workflow <file> --run-name <form> [--over <form>] --ask <question> [--choice <c>]…
-                       [--labels <a,b>] [--priority <p>] […]
+  codesk issue connect --workflow <file> --run-name <form> [--over <form>] [--step <form>] --ask <question>
+                       [--choice <c>]… [--labels <a,b>] [--priority <p>] […]
                                     The runs of a workflow make issues too, such as one that looks into an alert; when one has ended,
                                     you are asked. --run-name: what they are called, as in "alert-check {env} {id} | {title}".
                                     --over: what one is called that says that an earlier one is over, which closes the issue.
+                                    --step: what one is called that says how far it is, as in "alert-step {is} {id} {pull} | {title}":
+                                    {is} is "on", "turn" (yours) or "stuck", and only then you are asked
                                     --priority urgent: the issues stand at the top of every screen until then`,
   words: [0, Infinity],
   options: {
@@ -330,6 +336,7 @@ export const connect = command({
     workflow: value,
     "run-name": value,
     over: value,
+    step: value,
     ask: value,
     choice: values,
     labels: orEmpty(values),

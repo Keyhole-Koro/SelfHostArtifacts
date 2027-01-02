@@ -407,6 +407,114 @@ describe("a run that finds something urgent", () => {
   });
 });
 
+describe("a run that says how far it is", () => {
+  const repo = "harbor/dock";
+  const STEPS = {
+    source: repo,
+    run_name: "urgent {id} | {title}",
+    over_name: "over {id} | {title}",
+    step_name: "step {is} {id} {pull} | {title}",
+    priority: "urgent",
+    question: "How do we go on?",
+  };
+  const pull = (n: number) => `https://github.com/${repo}/pull/${n}`;
+  /** Each run has a number of its own, as on GitHub. */
+  const tell = (number: number, name: string) => send(name, { action: "completed", repo, number });
+  const band = async (title = "The crane leans") => {
+    const html = await (await browserGet("/", owner.cookie)).text();
+    return html.match(/<article class="alarm.*?<\/article>/gs)?.find((one) => one.includes(title));
+  };
+  beforeAll(() => projectWith("Dock", "DOC", STEPS));
+
+  it("is written down on the issue, and asks the owner only when it is their turn", async () => {
+    await tell(1, "urgent c-1 | The crane leans");
+    // What was found is being mended by itself: nobody is asked when that run has ended.
+    expect(await read("DOC-1")).toMatchObject({ state: "todo", questions: [], decision_since: null });
+    expect(await band()).toContain("Nobody has begun with it yet.");
+
+    expect(await tell(2, "step on c-1 7 | The bolts of `crane_2` [are](https://evil.example) tried")).toBe("#2: DOC-1");
+    let issue = await read("DOC-1");
+    expect(issue).toMatchObject({ state: "in_progress", questions: [], decision_since: null });
+    expect(issue.comment_list).toHaveLength(1);
+    let shown = (await band())!;
+    for (const said of [
+      'class="alarm"',
+      "The bolts of `crane_2` [are]",
+      "nothing for you to do now",
+      `href="${pull(7)}"`,
+    ])
+      expect(shown).toContain(said);
+    const html = await (await browserGet("/issues/DOC-1", owner.cookie)).text();
+    expect(html).toContain("The bolts of `crane_2` [are]");
+    expect(html).not.toContain('href="https://evil.example"');
+
+    expect(await tell(3, "step turn c-1 8 | Merge it, and it is mended")).toBe("#3: DOC-1");
+    issue = await read("DOC-1");
+    expect(issue.questions).toMatchObject([{ body: `Merge it, and it is mended\n\n${pull(8)}`, choices: [] }]);
+    expect(issue.decision_since).not.toBeNull();
+    shown = (await band())!;
+    for (const said of ["alarm yours", "Merge it, and it is mended", `href="${pull(8)}"`, "Open pull request 8"])
+      expect(shown).toContain(said);
+    expect(shown).not.toContain("#ask");
+
+    // They have done it: it goes on, and nothing is asked any more.
+    await tell(4, "step on c-1 - | It goes to the harbour");
+    issue = await read("DOC-1");
+    expect(issue).toMatchObject({ state: "in_progress", questions: [], decision_since: null });
+    shown = (await band())!;
+    expect(shown).not.toContain("yours");
+    expect(shown).not.toContain("/pull/");
+
+    await tell(5, "over c-1 | The crane leans");
+    expect((await read("DOC-1")).state).toBe("done");
+    expect(await tell(6, "step turn c-1 8 | Merge it")).toBe("#6: DOC-1");
+    expect(await read("DOC-1")).toMatchObject({ state: "done", questions: [] });
+  });
+
+  it("asks how to go on when it cannot, with the answers that the owner has allowed", async () => {
+    await tell(10, "urgent c-2 | The crane creaks");
+    await tell(11, "step stuck c-2 9 | The tests failed");
+    const { questions, state } = await read("DOC-2");
+    expect(questions).toMatchObject([
+      { body: `The tests failed\n\n${pull(9)}\n\nHow do we go on?`, choices: RULE.choices },
+    ]);
+    expect(state).toBe("todo");
+    const shown = (await band("The crane creaks"))!;
+    for (const said of ["alarm yours", "The tests failed", 'href="/issues/DOC-2#ask"']) expect(shown).toContain(said);
+  });
+
+  it("is told late, twice or of nothing, and the last one counts", async () => {
+    expect(await tell(20, "step on c-3 - | Too early")).toBe("#20: a step, but there is no issue of it");
+    await tell(21, "urgent c-3 | The crane sways");
+    await tell(23, "step turn c-3 5 | Your turn");
+    const before = await read("DOC-3");
+    for (const late of ["step on c-3 5 | It goes on", "step stuck c-3 5 | It does not"]) await tell(22, late);
+    await tell(23, "step turn c-3 5 | Your turn");
+    const after = await read("DOC-3");
+    expect([after.questions, after.comment_list]).toEqual([before.questions, before.comment_list]);
+  });
+
+  it("leaves alone what somebody else has asked", async () => {
+    await tell(30, "urgent c-4 | The crane hums");
+    await api("POST", "/DOC-4/comments", { body: "Oil it?", ask: true });
+    await tell(31, "step turn c-4 6 | Your turn");
+    expect((await read("DOC-4")).questions).toHaveLength(2);
+    // What was asked first stands in the band, with the way to answer it.
+    expect(await band("The crane hums")).toContain('href="/issues/DOC-4#ask"');
+    await tell(32, "step on c-4 - | It goes on");
+    const { questions, decision_since } = await read("DOC-4");
+    expect(questions).toMatchObject([{ body: "Oil it?" }]);
+    expect(decision_since).not.toBeNull();
+  });
+
+  it("is a part of what the owner says yes to", async () => {
+    await projectWith("Ramp", "RAM", null);
+    await api("POST", "/runs", { ...RULE, ...STEPS, project: "Ramp", source: "harbor/ramp" });
+    const html = await (await browserGet("/projects/Ramp", owner.cookie)).text();
+    for (const said of [STEPS.step_name, "When it cannot go on, you are asked"]) expect(html).toContain(said);
+  });
+});
+
 describe("the rule", () => {
   const listed = async (id: string) =>
     (await api<{ runs: RunRuleSummary[] }>("GET", "/runs")).body.runs.find((rule) => rule.id === id);
@@ -421,6 +529,7 @@ describe("the rule", () => {
       {
         ...RULE,
         over_name: null,
+        step_name: null,
         priority: 0,
         id: body.id,
         project,
@@ -514,6 +623,8 @@ describe("the rule", () => {
       { run_name: "alert {id}" },
       { run_name: "{title}" },
       { run_name: "{env}{id} {title}" },
+      { run_name: "alert {is} {id} | {title}" },
+      { step_name: "alert {id} | {title}" },
       { question: "" },
       { question: undefined },
       { labels: ["a,b"] },

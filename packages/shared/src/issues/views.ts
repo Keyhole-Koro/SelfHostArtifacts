@@ -288,6 +288,8 @@ export interface RunRuleSummary {
   run_name: string;
   /** The same of one that says that an earlier one is over. Null: none does. */
   over_name: string | null;
+  /** The same of one that says how far it is with an earlier one. Null: none does, and the end of a run asks. */
+  step_name: string | null;
   /** A place in PRIORITY_NAMES. */
   priority: number;
   labels: string[];

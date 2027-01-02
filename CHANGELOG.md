@@ -1,5 +1,17 @@
 # What changed
 
+## 1.4.0 (2027-01-02)
+
+Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
+each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.
+
+### New
+
+- **An alarm says how far it is.** A workflow that mends by itself what it has found can say so with its runs: that it goes
+  on, that it is your turn, or that it cannot go on. The band at the top shows it, with the way to the pull request that is
+  to be merged, and your phone rings when it is your turn. Name such runs with `--step` in `codesk issue connect`, see
+  [docs/issues.md](docs/issues.md#runs-of-a-workflow-make-them). A rule without it works as before.
+
 ## 1.3.0 (2027-01-02)
 
 Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on

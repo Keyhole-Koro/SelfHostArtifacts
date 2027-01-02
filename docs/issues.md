@@ -282,13 +282,22 @@ yes the ones before stay. To end it, open the settings of the project.
 - `--over "alert-over {env} {id} | {title}"` is what a run of the same workflow is called that says of an earlier one, by its
   `{env}` and `{id}`, that it is over. That is noted on the issue, which is done with it, unless another run was noted there
   that is not over.
+- `--step "alert-step {is} {id} {pull} | {title}"` is what a run of the same workflow is called that says how far it is with
+  an earlier one, for a workflow that mends by itself what it finds. `{title}` says it in words, and `{pull}` is the number
+  of the pull request that it is about, or `-`; it can be left out. Each step is written down on the issue. `{is}` is one
+  of three:
+  - `on`: it goes on by itself. What a step before has asked you is asked no more.
+  - `turn`: you have to do something, such as merge that pull request. The issue waits for you with these words.
+  - `stuck`: it cannot go on. You are asked what `--ask` says, with its choices. With `--step` this is the only time: the end
+    of a run asks nothing.
 - The webhook has to send "Workflow runs". The command makes one that does; one that is there already it leaves as it is,
   and says what to change.
 
 ## Alarms
 
 What cannot wait stands at the top of every screen of yours until it is over: in one line, and at home in full. With a red
-edge others go on with it, and there is nothing for you to do. Red all over, it waits for you.
+edge others go on with it, and there is nothing for you to do. Red all over, it waits for you. Where a workflow says how far
+it is (`--step`, [above](#runs-of-a-workflow-make-them)), that stands there, with the way to its pull request.
 
 If everything were urgent, nothing would be. So an agent cannot make an alarm. There are two ways:
 
