@@ -239,6 +239,7 @@ describe("codesk issue connect", () => {
       choices: ["Mend it", "Wait"],
       labels: ["Alert"],
       over_name: "over {env} {id} | {title}",
+      step_name: "step {is} {env} {id} | {title}",
       priority: "urgent",
     };
     const r = await connect({ runs: alerts });

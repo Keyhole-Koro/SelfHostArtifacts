@@ -24,7 +24,27 @@ it("reads the name of a run, when it has the form that was agreed on", () => {
 });
 
 it("knows a form that can be read", () => {
-  expect([ALERT, "{id} {title}"].map(isRunName)).toEqual([true, true]);
+  for (const good of [ALERT, "{id} {title}"]) expect(isRunName(good), good).toBe(true);
   for (const bad of ["", "alert", "{title}", "{id}{title}", "{title} {id}", "{id} {id} {title}", "{what} {id} {title}"])
     expect(isRunName(bad), bad).toBe(false);
+});
+
+it("reads how far it is, and which pull request that is about", () => {
+  const STEP = "alert-step {is} {id} {pull} | {title}";
+  expect(runNamed(STEP, "alert-step turn 1a 12 | Ready")).toMatchObject({
+    is: "turn",
+    id: "1a",
+    pull: 12,
+    title: "Ready",
+  });
+  const without = runNamed(STEP, "alert-step on 1a - | It is mended")!;
+  expect([without.is, without.pull]).toEqual(["on", undefined]);
+  for (const other of ["alert-step done 1a 12 | Ready", "alert-step on 1a 012 | Ready", "alert-step on 1a x | Ready"])
+    expect(runNamed(STEP, other), other).toBeUndefined();
+  for (const good of [STEP, "{is} {id} {title}"]) {
+    expect(isRunName(good, { steps: true }), good).toBe(true);
+    // No other run is called so.
+    expect(isRunName(good), good).toBe(false);
+  }
+  expect(isRunName(ALERT, { steps: true })).toBe(false);
 });

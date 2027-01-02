@@ -33,7 +33,7 @@ import {
   written,
 } from "./fields.ts";
 import { MAX_ISSUE_BODY } from "./limits.ts";
-import { isRunName, RUN_NAME_IS } from "./runs.ts";
+import { isRunName, RUN_NAME_IS, STEP_NAME_IS } from "./runs.ts";
 import { MAX_WORK } from "./work.ts";
 
 export const issueCreateSchema = z
@@ -276,7 +276,18 @@ export const pullSchema = z.object({
 });
 export type Pull = z.infer<typeof pullSchema>;
 
-const runName = oneLine.pipe(z.string().max(200).refine(isRunName, RUN_NAME_IS));
+const runName = oneLine.pipe(
+  z
+    .string()
+    .max(200)
+    .refine((name) => isRunName(name), RUN_NAME_IS),
+);
+const stepName = oneLine.pipe(
+  z
+    .string()
+    .max(200)
+    .refine((name) => isRunName(name, { steps: true }), STEP_NAME_IS),
+);
 
 /** Whose runs make issues, and what the owner is asked about each: they say yes to all of this, or no. */
 export const runRuleSchema = z.object({
@@ -295,6 +306,8 @@ export const runRuleSchema = z.object({
   run_name: runName,
   /** What a run of the same workflow is called that says of an earlier one, by its {env} and {id}, that it is over. */
   over_name: runName.optional(),
+  /** The same of one that says how far it is with it. Then the owner is asked once it cannot go on, not when a run ends. */
+  step_name: stepName.optional(),
   /** How urgent its issues are. Those that are "urgent" are alarms (docs/issues.md). */
   priority: priority.optional(),
   labels: labels.optional(),

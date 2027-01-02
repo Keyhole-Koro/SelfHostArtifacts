@@ -233,10 +233,11 @@ issuesApi.post("/hooks", async (c) => {
 });
 
 const runRuleView = (c: C, rule: RunRuleRow): RunRuleSummary => {
-  const { id, project, source, workflow, run_name, over_name, priority, question, approved_at } = rule;
+  const { id, project, source, workflow, run_name, over_name, step_name, priority, question, approved_at } = rule;
   const [labels, choices] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
   const approve_url = approved_at ? null : approveUrl(c, project, "runs");
-  return { id, project, source, workflow, run_name, over_name, priority, labels, question, choices, approve_url };
+  const names = { run_name, over_name, step_name };
+  return { id, project, source, workflow, ...names, priority, labels, question, choices, approve_url };
 };
 
 /** The runs of workflows that make issues. */

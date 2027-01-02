@@ -35,6 +35,28 @@ async function bells(ring: boolean): Promise<void> {
     );
 }
 
+/** The check that has found them says how far it is: one goes on by itself, and the other one is hers. */
+async function step(what: "goes" | "turn"): Promise<void> {
+  const [key, says, asks] =
+    what === "goes"
+      ? [
+          going,
+          `The new pump is being tried in the ${long}. It was made less than a day ago, so it waits until 9:00`,
+          null,
+        ]
+      : [
+          asking,
+          "It held for an hour. Merge the pull request",
+          sql`(select id from issue_comments where asks = 1 and issue_id = i.id)`,
+        ];
+  await run(
+    env.DB,
+    sql`insert into issue_runs (project, run, issue_id, at, step, step_n, pull, asks)
+      select i.project, ${what}, i.id, i.created_at, ${says}, 1, 'https://github.com/harbor/pier/pull/351', ${asks}
+      from issues i join issue_trackers t on t.project = i.project where t.key || '-' || i.number = ${key}`,
+  );
+}
+
 const line = (on: Awaited<ReturnType<typeof open>>) => on.locator("a.alarm-line");
 
 describe("an alarm", () => {
@@ -65,10 +87,14 @@ describe("an alarm", () => {
           settings: "/account#bells",
           hushed: "/",
           silent: "/",
+          goes: "/",
+          turn: "/",
         })) {
           if (name === "home") await bells(true);
           if (name === "hushed") await run(env.DB, sql`update alarms set quiet_until = '2099-01-01T08:00:00.000Z'`);
           if (name === "silent") await bells(false);
+          if (name === "goes") await bells(true);
+          if (name === "goes" || name === "turn") await step(name);
           await at.goto(address);
           await settled(at);
           for (const colorScheme of process.env.LOOK_AT ? (["dark", "light"] as const) : []) {
@@ -79,6 +105,7 @@ describe("an alarm", () => {
           wrong.push(...(await problems(at, { byFinger: screen !== DESK })).map((problem) => `${name}: ${problem}`));
         }
         await run(env.DB, sql`update alarms set quiet_until = null`);
+        await run(env.DB, sql`delete from issue_runs`);
         expect(wrong).toEqual([]);
       });
 

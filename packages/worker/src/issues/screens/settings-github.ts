@@ -77,7 +77,7 @@ function askedFor(screen: Screen, project: string, { id, source, device_name, cr
 function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
   const t = ISSUE_SETTINGS_WORDS[screen.lang];
   const to = `${settingsAddress(project)}/runs`;
-  const { id, source, workflow, run_name, over_name, question, device_name, approved_at, created_at } = rule;
+  const { id, source, workflow, run_name, over_name, step_name, question, device_name, approved_at, created_at } = rule;
   const urgent = PRIORITY_NAMES[rule.priority]!;
   const [labels, choices]: string[][] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
   const does = html`<p>${title(t.runsMake)}</p><p><code>${run_name}</code></p>${
@@ -86,7 +86,9 @@ function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
     urgent === "urgent"
       ? html`<p><b>${title(t.runsAlarm)}</b></p>`
       : urgent !== "none" && html`<p>${title(t.runsPriority(KIND_WORDS[screen.lang].priorities[urgent]))}</p>`
-  }<p>${title(t.runsAsk(question, choices!))}</p>${
+  }${
+    step_name !== null && html`<p>${title(t.runsStep)}</p><p><code>${step_name}</code></p>`
+  }<p>${title((step_name === null ? t.runsAsk : t.runsAskStuck)(question, choices!))}</p>${
     over_name !== null && html`<p>${title(t.runsOver)}</p><p><code>${over_name}</code></p>`
   }`;
   const called = html`<code>${workflow}</code>`;

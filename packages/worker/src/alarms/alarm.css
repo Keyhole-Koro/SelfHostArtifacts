@@ -59,6 +59,10 @@
   line-height: 24px;
   overflow-wrap: anywhere;
 }
+.alarm .rest {
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
 .alarm .acts {
   display: flex;
   flex-wrap: wrap;
