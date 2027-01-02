@@ -1,6 +1,6 @@
 # What changed
 
-## 1.3.0 (not released yet)
+## 1.3.0 (2027-01-02)
 
 Update the site first (`pnpm run deploy`, or a push to `publish`): it adds some columns to the database. Then the command on
 each computer: `npm i -g @keyhole-koro/codesk`. A command that you update later goes on working with the new site.
