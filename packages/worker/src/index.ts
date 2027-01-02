@@ -3,7 +3,7 @@ import { pairingScreen } from "./accounts/screens/pairing.ts";
 import { PASSKEY_SCRIPT } from "./accounts/screens/passkey-form.ts";
 import { auth, invites } from "./accounts/screens/sign-in.ts";
 import { signedIn } from "./accounts/session.ts";
-import { ringAll } from "./alarms/ring.ts";
+import { EVERY_FEW_MINUTES, ringAll } from "./alarms/ring.ts";
 import { BELL_SCRIPT } from "./alarms/settings.ts";
 import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
@@ -144,9 +144,6 @@ for (const screens of [
 ])
   app.route("/", screens);
 app.all("*", signedIn, (c) => c.notFound());
-
-/** When it looks whether an alarm is to ring; the other time in wrangler.toml is that of the daily cleanup. */
-export const EVERY_FEW_MINUTES = "*/5 * * * *";
 
 export default {
   fetch: app.fetch,
