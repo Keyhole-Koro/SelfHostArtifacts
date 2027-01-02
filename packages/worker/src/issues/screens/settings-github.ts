@@ -14,7 +14,7 @@ import { form, time, title, withCommand } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
 import { approveHook, type HookRow, listHooks, makeHook, removeHook } from "../hooks.ts";
-import { approveRuns, listRunRules, type RunRuleRow, removeRuns } from "../run-rules.ts";
+import { approveRuns, listRunRules, pageOfRule, type RunRuleRow, removeRuns } from "../run-rules.ts";
 import { needTracker, trackerCalled } from "../trackers.ts";
 import { hookSecret, hookUrl } from "../webhook.ts";
 import { ISSUE_SETTINGS_WORDS } from "./settings-words.ts";
@@ -80,6 +80,7 @@ function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
   const { id, source, workflow, run_name, over_name, step_name, question, device_name, approved_at, created_at } = rule;
   const urgent = PRIORITY_NAMES[rule.priority]!;
   const [labels, choices]: string[][] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
+  const page = pageOfRule(rule);
   const does = html`<p>${title(t.runsMake)}</p><p><code>${run_name}</code></p>${
     labels!.length > 0 && html`<p>${title(t.labelled(labels!))}</p>`
   }${
@@ -90,6 +91,9 @@ function runsLine(screen: Screen, project: string, rule: RunRuleRow): Html {
     step_name !== null && html`<p>${title(t.runsStep)}</p><p><code>${step_name}</code></p>`
   }<p>${title((step_name === null ? t.runsAsk : t.runsAskStuck)(question, choices!))}</p>${
     over_name !== null && html`<p>${title(t.runsOver)}</p><p><code>${over_name}</code></p>`
+  }${
+    page &&
+    html`<p>${title(t.runsPage)}</p><p><code>${page.workflow}</code></p><p>${title(t.runsPageIs(page.title, page.hosts))}</p>`
   }`;
   const called = html`<code>${workflow}</code>`;
   if (approved_at)

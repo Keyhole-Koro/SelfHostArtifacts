@@ -64,7 +64,7 @@ issue has to do with other things. `rows.ts` has what the queries share. `lists.
 `detail.ts` all of one, and `pane.ts` the one that is open beside a list. `reviewed.ts` is about the issues that the owner
 has reviewed, and which of them an agent takes up next, `receiving.ts` about who receives what was made, and `whose.ts`
 about whom an issue waits for: whoever counts or lists what waits asks there. `trackers.ts` is about the projects that keep
-issues and their keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts` and `runs.ts` about GitHub.
+issues and their keys, `hooks.ts`, `webhook.ts`, `pulls.ts`, `run-rules.ts`, `runs.ts` and `run-pages.ts` about GitHub.
 `diffs.ts` reads there what a pull request changes, and `diff-part.ts` draws it.
 
 **`sprints/`**: `sprints.ts` has the rules (what goes into a plan, the start, what comes up on the way), `store.ts` which

@@ -30,6 +30,7 @@ import { asItIs, issueById } from "./store.ts";
 import { changing, untilWritten } from "./writing.ts";
 
 interface Repo {
+  id?: number;
   full_name?: string;
   default_branch?: string;
 }
@@ -45,7 +46,7 @@ export interface RunEvent {
  * outside, who opens an issue or a pull request, and whose words the run may then be named after; or a push, which names
  * it after a commit.
  */
-const STARTS = ["workflow_dispatch", "repository_dispatch", "schedule"];
+export const STARTS: readonly string[] = ["workflow_dispatch", "repository_dispatch", "schedule"];
 /** So many runs a day are taken in for a project. Whatever rings without end is not to bury its other issues, nor an alarm. */
 const MOST_A_DAY = 30;
 const LONGEST_TITLE = 200;
@@ -54,6 +55,7 @@ const LONGEST_TITLE = 200;
 interface Told {
   rule: RunRuleRow;
   run: Run;
+  repository: Repo;
   /** "stg-142" */
   number: string;
   title: string;
@@ -68,19 +70,24 @@ interface Told {
 /** Without what is not seen, such as signs that turn the direction of writing or hide words. */
 const seen = (text: string): string => text.replace(/\p{C}/gu, "");
 
-function toldBy(rule: RunRuleRow, run: Run): Told | undefined {
+/** By this issue_runs knows a run, and all that is said of it later. */
+export const keyOfRun = ({ source, workflow }: RunRuleRow, { env, id }: Pick<RunName, "env" | "id">): string =>
+  JSON.stringify([source.toLowerCase(), workflow, env ?? null, id]);
+
+function toldBy(rule: RunRuleRow, run: Run, repository: Repo): Told | undefined {
   const called = (form: string | null) => (form === null ? undefined : runNamed(form, run.display_title));
   const over = called(rule.over_name);
   const name: RunName | undefined = over ?? called(rule.step_name) ?? called(rule.run_name);
   const title = name && shortened(seen(name.title), LONGEST_TITLE);
   if (!name || !title) return undefined;
-  const { env, id, is, pull } = name;
+  const { env, is, pull } = name;
   return {
     rule,
     run,
+    repository,
     number: env ? `${env}-${run.run_number}` : `#${run.run_number}`,
     title,
-    key: JSON.stringify([rule.source.toLowerCase(), rule.workflow, env ?? null, id]),
+    key: keyOfRun(rule, name),
     says: over ? "over" : is,
     // The one of its repository: nobody can lead the owner to another.
     pull: pull === undefined ? undefined : run.html_url.replace(/\/actions\/runs\/\d+$/, `/pull/${pull}`),
@@ -99,7 +106,7 @@ const itsRow = ({ rule, key }: Told): Sql => sql`project = ${rule.project} and r
  */
 function issueOf(work: Work, told: Told): Promise<string | undefined> {
   const { db, config } = work;
-  const { rule, title } = told;
+  const { rule, title, repository } = told;
   const { project, priority } = rule;
   const isAlarm = priority === URGENT;
   const isOpen = sql`i.project = ${project} and i.title = ${title} and i.deleted_at is null and i.state in ${OPEN}`;
@@ -140,7 +147,8 @@ function issueOf(work: Work, told: Told): Promise<string | undefined> {
       [
         ...writes,
         ...(isAlarm ? [raise(issueId, at, { watched: rule.over_name !== null })] : []),
-        sql`insert into issue_runs (project, run, issue_id, at) values (${project}, ${told.key}, ${issueId}, ${at})`,
+        sql`insert into issue_runs (project, run, issue_id, at, repo_id, branch) values (${project}, ${told.key},
+          ${issueId}, ${at}, ${repository.id ? String(repository.id) : null}, ${repository.default_branch ?? null})`,
       ],
     );
     return done && { result: issueId };
@@ -276,7 +284,7 @@ export async function onRun(
   const rules = await rulesFor(work.db, hook, repository.full_name, run.path.replace(/@.*$/, ""));
   if (!rules.length) return "a run of a workflow that makes no issues: left out";
   if (!STARTS.includes(its.event ?? "")) return `a run started by ${(its.event ?? "nothing").slice(0, 40)}: left out`;
-  const those = rules.flatMap((rule) => toldBy(rule, run) ?? []);
+  const those = rules.flatMap((rule) => toldBy(rule, run, repository) ?? []);
   if (!those.length) return `run ${run.run_number}, whose name has another form: left out`;
   const results: string[] = [];
   for (const told of those)

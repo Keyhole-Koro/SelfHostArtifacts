@@ -10,7 +10,8 @@ export const SHA256_HEX = /^[0-9a-f]{64}$/;
 export const oneLine = z.string().transform((text) => text.replace(/\s+/g, " ").trim());
 
 const MAX_ALLOW_CONNECT = 20;
-const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** "example.com", or "*.example.com" for all that are under it. */
+export const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 const allowConnectSchema = z
   .array(

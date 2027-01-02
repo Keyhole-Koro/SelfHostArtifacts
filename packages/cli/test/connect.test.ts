@@ -13,6 +13,10 @@ let runs: RunRuleSummary[];
 let others: string[];
 /** How often the site is asked about its hooks before the owner says yes; "no": the owner says no. */
 let yesAfter: number | "no";
+/** The site has not been updated since 1.4: it does not say what it does not know. */
+let isOld: boolean;
+/** What is asked for about runs. */
+let wishes: object[];
 let bin = "";
 const PATH = process.env["PATH"];
 const hook = (more: Partial<HookSummary> = {}): HookSummary => ({
@@ -58,6 +62,7 @@ beforeEach(async () => {
   runs = [];
   others = [];
   yesAfter = 2;
+  [isOld, wishes] = [false, []];
   let looks = 0;
   f = await cliFixture((method, url, body) => {
     if (url === "/api/v1/issues/trackers")
@@ -68,9 +73,11 @@ beforeEach(async () => {
       };
     if (url === "/api/v1/issues/runs") {
       const approve_url = `${f.origin}/projects/Deck#runs`;
-      if (method === "POST")
-        runs = [{ id: "r1", approve_url, ...(JSON.parse(body) as Omit<RunRuleSummary, "id" | "approve_url">) }];
-      else if (yesAfter === "no") runs = [];
+      if (method === "POST") {
+        const { page, ...rule } = JSON.parse(body) as Omit<RunRuleSummary, "id" | "approve_url">;
+        wishes.push({ page, ...rule });
+        runs = [{ id: "r1", approve_url, ...rule, ...(!isOld && { page }) } as RunRuleSummary];
+      } else if (yesAfter === "no") runs = [];
       else for (const run of runs) run.approve_url = null;
       return { json: method === "POST" ? runs[0] : { runs } };
     }
@@ -241,12 +248,15 @@ describe("codesk issue connect", () => {
       over_name: "over {env} {id} | {title}",
       step_name: "step {is} {env} {id} | {title}",
       priority: "urgent",
+      page: { title: "{title}: explained", workflow: "explain.yml", hosts: ["github.com"] },
     };
     const r = await connect({ runs: alerts });
     expect(said[0]).toContain("Runs of alerts.yml are to make issues of Deck. The owner says yes to that here:");
     expect(runs).toEqual([{ id: "r1", approve_url: null, source: "o/deck", project: "Deck", ...alerts }]);
     expect(sentTo("hook")).toMatchObject({ events: ["pull_request", "push", "workflow_run"] });
-    expect(formatConnected(r)).toContain("\nRuns of alerts.yml make issues of Deck.\n");
+    expect(formatConnected(r)).toContain(
+      "\nRuns of alerts.yml make issues of Deck.\nRuns of explain.yml may write a page for each of them.\n",
+    );
 
     // A webhook that is there already is left as it is, and what it lacks is said.
     rmSync(join(bin, "hook"));
@@ -266,6 +276,28 @@ describe("codesk issue connect", () => {
     gh();
     yesAfter = "no";
     await expect(connect({ runs: alerts })).rejects.toThrow("The owner said no.");
+    expect(sentTo("hook")).toBeUndefined();
+  });
+
+  it("says so when the site is too old to take pages from runs, and reads the options of one", async () => {
+    isOld = true;
+    const page = ["--page", "{title}: explained", "--page-hosts", "github.com, www.npmjs.com"];
+    const line = [
+      "issue",
+      "connect",
+      "--workflow",
+      "alerts.yml",
+      "--run-name",
+      "a {id} | {title}",
+      "--ask",
+      "What now?",
+    ];
+    const old = await f.run([...line, ...page, "--no-browser"], { env: { PATH: process.env["PATH"]! } });
+    expect(old.stderr).toContain("The site is older than this command, and takes no pages from runs.");
+    expect(wishes[0]).toMatchObject({
+      page: { title: "{title}: explained", workflow: "alerts.yml", hosts: ["github.com", "www.npmjs.com"] },
+    });
+    expect((await f.run([...line, "--page-by", "explain.yml"])).stderr).toContain("--page <title>");
     expect(sentTo("hook")).toBeUndefined();
   });
 

@@ -150,6 +150,16 @@ const browserDevice = ({ id, name }: Maker, now: string): Sql =>
   sql`insert or ignore into devices (id, name, public_key, created_at, revoked_at, user_id)
     values (${BROWSER + id}, ${`${name} (browser)`}, '', ${now}, ${now}, ${id})`;
 
+/** The same for a workflow on GitHub that may write pages (issues/run-pages.ts), by the rule that allows it. */
+const RUNS = "run-";
+export const madeByRun = ({ created_by }: Pick<VersionRow, "created_by">): boolean => created_by.startsWith(RUNS);
+export function runsDevice(rule: string, name: string): { id: string; name: string; known: Sql } {
+  const [id, now] = [RUNS + rule, new Date().toISOString()];
+  const known = sql`insert or ignore into devices (id, name, public_key, created_at, revoked_at)
+    values (${id}, ${name}, '', ${now}, ${now})`;
+  return { id, name, known };
+}
+
 /** Who saved a version: the person, or the agent's computer. */
 export async function savedBy(db: D1Database, id: string, version: number): Promise<string> {
   const device = await first<{ name: string }>(
@@ -203,8 +213,8 @@ function writeVersion(
 const filesKept = ({ files }: NewVersion): Sql => stillKept(Object.values(files).map(({ sha256 }) => sha256));
 
 /**
- * Makes a page with its first version, the last of the pages under `parent`. False when `holds` is not true, or one of
- * its files has just gone.
+ * Makes a page with its first version, the last of the pages under `parent`, and runs `statements` with it. False when
+ * `holds` is not true, or one of its files has just gone.
  */
 export async function insertPage(
   db: D1Database,
@@ -222,7 +232,7 @@ export async function insertPage(
     set?: { id: string; key: string };
     restriction?: Restriction | undefined;
   },
-  holds: Sql,
+  { holds, statements = [] }: { holds: Sql; statements?: Sql[] },
 ): Promise<boolean> {
   const now = new Date().toISOString();
   const done = await batchIf(db, sql`${holds} and ${filesKept(version)}`, [
@@ -234,6 +244,7 @@ export async function insertPage(
           where parent is ${parent} and project is ${project} and deleted_at is null), 1, ${now}, ${now},
         ${set?.id ?? null}, ${set?.key ?? null}, ${restriction ?? null})`,
     ...writeVersion(id, 1, version, by, now),
+    ...statements,
   ]);
   return done !== undefined;
 }

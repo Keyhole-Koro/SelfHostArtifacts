@@ -55,7 +55,7 @@ import { applyPulls } from "./pulls.ts";
 import { tellAllWork, tellWork } from "./reports.ts";
 import { takeNext } from "./reviewed.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
-import { askForRuns, listRunRules, type RunRuleRow } from "./run-rules.ts";
+import { askForRuns, listRunRules, pageOfRule, type RunRuleRow } from "./run-rules.ts";
 import { pictureResponse } from "./screens/files.ts";
 import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
@@ -237,7 +237,8 @@ const runRuleView = (c: C, rule: RunRuleRow): RunRuleSummary => {
   const [labels, choices] = [JSON.parse(rule.labels), JSON.parse(rule.choices)];
   const approve_url = approved_at ? null : approveUrl(c, project, "runs");
   const names = { run_name, over_name, step_name };
-  return { id, project, source, workflow, ...names, priority, labels, question, choices, approve_url };
+  const page = pageOfRule(rule);
+  return { id, project, source, workflow, ...names, priority, labels, question, choices, page, approve_url };
 };
 
 /** The runs of workflows that make issues. */

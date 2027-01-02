@@ -1,21 +1,26 @@
 /**
  * What GitHub tells the site: pull requests, pushes and runs of workflows (runs.ts), to POST /hooks/github/<id>. Only
  * what is signed with the hook's secret counts. The secret is derived from SESSION_SECRET and the hook's id, so the
- * database does not hold it.
+ * database does not hold it. A run itself sends the page that it has written (run-pages.ts) to POST /hooks/pages, with a
+ * token in which GitHub says which run it is.
  *
  * A hook listens to one repository, or to all of an owner's, and may be for the issues of one project only: whoever
  * can write there could name any issue. Pull requests from forks are left out, as anybody can open one of those.
  * Between branches of the repository itself, only somebody who may write to it can.
  */
 
-import { pullSchema } from "@codesk/shared";
-import { Hono } from "hono";
+import { pullSchema, type RunPagePublished, runPageSchema } from "@codesk/shared";
+import { type Context, Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
+import { utf8 } from "../core/encoding.ts";
+import { runIdentity } from "../core/github-token.ts";
 import { Refusal } from "../core/refusal.ts";
+import { checked } from "../core/request.ts";
 import { isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
 import { approvedHook, type HookRow, heard } from "./hooks.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
+import { MAX_PAGE_BYTES, takeRunPage } from "./run-pages.ts";
 import { onRun, type RunEvent } from "./runs.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -34,6 +39,7 @@ async function signed(secret: string, header: string | undefined, body: ArrayBuf
 }
 
 interface Repo {
+  id?: number;
   full_name?: string;
   html_url?: string;
   default_branch?: string;
@@ -132,10 +138,7 @@ hooks.post("/github/:id", async (c) => {
   const { work } = c.var;
   const hook = await approvedHook(work.db, c.req.param("id"));
   if (!hook) throw new Refusal(404, "not_found", "There is no such hook.");
-  const tooLarge = () => new Refusal(413, "too_large", "That is more than a hook takes.");
-  if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge();
-  const body = await c.req.arrayBuffer();
-  if (body.byteLength > MAX_BODY_BYTES) throw tooLarge();
+  const body = await bodyOf(c, MAX_BODY_BYTES, "That is more than a hook takes.");
   if (!(await signed(await hookSecret(c.env.SESSION_SECRET, hook.id), c.req.header("x-hub-signature-256"), body)))
     throw new Refusal(401, "bad_signature", "The signature does not fit the hook's secret.");
   const result = await onEvent(work, hook, c.req.header("x-github-event"), payloadOf(body));
@@ -143,13 +146,40 @@ hooks.post("/github/:id", async (c) => {
   return c.json({ ok: true, result });
 });
 
-function payloadOf(body: ArrayBuffer): object {
-  let payload: unknown;
+hooks.post("/pages", async (c) => {
+  const { work, config } = c.var;
+  const [, token = ""] = /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "") ?? [];
+  const who = await runIdentity(token, config.origin);
+  // JSON can take six signs for one.
+  const body = await bodyOf(c, MAX_PAGE_BYTES * 6, TOO_LONG);
+  const page = checked(runPageSchema, parsed(body, "The body must be JSON."));
+  if (utf8(page.markdown).length > MAX_PAGE_BYTES) throw new Refusal(413, "too_large", TOO_LONG);
+  const { issue, id, version } = await takeRunPage(work, who, page);
+  const published: RunPagePublished = { issue, url: `${config.origins[0]}/a/${id}`, version };
+  return c.json(published);
+});
+const TOO_LONG = `A page from a run has at most ${MAX_PAGE_BYTES} bytes.`;
+
+/** What was sent, unless it is more than `most` bytes: then it is refused with `words`. */
+async function bodyOf(c: Context<AppEnv>, most: number, words: string): Promise<ArrayBuffer> {
+  const tooLarge = () => new Refusal(413, "too_large", words);
+  if (Number(c.req.header("content-length") ?? 0) > most) throw tooLarge();
+  const body = await c.req.arrayBuffer();
+  if (body.byteLength > most) throw tooLarge();
+  return body;
+}
+
+/** What was sent as JSON. What is none is refused with `words`. */
+function parsed(body: ArrayBuffer, words: string): unknown {
   try {
-    payload = JSON.parse(new TextDecoder().decode(body));
+    return JSON.parse(new TextDecoder().decode(body));
   } catch {
-    throw new Refusal(400, "bad_request", "Set the hook's content type to application/json.");
+    throw new Refusal(400, "bad_request", words);
   }
+}
+
+function payloadOf(body: ArrayBuffer): object {
+  const payload = parsed(body, "Set the hook's content type to application/json.");
   if (payload && typeof payload === "object") return payload;
   throw new Refusal(400, "bad_request", "That is no event of GitHub's.");
 }

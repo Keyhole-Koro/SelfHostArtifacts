@@ -31,12 +31,12 @@ import { startingFrom } from "./templates.ts";
  * text and that of an HTML page's files. What somebody else saved meanwhile is merged in, when the editor asks for that.
  */
 
-const MARKDOWN = "text/markdown; charset=utf-8";
+export const MARKDOWN = "text/markdown; charset=utf-8";
 
 /** What the search finds of a page, and the pages that it links to. */
 type Said = Pick<NewVersion, "text" | "links">;
 
-const saidInMarkdown = ({ config }: Work, markdown: string): Said => ({
+export const saidInMarkdown = ({ config }: Work, markdown: string): Said => ({
   text: markdown.slice(0, MAX_TEXT_CHARS),
   links: markdownLinks(markdown, config.origins),
 });

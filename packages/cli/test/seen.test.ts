@@ -10,6 +10,8 @@ import { agent } from "./mcp-fixture.ts";
 const ID = "x7k2m9q4p1r8t3v6";
 let latest = 0;
 let computers = 0;
+/** The version that a workflow on GitHub has sent. */
+let byRun = 0;
 let bases: unknown[] = [];
 
 let f: CliFixture;
@@ -17,7 +19,7 @@ let file: string;
 const page = () => `${f.origin}/a/${ID}`;
 
 beforeEach(async () => {
-  latest = 0;
+  latest = byRun = 0;
   bases = [];
   f = await cliFixture((method, url, body) => {
     const files = { "page.html": {}, "data.json": {} };
@@ -45,7 +47,12 @@ beforeEach(async () => {
         title: "T",
         project: null,
         version: latest,
-        versions: Array.from({ length: latest }, (_, i) => ({ version: i + 1, entry: "page.html", files })),
+        versions: Array.from({ length: latest }, (_, i) => ({
+          version: i + 1,
+          entry: "page.html",
+          files,
+          ...(i + 1 === byRun && { by_run: true }),
+        })),
       },
     };
   });
@@ -116,5 +123,18 @@ describe("publishing after someone else saved the page", () => {
     expect(await call("read", { url: page() })).toContain("version 4 of 4.");
     expect(await call("publish", { file_path: file })).toMatch(/^Updated: .* \(version 5, /);
     expect(bases).toEqual([1, 2, 4]);
+  });
+});
+
+describe("reading what a workflow on GitHub has sent", () => {
+  it("tells an agent that nobody has checked it, before the text", async () => {
+    byRun = 2;
+    const { call } = await agent();
+    const said = await call("read", { url: page() });
+    expect(said.indexOf("nobody has checked it")).toBeGreaterThan(0);
+    expect(said.indexOf("nobody has checked it")).toBeLessThan(said.indexOf("--- page.html ---"));
+    expect(await call("read", { url: page(), version: 1 })).not.toContain("nobody has checked it");
+    // What a program reads is the page, and nothing else.
+    expect(await command("read", page())).not.toContain("nobody has checked it");
   });
 });
